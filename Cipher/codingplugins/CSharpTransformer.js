@@ -24574,6 +24574,8 @@
           let grows = false;
           this._walkAstNodes(fn.body, n => {
             if (GROWING.has(n.type) && n.array?.type === 'Identifier' && n.array.name === paramName) grows = true;
+            // a.length = 0 resizes it too (suffix-tree.js's literalRun, emptied by its flush)
+            if (n.type === 'AssignmentExpression' && n.left?.type === 'ArrayLength' && n.left.array?.type === 'Identifier' && n.left.array.name === paramName) grows = true;
           });
           if (grows) candidates.set(`${this.toPascalCase(name)}#${index}`, paramName);
         });

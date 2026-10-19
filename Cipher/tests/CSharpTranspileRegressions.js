@@ -703,6 +703,11 @@ check('numbers: ToUint32 of a double past 2^32 wraps as in JavaScript (a C# cast
   const code = transpile('/**\n * @param {float64} low - below 2^33\n * @returns {uint32} r\n */\nfunction low32(low) { return OpCodes.ToUint32(low); }');
   expectMatch(code, /return JsToUint32\(low\);/, 'JsToUint32(low)');
 });
+check('ref parameters: an array parameter emptied with length = 0 is passed by ref', () => {
+  const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8[]} run - pending, emptied\n */\nfunction flush(out, run) { for (let k = 0; k < run.length; k++) out.push(run[k]); run.length = 0; }\n' +
+    '/**\n * @param {uint8[]} data - data\n * @returns {uint8[]} r\n */\nfunction f(data) { /** @type {uint8[]} */ const acc = []; /** @type {uint8[]} */ const run = data.slice(0); flush(acc, run); flush(acc, run); return acc; }');
+  expectMatch(code, /void Flush\(ref byte\[\] @?out, ref byte\[\] run\)/, 'Flush(ref byte[] out, ref byte[] run)');
+});
 check('ref parameters: a parameter handed on to a growing parameter is passed by ref too', () => {
   const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8} v - value\n */\nfunction writeByte(out, v) { out.push(v); }\n' +
     '/**\n * @param {uint8[]} out - output\n * @param {uint8[]} values - values\n */\nfunction writeAll(out, values) { for (let i = 0; i < values.length; i++) writeByte(out, values[i]); }\n' +
