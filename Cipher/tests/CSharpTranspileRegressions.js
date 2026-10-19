@@ -692,6 +692,13 @@ check('arrays: a loop pushing every element of an array appends it in one Concat
   // A body doing more than the one push stays a loop
   expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
 });
+check('numbers: Math.floor declared or added as a double stays a double (past 2^31 an int overflowed)', () => {
+  const code = transpile('/**\n * @param {float64} a - a\n * @param {float64} b - b\n * @returns {float64} r\n */\n' +
+    'function f(a, b) {\n  /** @type {float64} */\n  const s = Math.floor(a * b / 3);\n  /** @type {int32} */\n  const i = Math.floor(a / 2);\n  return s + Math.floor(b / 7) + i;\n}');
+  expectMatch(code, /double s = Math\.Floor\(/, 'double s = Math.Floor(...)');
+  expectMatch(code, /int i = unchecked\(\(int\)\(Math\.Floor\(/, 'int i = (int)Math.Floor(...)');
+  expectMatch(code, /return s \+ Math\.Floor\(/, 'the sum adds the double');
+});
 check('numbers: ToUint32 of a double past 2^32 wraps as in JavaScript (a C# cast does not)', () => {
   const code = transpile('/**\n * @param {float64} low - below 2^33\n * @returns {uint32} r\n */\nfunction low32(low) { return OpCodes.ToUint32(low); }');
   expectMatch(code, /return JsToUint32\(low\);/, 'JsToUint32(low)');

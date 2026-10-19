@@ -5370,7 +5370,7 @@
         case 'Floor':
         case 'Ceil':
         case 'Round':
-          return this.roundedType(node.argument);
+          return this.roundedType(node.argument, node) || CSharpType.Double();
         case 'Trunc':
           return CSharpType.Int();
 
@@ -14747,6 +14747,12 @@
 
     transformBinaryExpression(node) {
       let op = node.operator;
+
+      // Arithmetic the IL types float64 keeps a Math.floor/ceil/round operand a
+      // double (quantum.js's `this.low + Math.floor(range * cum / total)`, past 2^31)
+      if (['+', '-', '*', '/', '%'].includes(op) && (node.resultType === 'float64' || node.contextType === 'float64'))
+        for (const side of [node.left, node.right])
+          if (side && ['Floor', 'Ceil', 'Round'].includes(side.type) && !side.contextType) side.contextType = 'float64';
 
       // Map JavaScript operators to C#
       if (op === '===') op = '==';
@@ -26730,7 +26736,8 @@
       );
       // Use int as default (matches transformCeil behavior)
       // If uint is needed, the assignment context will handle proper casting
-      return new CSharpCast(this.roundedType(node.argument), floorResult);
+      const rounded = this.roundedType(node.argument, node);
+      return rounded ? new CSharpCast(rounded, floorResult) : floorResult;
     }
 
     /**
@@ -26885,7 +26892,8 @@
         'Ceiling',
         [this.asDoubleOperand(node.argument, arg)]
       );
-      return new CSharpCast(this.roundedType(node.argument), ceilResult);
+      const rounded = this.roundedType(node.argument, node);
+      return rounded ? new CSharpCast(rounded, ceilResult) : ceilResult;
     }
 
     /**
@@ -26998,7 +27006,9 @@
      */
     transformRound(node) {
       const arg = this.transformExpression(node.argument);
-      return new CSharpCast(this.roundedType(node.argument), this.jsRound(this.asDoubleOperand(node.argument, arg)));
+      const rounded = this.roundedType(node.argument, node);
+      const roundResult = this.jsRound(this.asDoubleOperand(node.argument, arg));
+      return rounded ? new CSharpCast(rounded, roundResult) : roundResult;
     }
 
     /**
@@ -27007,7 +27017,13 @@
      * @param {Object} argNode - the JS/IL operand
      * @returns {CSharpType}
      */
-    roundedType(argNode) {
+    roundedType(argNode, node = null) {
+      // Where a declaration gives the result its type: a double stays a double (a
+      // range coder's float64 bounds past 2^31), an integer type is that type
+      const declared = typeof node?.contextType === 'string' ? node.contextType : null;
+      if (declared === 'float64' || declared === 'float32') return null;
+      const declaredMap = { int32: CSharpType.Int(), uint32: CSharpType.UInt(), int64: CSharpType.Long(), uint64: CSharpType.ULong() };
+      if (declaredMap[declared]) return declaredMap[declared];
       const operand = argNode?.type === 'BinaryExpression' && argNode.operator === '/' ? argNode.left : argNode;
       const type = operand ? this.inferFullExpressionType(operand) : null;
       return type && !type.isArray && (type.name === 'long' || type.name === 'ulong') ? new CSharpType(type.name) : CSharpType.Int();
