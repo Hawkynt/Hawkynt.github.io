@@ -84,40 +84,6 @@
     }
   }
 
-  /**
-   * Keyword length range of the algorithm metadata
-   * @class
-   */
-  class ColumnarKeyRange {
-    /**
-     * @param {int32} min - Shortest keyword
-     * @param {int32} max - Longest keyword
-     * @param {int32} step - Length step
-     */
-    constructor(min, max, step) {
-      /** @type {int32} */
-      this.min = min;
-      /** @type {int32} */
-      this.max = max;
-      /** @type {int32} */
-      this.step = step;
-    }
-  }
-
-  /**
-   * Block size note of the algorithm metadata
-   * @class
-   */
-  class ColumnarBlockInfo {
-    /**
-     * @param {boolean} variable - Whether the block size varies with the input
-     */
-    constructor(variable) {
-      /** @type {boolean} */
-      this.variable = variable;
-    }
-  }
-
   // ===== ALGORITHM IMPLEMENTATION =====
 
   class ColumnarCipher extends CryptoAlgorithm {
@@ -132,10 +98,9 @@
         this.year = 1500;
         this.country = CountryCode.INTL;
 
-        /** @type {ColumnarKeyRange} */
-        this.keySize = new ColumnarKeyRange(1, 50, 1);
-        /** @type {ColumnarBlockInfo} */
-        this.blockSize = new ColumnarBlockInfo(true);
+        // Keywords of 1 to 50 letters; the block is the whole message
+        /** @type {KeySize[]} */
+        this.SupportedKeySizes = [new KeySize(1, 50, 1)];
 
         // The grid is padded out with the letter X, so the message has to be
         // drawn from the alphabet X belongs to. Declared here so the
@@ -279,7 +244,8 @@
       }
 
       /**
-       * Order a before b: by letter (locale order), then by original position
+       * Order a before b: by letter (alphabetical: the keyword holds A-Z only),
+       * then by original position
        * @param {ColumnEntry} a - Column
        * @param {ColumnEntry} b - Column
        * @returns {int32} Negative, zero or positive
@@ -289,7 +255,7 @@
           return a.originalPos - b.originalPos;
         }
         /** @type {int32} */
-        const order = a.letter.localeCompare(b.letter);
+        const order = a.letter.charCodeAt(0) - b.letter.charCodeAt(0);
         return order;
       }
 
