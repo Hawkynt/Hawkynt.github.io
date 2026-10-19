@@ -27116,6 +27116,13 @@
       const argNode = node.arguments?.[0] || node.expression;
       const argType = this.inferFullExpressionType(argNode);
       if (argType?.name === 'BigInteger' && !argType.isArray) return this.narrowBigInteger(expr, csharpType);
+      // A double to 32 bits or fewer wraps modulo 2^32 as JavaScript's ToUint32 does
+      // (lzma.js's ToUint32(low), low reaching 2^33), where a C# cast does not
+      const narrow = ['byte', 'ushort', 'uint', 'sbyte', 'short', 'int'];
+      if ((argType?.name === 'double' || argType?.name === 'float') && !argType.isArray && narrow.includes(csharpType.name)) {
+        const wrapped = new CSharpMethodCall(null, csharpType.name === 'int' ? 'JsToInt32' : 'JsToUint32', [expr]);
+        return csharpType.name === 'int' || csharpType.name === 'uint' ? wrapped : new CSharpCast(csharpType, wrapped);
+      }
       return new CSharpCast(csharpType, expr);
     }
 

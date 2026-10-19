@@ -999,6 +999,10 @@ namespace ${namespace}
         public static long JsMul(long a, long b) => JsProductBits((double)a * b);
         // (a fraction among the factors: the double product)
         public static double JsMul(double a, double b) => a * b;
+        // A double to 32 bits as JavaScript's ToUint32/ToInt32: truncated, modulo 2^32
+        // (a C# cast of a double past the target's range does not wrap)
+        public static uint JsToUint32(double v) => double.IsNaN(v) || double.IsInfinity(v) ? 0u : unchecked((uint)(long)(Math.Truncate(v) % 4294967296.0));
+        public static int JsToInt32(double v) => unchecked((int)JsToUint32(v));
         private static long JsProductBits(double product)
         {
             const double two63 = 9223372036854775808.0, two64 = 18446744073709551616.0;

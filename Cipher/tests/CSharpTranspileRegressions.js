@@ -692,6 +692,10 @@ check('arrays: a loop pushing every element of an array appends it in one Concat
   // A body doing more than the one push stays a loop
   expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
 });
+check('numbers: ToUint32 of a double past 2^32 wraps as in JavaScript (a C# cast does not)', () => {
+  const code = transpile('/**\n * @param {float64} low - below 2^33\n * @returns {uint32} r\n */\nfunction low32(low) { return OpCodes.ToUint32(low); }');
+  expectMatch(code, /return JsToUint32\(low\);/, 'JsToUint32(low)');
+});
 check('ref parameters: a parameter handed on to a growing parameter is passed by ref too', () => {
   const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8} v - value\n */\nfunction writeByte(out, v) { out.push(v); }\n' +
     '/**\n * @param {uint8[]} out - output\n * @param {uint8[]} values - values\n */\nfunction writeAll(out, values) { for (let i = 0; i < values.length; i++) writeByte(out, values[i]); }\n' +
