@@ -3659,6 +3659,8 @@ impl JsMap {
         JsArr::from_vec(d.keys.iter().map(|(k, _)| d.vals.get(k).cloned().unwrap_or_default()).collect())
     }
     pub fn size(&self) -> i32 { self.0.borrow().keys.len() as i32 }
+    /// The map as an object value, as a class handle converts with its own to_obj
+    pub fn to_obj(&self) -> JsObj { JsObj::new(self.clone()) }
 }
 
 impl FromJs for JsMap {
