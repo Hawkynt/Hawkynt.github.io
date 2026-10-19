@@ -84,25 +84,37 @@
   const HIGH_CONST_LOW = 0x00000000;       // Lower 32 bits of constant
   const HIGH_CONST_HIGH = 0x3FF00000;      // Upper 32 bits: exponent for [1.0, 2.0)
 
+  /** @type {float64} 2^32, the weight of the high word of a double's bit pattern */
+  const TWO_POW_32 = 4294967296;
+  /** @type {float64} 2^52: the lowest mantissa bit of a double in [1, 2) weighs its inverse */
+  const TWO_POW_52 = 4503599627370496;
+
   /**
-   * Serialise an IEEE 754 double to 8 little-endian bytes.
+   * Serialise an IEEE 754 double in [1, 2) - the only doubles dSFMT yields - to
+   * its 8 little-endian bytes. Its exponent field is 0x3FF, and its 52-bit
+   * mantissa is (value - 1) * 2^52, an integer computed exactly; no typed-array
+   * view of a shared buffer is needed.
    *
    * OpCodes.DoubleToBytes is a documented cross-platform placeholder that returns
    * eight zero bytes, so it cannot be used here: dSFMT's whole output is doubles,
    * and routing them through it erases the generator entirely.
    *
-   * @param {float64} value - Double precision value
+   * @param {float64} value - Double in [1, 2)
    * @returns {uint8[]} 8 bytes, least significant first
    */
   function DoubleToBytesLE(value) {
-    const buffer = new ArrayBuffer(8);
-    new Float64Array(buffer)[0] = value;
-    const view = new Uint8Array(buffer);
+    if (!(value >= 1 && value < 2)) throw new Error('dSFMT doubles lie in [1, 2), got ' + value);
+    /** @type {float64} */
+    const mantissa = (value - 1) * TWO_POW_52;
+    /** @type {uint32} */
+    const high = Math.floor(mantissa / TWO_POW_32);
+    /** @type {uint32} */
+    const low = mantissa - high * TWO_POW_32;
     /** @type {uint8[]} */
-    const result = [];
-    for (let i = 0; i < 8; ++i) {
-      result.push(view[i]);
-    }
+    const result = OpCodes.Unpack32LE(low);
+    /** @type {uint8[]} */
+    const top = OpCodes.Unpack32LE(OpCodes.Or32(high, HIGH_CONST_HIGH));
+    for (let i = 0; i < 4; ++i) result.push(top[i]);
     return result;
   }
 
@@ -474,18 +486,11 @@
      * @returns {float64} Double in [1, 2)
      */
     _stateToDouble(idx) {
-      // Read 64 bits as double
-      const buffer = new ArrayBuffer(8);
-      /** @type {uint32[]} */
-      const uint32View = new Uint32Array(buffer);
-      /** @type {float64[]} */
-      const float64View = new Float64Array(buffer);
-
-      // Store in little-endian order
-      uint32View[0] = this._state[idx];
-      uint32View[1] = this._state[idx + 1];
-
-      return float64View[0];
+      // The exponent field is 0x3FF (HIGH_CONST), so the double is 1 plus its
+      // 52-bit mantissa - the low word and the high word's 20 low bits - over 2^52
+      /** @type {float64} */
+      const mantissa = OpCodes.And32(this._state[idx + 1], LOW_MASK_HIGH) * TWO_POW_32 + this._state[idx];
+      return 1 + mantissa / TWO_POW_52;
     }
 
     /**
