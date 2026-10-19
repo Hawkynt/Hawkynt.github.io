@@ -692,6 +692,10 @@ check('arrays: a loop pushing every element of an array appends it in one Concat
   // A body doing more than the one push stays a loop
   expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
 });
+check('numbers: a product a remainder reduces is computed in 64 bits ((a * b) % q)', () => {
+  const code = transpile('/**\n * @param {int32} zeta - factor below 2^23\n * @param {int32} x - coefficient below 2^23\n * @returns {int32} r\n */\nfunction mulMod(zeta, x) { const t = (zeta * x) % 8380417; return t; }');
+  expectMatch(code, /int t = unchecked\(\(int\)\(JsMul\(unchecked\(\(long\)\(zeta\)\), x\) % 8380417\)\);/, 'int t = (int)(JsMul((long)zeta, x) % 8380417)');
+});
 check('numbers: a product added into a 64-bit accumulator is computed in 64 bits', () => {
   const code = transpile('/**\n * @param {int32[]} a - a\n * @param {int32[]} y - y\n * @returns {int64} r\n */\nfunction f(a, y) {\n  /** @type {int64} */\n  let acc = 0;\n  for (let j = 0; j < a.length; ++j) acc += a[j] * y[j];\n  return acc;\n}');
   expectMatch(code, /acc \+= JsMul\(unchecked\(\(long\)\(a\[j\]\)\), y\[j\]\);/, 'JsMul((long)a[j], y[j])');

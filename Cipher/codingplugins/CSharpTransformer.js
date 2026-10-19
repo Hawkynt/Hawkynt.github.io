@@ -6368,6 +6368,13 @@
      */
     inferBinaryExpressionType(node) {
       const op = node.operator;
+      // (a * b) % q: JavaScript reduces the exact product (dilithium.js's
+      // zeta * a[j] % Q, up to 2^46), so the product is computed in 64 bits
+      this.markWideProduct(node);
+      if (op === '*' && node.wideProduct) {
+        const lt = this.inferFullExpressionType(node.left), rt = this.inferFullExpressionType(node.right);
+        if (lt && rt && !lt.isArray && !rt.isArray && ['int', 'uint'].includes(lt.name) && ['int', 'uint', 'long'].includes(rt.name)) return CSharpType.Long();
+      }
       // 1.0 / IM: a division by or of a number written with a fraction is a double
       if (op === '/' && (this.isFractionLiteral(node.left) || this.isFractionLiteral(node.right))) return CSharpType.Double();
       // a ** b: a BigInteger power of BigInts, else a double (see transformExponentiation)
@@ -14745,8 +14752,18 @@
       return new CSharpIdentifier(name);
     }
 
+    /**
+     * Marks the product a remainder reduces (`(a * b) % q`) as one computed in 64
+     * bits: JavaScript reduces the exact product, never a 32-bit wrap of it.
+     * @param {Object} node - IL binary expression
+     */
+    markWideProduct(node) {
+      if (node?.operator === '%' && node.left?.type === 'BinaryExpression' && node.left.operator === '*') node.left.wideProduct = true;
+    }
+
     transformBinaryExpression(node) {
       let op = node.operator;
+      this.markWideProduct(node);
 
       // Arithmetic the IL types float64 keeps a Math.floor/ceil/round operand a
       // double (quantum.js's `this.low + Math.floor(range * cum / total)`, past 2^31)
