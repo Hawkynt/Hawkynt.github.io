@@ -302,12 +302,12 @@
      * the Qi term of the FEAL-NX schedule vanishes.
      * @private
      * @param {uint8[]} keyBytes - 8-byte master key
-     * @returns {uint8[]} 24 subkey bytes (K0..K11 for N=8: 2*(N+4))
+     * @returns {uint8[]} 32 subkey bytes (K0..K15 for N=8: 2*(N+8))
      */
     _generateRoundKeys(keyBytes) {
       const N = 8;
       /** @type {uint8[]} */
-      const subKeys = new Array(2 * (N + 4));
+      const subKeys = new Array(2 * (N + 8));
       for (let i = 0; i < subKeys.length; i++) subKeys[i] = 0;
 
       let ACurrent = keyBytes.slice(0, 4);
