@@ -966,15 +966,22 @@
     }
   }
 
-  /** The products of theta constants doubling needs. */
+  /**
+   * The products of theta constants doubling needs: of the squared null point
+   * (upper case) and of the null point itself (lower case).
+   */
   class ThetaPrecomputation {
     /**
      * @param {Fp2} XYZ0 - XYZ0
      * @param {Fp2} XYT0 - XYT0
      * @param {Fp2} YZT0 - YZT0
      * @param {Fp2} XZT0 - XZT0
+     * @param {Fp2} xyz0 - xyz0
+     * @param {Fp2} xyt0 - xyt0
+     * @param {Fp2} yzt0 - yzt0
+     * @param {Fp2} xzt0 - xzt0
      */
-    constructor(XYZ0, XYT0, YZT0, XZT0) {
+    constructor(XYZ0, XYT0, YZT0, XZT0, xyz0, xyt0, yzt0, xzt0) {
       /** @type {Fp2} */
       this.XYZ0 = XYZ0;
       /** @type {Fp2} */
@@ -983,6 +990,14 @@
       this.YZT0 = YZT0;
       /** @type {Fp2} */
       this.XZT0 = XZT0;
+      /** @type {Fp2} */
+      this.xyz0 = xyz0;
+      /** @type {Fp2} */
+      this.xyt0 = xyt0;
+      /** @type {Fp2} */
+      this.yzt0 = yzt0;
+      /** @type {Fp2} */
+      this.xzt0 = xzt0;
     }
   }
 
@@ -2760,16 +2775,13 @@
     function thetaPrecomputation(A) {
       if (A.pre) return A.pre;
       const d = toSquaredTheta(A.null);
-      let t1 = FieldMul(F, d.x, d.y);
-      let t2 = FieldMul(F, d.z, d.t);
-      const pre = new ThetaPrecomputation(FieldMul(F, t1, d.z), FieldMul(F, t1, d.t), FieldMul(F, t2, d.y), FieldMul(F, t2, d.x));
+      const dxy = FieldMul(F, d.x, d.y);
+      const dzt = FieldMul(F, d.z, d.t);
       const n = A.null;
-      t1 = FieldMul(F, n.x, n.y);
-      t2 = FieldMul(F, n.z, n.t);
-      pre.xyz0 = FieldMul(F, t1, n.z);
-      pre.xyt0 = FieldMul(F, t1, n.t);
-      pre.yzt0 = FieldMul(F, t2, n.y);
-      pre.xzt0 = FieldMul(F, t2, n.x);
+      const nxy = FieldMul(F, n.x, n.y);
+      const nzt = FieldMul(F, n.z, n.t);
+      const pre = new ThetaPrecomputation(FieldMul(F, dxy, d.z), FieldMul(F, dxy, d.t), FieldMul(F, dzt, d.y), FieldMul(F, dzt, d.x),
+        FieldMul(F, nxy, n.z), FieldMul(F, nxy, n.t), FieldMul(F, nzt, n.y), FieldMul(F, nzt, n.x));
       A.pre = pre;
       return pre;
     }
