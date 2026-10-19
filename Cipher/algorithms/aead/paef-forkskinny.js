@@ -884,11 +884,11 @@
       var mlen = m.length;
       var adlen = ad.length;
       /** @type {uint8[]} */
-      var tweakey = [];
+      var tweakey = new Array(TWEAKEY_SIZE);
       /** @type {uint8[]} */
-      var tag = [];
+      var tag = new Array(BLOCK_SIZE);
       /** @type {uint8[]} */
-      var block = [];
+      var block = new Array(BLOCK_SIZE);
       /** @type {int32} */
       var counter;
 
