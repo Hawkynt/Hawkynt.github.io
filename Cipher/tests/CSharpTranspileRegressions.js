@@ -684,6 +684,19 @@ check('calls: a bare call takes the signature of the function in scope, not a sa
     '  function verify(a, b, m) { return m.length > a + b; }\n  const message = sm.slice(1);\n  return verify(1, 2, message);\n}');
   expectMatch(code, /return Verify\(1, 2, message\);/, 'all three arguments passed');
 });
+check('calls: a bare call in a method names the module function, not the class\'s same-named method', () => {
+  const code = transpile('/**\n * @param {uint8[]} m - message\n * @param {uint8[]} s - signature\n * @param {uint8[]} k - key\n * @returns {boolean} r\n */\nfunction verify(m, s, k) { return m.length + s.length === k.length; }\n' +
+    'class Inst {\n  constructor() {\n    /** @type {uint8[]} */\n    this.key = [];\n  }\n  /**\n   * @param {uint8[]} m - message\n   * @param {uint8[]} s - signature\n   * @returns {boolean} r\n   */\n' +
+    '  Verify(m, s) { return verify(m, s, this.key); }\n}');
+  expectMatch(code, /Verify\(m, s, this\.Key\)/, 'all three arguments passed to the module function');
+});
+check('generics: a @template function is a generic method, its array parameter grown by ref', () => {
+  const code = transpile('/**\n * @template T\n * @param {T[]} target - appended to\n * @param {T[]} source - read\n * @returns {T[]} target\n */\n' +
+    'function appendAll(target, source) { for (let i = 0; i < source.length; i++) target.push(source[i]); return target; }\n' +
+    '/**\n * @param {uint8[]} a - a\n * @returns {uint8[]} r\n */\nfunction f(a) { /** @type {uint8[]} */ const acc = []; appendAll(acc, a); return acc; }');
+  expectMatch(code, /static T\[\] AppendAll<T>\(ref T\[\] target, T\[\] source/, 'T[] AppendAll<T>(ref T[] target, T[] source)');
+  expectMatch(code, /AppendAll\(ref acc, a\);/, 'AppendAll(ref acc, a)');
+});
 check('test vectors: a builder declared to return a TestCase builds one from its object literal (CS0029)', () => {
   const code = transpile('/**\n * @param {string} text - description\n * @param {uint8} expected - verdict\n * @returns {TestCase} the vector\n */\n' +
     'function verdict(text, expected) { return { text: text, uri: "u", input: [1, 2], expected: [expected] }; }');

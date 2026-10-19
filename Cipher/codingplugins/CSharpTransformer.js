@@ -1976,6 +1976,7 @@
      */
     mapILType(ilType) {
       if (typeof ilType !== 'string' || !ilType) return null;
+      if (this.currentTemplates?.has(ilType)) return new CSharpType(ilType);
       if (ilType.endsWith('[]')) {
         const element = this.mapILType(ilType.slice(0, -2));
         // An array of anything holds any array too: C# arrays of value types are not
@@ -2255,12 +2256,15 @@
         // parameter shapes (e.g. two ciphers each with their own FO(a, b, c)).
         className = calleeObject.name;
       } else if (calleeObject.type === 'Unresolved') {
-        // A bare call: a function of the class being emitted (a local function is
-        // registered there) or of the main class, before any same-named method of
-        // another class (sqisign.js's local verify(sig, pk, message) beside the
-        // instance's Verify(signedMessage, publicKey), whose arity dropped an argument)
-        for (const owner of [this.currentClass?.name, this.mainClassName])
-          if (owner && this.methodSignatures.has(owner + '.' + methodName)) { className = owner; break; }
+        // A bare call names a local function in scope (registered on the class being
+        // emitted) or else a module function (on the main class) - never a method,
+        // which JavaScript calls through `this`. Before any same-named method of
+        // another class: sqisign.js's local verify(sig, pk, message) and perk.js's
+        // module verify(message, signature, publicKey, P) lost arguments to an
+        // instance's two-parameter Verify.
+        const local = (this.localFunctionScopes || []).some(scope => scope.has(methodName));
+        const owner = local ? this.currentClass?.name : this.mainClassName;
+        if (owner && this.methodSignatures.has(owner + '.' + methodName)) className = owner;
       } else {
         // A method of the receiver's own class
         const receiverType = this.inferFullExpressionType(calleeObject);
@@ -10877,6 +10881,34 @@
      * @param {{ params: string[], returns: string }|null} inheritedSig - Optional inherited method signature from base class
      */
     transformFunctionToMethod(name, funcNode, inheritedSig = null) {
+      // A generic function (`@template T`) is a generic method: its type parameters
+      // name C# type parameters inside it (see mapILType)
+      const templates = funcNode.jsDoc?.templates || funcNode.typeInfo?.templates || [];
+      // The functions declared inside it are local functions in its scope: a bare
+      // call of one of those names means that function (see castArgumentsToParameterTypes)
+      const locals = new Set();
+      const collect = n => {
+        if (!n || typeof n !== 'object') return;
+        if (Array.isArray(n)) { n.forEach(collect); return; }
+        if (n.type === 'FunctionDeclaration') { if (n.id?.name) locals.add(this.toPascalCase(n.id.name)); return; }
+        if (n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression' || n.type === 'ArrowFunction' || n.type === 'ClassDeclaration') return;
+        for (const key of Object.keys(n)) if (key !== 'loc' && key !== 'range' && key !== 'parent') collect(n[key]);
+      };
+      collect(funcNode.body?.body || funcNode.body);
+      const previous = this.currentTemplates;
+      if (templates.length) this.currentTemplates = new Set([...(previous || []), ...templates]);
+      (this.localFunctionScopes || (this.localFunctionScopes = [])).push(locals);
+      try {
+        const method = this._transformFunctionToMethodCore(name, funcNode, inheritedSig);
+        if (method && templates.length) method.typeParameters = templates.slice();
+        return method;
+      } finally {
+        this.localFunctionScopes.pop();
+        this.currentTemplates = previous;
+      }
+    }
+
+    _transformFunctionToMethodCore(name, funcNode, inheritedSig = null) {
       const pascalName = this.toPascalCase(name);
 
       // Extract type info from JSDoc if available
