@@ -684,6 +684,21 @@ check('calls: a bare call takes the signature of the function in scope, not a sa
     '  function verify(a, b, m) { return m.length > a + b; }\n  const message = sm.slice(1);\n  return verify(1, 2, message);\n}');
   expectMatch(code, /return Verify\(1, 2, message\);/, 'all three arguments passed');
 });
+check('arrays: a loop pushing every element of an array appends it in one Concat (a million-byte Feed timed out)', () => {
+  const code = transpile('class A {\n  constructor() {\n    /** @type {uint8[]} */\n    this.b = [];\n  }\n' +
+    '  /** @param {uint8[]} data - d */\n  Feed(data) { for (let i = 0; i < data.length; i++) { this.b.push(data[i]); } }\n' +
+    '  /** @param {uint8[]} data - d */\n  Twice(data) { for (let i = 0; i < data.length; i++) { this.b.push(data[i]); this.b.push(data[i]); } }\n}');
+  expectMatch(code, /this\.B = this\.B\.Concat\(data\)\.ToArray\(\);/, 'this.B = this.B.Concat(data).ToArray()');
+  // A body doing more than the one push stays a loop
+  expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
+});
+check('ref parameters: null for an output array not wanted is a typed temporary (CS0815)', () => {
+  const code = transpile('class A {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
+    '  /**\n   * @param {int32} x - x\n   * @param {uint8[]|null} output - collects bytes when given\n   */\n  _step(x, output) { if (output) output.push(x & 255); this.n += x; }\n' +
+    '  /** @returns {uint8[]} r */\n  run() { this._step(1, null); /** @type {uint8[]} */ const out = []; this._step(2, out); return out; }\n}');
+  expectMatch(code, /byte\[\] (__ref\d+) = null;\s*this\._step\(1, ref \1\);/, 'a byte[] temporary passed by ref');
+  expectMatch(code, /this\._step\(2, ref @?out\);/, 'the local passed by ref');
+});
 check('calls: a bare call in a method names the module function, not the class\'s same-named method', () => {
   const code = transpile('/**\n * @param {uint8[]} m - message\n * @param {uint8[]} s - signature\n * @param {uint8[]} k - key\n * @returns {boolean} r\n */\nfunction verify(m, s, k) { return m.length + s.length === k.length; }\n' +
     'class Inst {\n  constructor() {\n    /** @type {uint8[]} */\n    this.key = [];\n  }\n  /**\n   * @param {uint8[]} m - message\n   * @param {uint8[]} s - signature\n   * @returns {boolean} r\n   */\n' +

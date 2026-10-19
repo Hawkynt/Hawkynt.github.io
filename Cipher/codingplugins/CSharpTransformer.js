@@ -19502,6 +19502,12 @@
     }
 
     transformForStatement(node) {
+      // for (let i = 0; i < src.length; i++) dst.push(src[i]); appends all of src:
+      // as dst.push(...src) it is one Concat, where an Append per element copies the
+      // whole array each time (a million-byte Feed never finished)
+      const appendAll = this.elementCopyLoop(node);
+      if (appendAll) return this.transformStatement(appendAll);
+
       const forStmt = new CSharpFor();
 
       if (node.init) {
@@ -24593,6 +24599,9 @@
           const key = `${pascal}#${index}`;
           if (!valid.has(key)) return;
           if (arg && statementCalls.has(node) && storableMember(arg)) return;
+          // (null for an output not wanted - panama.js's this._iterate(block, null) - is
+          // a fresh temporary, see applyRefArgumentsEverywhere)
+          if (arg?.type === 'Literal' && arg.value === null && statementCalls.has(node)) return;
           if (arg?.type !== 'Identifier' || moduleNames.has(arg.name)) valid.delete(key);
         });
       });
@@ -24619,7 +24628,14 @@
         call.arguments = call.arguments.map((arg, index) => {
           if (!this.refArrayParams.has(`${call.methodName}#${index}`) || !arg || arg.nodeType === 'Identifier') return arg;
           const name = `__ref${++temporaries}`;
-          before.push(new CSharpVariableDeclaration(name, new CSharpType('var'), arg));
+          // A null has no type of its own: the temporary takes the parameter's
+          let declared = new CSharpType('var');
+          if (arg.nodeType === 'Literal' && arg.value === null) {
+            const signature = [...this.methodSignatures].find(([key]) => key.endsWith('.' + call.methodName))?.[1];
+            const paramType = signature?.params?.[index];
+            if (paramType && typeof paramType === 'object') declared = paramType;
+          }
+          before.push(new CSharpVariableDeclaration(name, declared, arg));
           // A member is stored back; a converted copy (ntru.js's byte buffer given
           // for an int32[] parameter) is converted back to its source's element type
           const convertedFrom = this.arrayConversionSource(arg);
@@ -24687,6 +24703,42 @@
       if (select?.nodeType !== 'MethodCall' || select.methodName !== 'Select') return null;
       const source = select.target;
       return source?.nodeType === 'Identifier' || source?.nodeType === 'MemberAccess' ? source : null;
+    }
+
+    /**
+     * `for (let i = 0; i < src.length; i++) dst.push(src[i]);` (the body a lone
+     * statement, i read nowhere else) as the statement `dst.push(...src)`.
+     * @param {Object} node - IL ForStatement
+     * @returns {Object|null} the IL ExpressionStatement, or null for any other loop
+     */
+    elementCopyLoop(node) {
+      const decl = node.init?.type === 'VariableDeclaration' && node.init.declarations?.length === 1 ? node.init.declarations[0] : null;
+      const index = decl?.id?.type === 'Identifier' ? decl.id.name : null;
+      if (!index || !(decl.init?.type === 'Literal' && decl.init.value === 0)) return null;
+      const test = node.test;
+      if (test?.type !== 'BinaryExpression' || test.operator !== '<' || test.left?.type !== 'Identifier' || test.left.name !== index) return null;
+      const source = test.right?.type === 'ArrayLength' ? test.right.array
+        : test.right?.type === 'MemberExpression' && !test.right.computed && (test.right.property?.name || test.right.property) === 'length' ? test.right.object : null;
+      // a name, this.f or a chain of plain members (this.core.buffer)
+      const plain = n => !!n && (n.type === 'Identifier' || (n.type === 'ThisPropertyAccess' && !n.computed) ||
+        (n.type === 'MemberExpression' && !n.computed && plain(n.object)));
+      if (!plain(source)) return null;
+      const update = node.update;
+      if (!(update?.type === 'UpdateExpression' && update.operator === '++' && update.argument?.type === 'Identifier' && update.argument.name === index)) return null;
+      let body = node.body;
+      if (body?.type === 'BlockStatement') body = body.body?.length === 1 ? body.body[0] : null;
+      const append = body?.type === 'ExpressionStatement' ? body.expression : null;
+      if (append?.type !== 'ArrayAppend' || !plain(append.array)) return null;
+      const values = Array.isArray(append.values) && append.values.length ? append.values : [append.value];
+      const element = values.length === 1 ? values[0] : null;
+      const nameOf = p => typeof p === 'string' ? p : p?.name;
+      const same = (a, b) => a.type === b.type && (a.type === 'Identifier' ? a.name === b.name
+        : a.type === 'ThisPropertyAccess' ? nameOf(a.property) === nameOf(b.property)
+        : nameOf(a.property) === nameOf(b.property) && same(a.object, b.object));
+      if (element?.type !== 'MemberExpression' || !element.computed || !plain(element.object) || !same(element.object, source) ||
+          element.property?.type !== 'Identifier' || element.property.name !== index || same(append.array, source)) return null;
+      const spread = { type: 'SpreadElement', argument: source, resultType: source.resultType };
+      return { type: 'ExpressionStatement', expression: { ...append, value: spread, values: [spread] } };
     }
 
     /**
