@@ -13568,20 +13568,9 @@
           );
 
         case 'Log2':  // IL AST node for Math.log2
-          // Math.Log2 is .NET 5+ only, use Math.Log(x) / Math.Log(2) for compatibility
-          return new CSharpBinaryExpression(
-            new CSharpMethodCall(
-              new CSharpIdentifier('Math'),
-              'Log',
-              [this.transformExpression(node.argument)]
-            ),
-            '/',
-            new CSharpMethodCall(
-              new CSharpIdentifier('Math'),
-              'Log',
-              [CSharpLiteral.Double(2)]
-            )
-          );
+          // Math.Log2, exact on powers of two as JavaScript's is (Log(8) / Log(2) is
+          // 2.9999999999999996, which floors to 2)
+          return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', [this.transformExpression(node.argument)]);
 
         case 'Log10':  // IL AST node for Math.log10
           return new CSharpMethodCall(
@@ -13836,12 +13825,7 @@
               // Math.fround(arg) -> (float)arg
               return new CSharpCast(new CSharpType('float'), args[0]);
             case 'log2':
-              // Math.log2(x) -> Math.Log(x) / Math.Log(2)
-              return new CSharpBinaryExpression(
-                new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', args),
-                '/',
-                new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', [CSharpLiteral.Double(2)])
-              );
+              return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', args);
             default:
               // Fallback to Math.Method
               return new CSharpMethodCall(new CSharpIdentifier('Math'), node.method, args);
@@ -14275,11 +14259,7 @@
           if (method === 'fround')
             return new CSharpCast(new CSharpType('float'), args[0]);
           if (method === 'log2')
-            return new CSharpBinaryExpression(
-              new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', args),
-              '/',
-              new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', [CSharpLiteral.Double(2)])
-            );
+            return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', args);
           if (method === 'ceil')
             return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Ceiling', args);
           if (method === 'trunc')
@@ -27216,6 +27196,9 @@
      * artifact, not real evidence).
      */
     transformBigIntCast(node) {
+      // BigInt(Math.round(x)): the rounded double converts whole, not through an int
+      // (hawk.js's roots of unity scaled by 2^32)
+      if (node.argument && ['Floor', 'Ceil', 'Round'].includes(node.argument.type) && !node.argument.contextType) node.argument.contextType = 'float64';
       const expr = this.transformExpression(node.argument);
       // BigInt("0x...") parses the text as JavaScript does
       const argumentType = this.inferFullExpressionType(node.argument);

@@ -696,6 +696,12 @@ check('numbers: a product a remainder reduces is computed in 64 bits ((a * b) % 
   const code = transpile('/**\n * @param {int32} zeta - factor below 2^23\n * @param {int32} x - coefficient below 2^23\n * @returns {int32} r\n */\nfunction mulMod(zeta, x) { const t = (zeta * x) % 8380417; return t; }');
   expectMatch(code, /int t = unchecked\(\(int\)\(JsMul\(unchecked\(\(long\)\(zeta\)\), x\) % 8380417\)\);/, 'int t = (int)(JsMul((long)zeta, x) % 8380417)');
 });
+check('numbers: Math.log2 is Math.Log2 (Log(8) / Log(2) floors to 2), BigInt(Math.round(x)) converts the double whole', () => {
+  const code = transpile('/**\n * @param {int32} k - k\n * @param {float64} x - x\n * @returns {BigInt} r\n */\nfunction f(k, x) { const j = Math.floor(Math.log2(k)); return BigInt(Math.round(x * 4294967296)) + BigInt(j); }');
+  expectMatch(code, /Math\.Log2\(k\)/, 'Math.Log2(k)');
+  expectNoMatch(code, /Math\.Log\(2/, 'a quotient of logarithms');
+  expectMatch(code, /\(BigInteger\)\(Math\.Floor\(/, '(BigInteger)Math.Floor(...) with no int in between');
+});
 check('numbers: the products of a sum a remainder reduces are computed in 64 bits', () => {
   const code = transpile('/**\n * @param {int32} a - a\n * @param {int32} bh - high half\n * @param {int32} bl - low half\n * @param {int32} p - modulus\n * @returns {int32} r\n */\n' +
     'function mulMod(a, bh, bl, p) { return (((a * bh) % p) * 65536 + a * bl) % p; }');
