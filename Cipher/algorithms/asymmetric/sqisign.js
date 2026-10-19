@@ -2399,8 +2399,14 @@
       normalizeA24(E);
       let A24 = copyPoint(E.A24);
 
-      const splits = [copyPoint(kernel)];
-      const todo = [isogLen];
+      // The strategy stack: every level doubles a lower one and has a shorter
+      // way to go, so it never holds more than isogLen + 1 entries
+      /** @type {XzPoint[]} */
+      const splits = new Array(isogLen + 1);
+      splits[0] = copyPoint(kernel);
+      /** @type {int32[]} */
+      const todo = new Array(isogLen + 1).fill(0);
+      todo[0] = isogLen;
       let current = 0;
 
       for (let j = 0; j < Math.floor(isogLen / 2); ++j) {
