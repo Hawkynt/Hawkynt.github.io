@@ -692,6 +692,14 @@ check('arrays: a loop pushing every element of an array appends it in one Concat
   // A body doing more than the one push stays a loop
   expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
 });
+check('ref parameters: a parameter handed on to a growing parameter is passed by ref too', () => {
+  const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8} v - value\n */\nfunction writeByte(out, v) { out.push(v); }\n' +
+    '/**\n * @param {uint8[]} out - output\n * @param {uint8[]} values - values\n */\nfunction writeAll(out, values) { for (let i = 0; i < values.length; i++) writeByte(out, values[i]); }\n' +
+    '/**\n * @param {uint8[]} data - data\n * @returns {uint8[]} r\n */\nfunction f(data) { /** @type {uint8[]} */ const acc = []; writeAll(acc, data); return acc; }');
+  expectMatch(code, /void WriteAll\(ref byte\[\] @?out, /, 'WriteAll(ref byte[] out, ...)');
+  expectMatch(code, /WriteByte\(ref @?out, /, 'WriteByte(ref out, ...) inside WriteAll');
+  expectMatch(code, /WriteAll\(ref acc, data\);/, 'WriteAll(ref acc, data)');
+});
 check('ref parameters: null for an output array not wanted is a typed temporary (CS0815)', () => {
   const code = transpile('class A {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
     '  /**\n   * @param {int32} x - x\n   * @param {uint8[]|null} output - collects bytes when given\n   */\n  _step(x, output) { if (output) output.push(x & 255); this.n += x; }\n' +

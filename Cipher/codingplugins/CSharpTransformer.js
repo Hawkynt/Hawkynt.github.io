@@ -24572,10 +24572,34 @@
           if (grows) candidates.set(`${this.toPascalCase(name)}#${index}`, paramName);
         });
       };
+      const functions = [];
       this._walkAstNodes(jsAst.body, node => {
-        if (node.type === 'FunctionDeclaration' && node.id?.name) consider(node.id.name, node);
-        else if (node.type === 'MethodDefinition' && node.kind === 'method' && node.key?.name) consider(node.key.name, node.value);
+        if (node.type === 'FunctionDeclaration' && node.id?.name) { consider(node.id.name, node); functions.push([node.id.name, node]); }
+        else if (node.type === 'MethodDefinition' && node.kind === 'method' && node.key?.name) { consider(node.key.name, node.value); functions.push([node.key.name, node.value]); }
       });
+      // A parameter handed on to a parameter that grows grows as well (lzfse.js's
+      // lzfseWriteValues(output, values) calling lzfseWriteInt(output, ...)), to a fixpoint
+      const calleeName = n => n.type === 'ThisMethodCall' ? n.method
+        : n.type === 'CallExpression' && n.callee?.type === 'Identifier' ? n.callee.name
+        : n.type === 'CallExpression' && n.callee?.type === 'MemberExpression' && !n.callee.computed ? n.callee.property?.name : null;
+      for (let changed = candidates.size > 0; changed;) {
+        changed = false;
+        for (const [name, fn] of functions) {
+          (fn?.params || []).forEach((param, index) => {
+            const paramName = param?.name || param?.left?.name;
+            const key = `${this.toPascalCase(name)}#${index}`;
+            if (!paramName || !fn.body || candidates.has(key)) return;
+            let grows = false;
+            this._walkAstNodes(fn.body, n => {
+              const callee = !grows && calleeName(n);
+              if (callee) (n.arguments || []).forEach((arg, i) => {
+                if (arg?.type === 'Identifier' && arg.name === paramName && candidates.has(`${this.toPascalCase(callee)}#${i}`)) grows = true;
+              });
+            });
+            if (grows) { candidates.set(key, paramName); changed = true; }
+          });
+        }
+      }
       if (candidates.size === 0) return refParams;
       // Every call must pass a local variable at that position, or - for a call made
       // as a statement - a member (`appendAll(this.inputBuffer, data)`), passed
