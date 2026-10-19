@@ -16683,6 +16683,18 @@
           return new CSharpMethodCall(emptyRegistry, linqMethod, args);
         }
 
+        // arr.find(e => ...) / arr.findIndex(...) on an array the IL left a plain call
+        // (an arrow callback it reads as 'ArrowFunction'): the array forms, as Array.Find
+        // is static-only (CS7036)
+        if ((methodName === 'find' || methodName === 'findIndex') && node.arguments?.length === 1 &&
+            /^(ArrowFunction|ArrowFunctionExpression|FunctionExpression)$/.test(node.arguments[0]?.type || '')) {
+          const receiver = this.inferFullExpressionType(node.callee.object);
+          if (receiver?.isArray) {
+            const ilNode = { type: methodName === 'find' ? 'ArrayFind' : 'ArrayFindIndex', array: node.callee.object, callback: node.arguments[0], resultType: node.resultType };
+            return methodName === 'find' ? this.transformArrayFind(ilNode) : this.transformArrayFindIndex(ilNode);
+          }
+        }
+
         // Special case: new Array(size).fill(value) -> Enumerable.Repeat(value, size).ToArray()
         // Handle both JS AST (NewExpression) and IL AST (ArrayCreation/TypedArrayCreation)
         if (methodName === 'fill') {
@@ -18973,6 +18985,11 @@
         // transformExpression call below instead, whose own 'ObjectLiteral' case
         // already routes this exact shape through transformStatefulObjectLiteral.
         if (!this.hasAccessorOrMethodProp(node.argument.properties)) {
+          // A function declared to return a TestCase (a test-vector builder) builds one
+          const returnType = this.currentMethod?.returnType;
+          if (returnType?.name === 'TestCase' && !returnType.isArray) {
+            return new CSharpReturn(this.transformObjectToTestCase(node.argument));
+          }
           // If explicitly marked as tuple return type, use that
           if (this.currentMethod?.returnType?.isTuple) {
             return new CSharpReturn(this.transformObjectToTupleExpression(node.argument));

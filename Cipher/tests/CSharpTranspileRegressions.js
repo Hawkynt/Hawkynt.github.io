@@ -669,6 +669,17 @@ check('harness: a dependency is appended after the main code without stubs, its 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+check('test vectors: a builder declared to return a TestCase builds one from its object literal (CS0029)', () => {
+  const code = transpile('/**\n * @param {string} text - description\n * @param {uint8} expected - verdict\n * @returns {TestCase} the vector\n */\n' +
+    'function verdict(text, expected) { return { text: text, uri: "u", input: [1, 2], expected: [expected] }; }');
+  expectMatch(code, /return new TestCase \{ Text = text, Uri = "u", Input = new byte\[\][^;]*, Expected = new byte\[\] \{ expected \} \};/, 'return new TestCase { ... }');
+});
+check('arrays: find and findIndex with an arrow callback on an array are the array forms (CS7036)', () => {
+  const code = transpile('class E {\n  /** @param {string} s - set */\n  constructor(s) {\n    /** @type {string} */\n    this.set = s;\n  }\n}\n' +
+    '/** @type {E[]} */\nconst KAT = [new E("a"), new E("b")];\n/** @returns {int32} r */\nfunction f() { const e = KAT.find(x => x.set === "b"); return KAT.findIndex(x => x === e); }');
+  expectMatch(code, /KAT\.FirstOrDefault\(/, 'KAT.FirstOrDefault(...)');
+  expectMatch(code, /Array\.FindIndex\(KAT, /, 'Array.FindIndex(KAT, ...)');
+});
 check('methods: a class of the file\'s own with a fill method is called, not filled as an array (CS1503)', () => {
   const code = transpile('class Reader {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
     '  /** @param {int32} count - bits */\n  fill(count) { this.n = count; }\n}\n' +
