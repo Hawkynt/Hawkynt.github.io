@@ -2867,8 +2867,6 @@
 
       /** @type {int32[]} */
       const rep = state.repOffsets;
-      /** @type {uint8[]} */
-      const output = decoded;
       /** @type {int32} */
       let litPos = 0;
 
@@ -2956,10 +2954,10 @@
         const literalsLength = LL_BASELINE[llCode] + llExtra;
 
         for (let k = 0; k < literalsLength; ++k) {
-          output.push(literals[litPos++]);
+          decoded.push(literals[litPos++]);
         }
         for (let k = 0; k < matchLength; ++k) {
-          output.push(output[output.length - offset]);
+          decoded.push(decoded[decoded.length - offset]);
         }
 
         if (i < nbSeq - 1) {
@@ -2991,7 +2989,7 @@
       }
 
       while (litPos < literals.length) {
-        output.push(literals[litPos++]);
+        decoded.push(literals[litPos++]);
       }
     }
 
