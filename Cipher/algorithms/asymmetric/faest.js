@@ -2060,7 +2060,8 @@
     const lambda = p.lambda, lb = p.lambdaBytes, ell = p.ell;
     const F = FieldFor(lambda);
     const blocks = Math.floor((ell + 3 * lambda - 1) / lambda);
-    const tail = (ell + lambda) % lambda === 0 ? lb : ((ell + lambda) % lambda) / 8;
+    // (ell is whole octets, so the remainder is too)
+    const tail = (ell + lambda) % lambda === 0 ? lb : Math.floor(((ell + lambda) % lambda) / 8);
     const tmp = new Uint8Array(lb);
     tmp.set(x.subarray((blocks - 1) * lb, (blocks - 1) * lb + tail), 0);
 
@@ -2212,7 +2213,8 @@
   function ExtendWitness(p, owfKey, owfInput) {
     const w = new Uint8Array(p.ell / 8);
     let pos = 0;
-    const nk = p.lambda / 32;
+    // (lambda is 128, 192 or 256: whole words)
+    const nk = Math.floor(p.lambda / 32);
     const nb = p.em ? nk : 4;
     let key = owfKey, input = owfInput;
     if (p.em) { key = owfInput; input = owfKey; }
@@ -6456,6 +6458,7 @@
       // The vectors are built in place: they are test data, and the assignment
       // that holds them is stripped before any other language sees the source.
       this.tests = (() => {
+        /** @type {TestCase[]} */
         const vectors = [];
         for (const e of KAT) {
           const p = ParameterSetEntry(e.set);
@@ -6492,12 +6495,21 @@
         const pk = Hex(first.pk);
         const p = ParameterSetEntry(first.set);
         const lay = Layout(p);
-        const verdict = function (text, input, publicKey, parameterSet, expected) {
+        /**
+         * A verdict vector: the inverse direction with a message set answers [1] or [0]
+         * @param {string} text - What the vector checks
+         * @param {uint8[]} input - Signed message
+         * @param {uint8[]|null} publicKey - Public key (null: derived from a secret key set later)
+         * @param {string} parameterSet - Parameter set name
+         * @param {uint8} expected - 1 when the signature verifies, 0 when it must not
+         * @returns {TestCase} The vector
+         */
+        function verdict(text, input, publicKey, parameterSet, expected) {
           return {
             text: text, uri: KAT_URL, parameterSet: parameterSet, inverse: true,
             publicKey: publicKey, message: msg, input: input, expected: [expected]
           };
-        };
+        }
         vectors.push(verdict(first.set + ' count 0: the verdict on the published signature is acceptance',
           sm, pk, first.set, 1));
         vectors.push(verdict(first.set + ' count 0: the same signature opens when the public key is derived '
@@ -6507,6 +6519,7 @@
         vectors.push(verdict(first.set + ': a message with one bit flipped must not verify',
           FlipBit(sm, 5, 0), pk, first.set, 0));
         // One flipped bit in each part of the signature, offsets within the signature.
+        /** @type {[string, int32][]} */
         const fields = [
           ['the first VOLE correction c', lay.c + 17],
           ['the masked hash u~', lay.uTilde + 3],
