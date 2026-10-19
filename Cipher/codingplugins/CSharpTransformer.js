@@ -15741,6 +15741,11 @@
     }
 
     transformAssignmentExpression(node) {
+      // `wide += a * b`: the product has the width of what it is added into
+      if ((node.operator === '+=' || node.operator === '-=') && node.right?.type === 'BinaryExpression' && node.right.operator === '*') {
+        const target = this.inferFullExpressionType(node.left);
+        if (target && !target.isArray && ['long', 'ulong', 'double'].includes(target.name)) node.right.wideProduct = true;
+      }
       // `arr.length = N` (most commonly `arr.length = 0` to truncate/clear a scratch
       // buffer) - the IL builder turns the left-hand `x.length` MemberExpression into an
       // 'ArrayLength' node regardless of assignment context, since it can't know from
@@ -26768,6 +26773,11 @@
       const leftType = this.inferFullExpressionType(node.left);
       const rightType = this.inferFullExpressionType(node.right);
       if (!wide.includes(leftType?.name) || leftType.isArray || !wide.includes(rightType?.name) || rightType.isArray) return result;
+      // A product added into 64 bits (lwe-signature.js's int64 accumulator of
+      // 2^20 * 2^15 products, see transformAssignmentExpression) is computed in
+      // 64 bits, not truncated to 32
+      if (node.wideProduct && leftType.name !== 'long')
+        return new CSharpMethodCall(null, 'JsMul', [new CSharpCast(CSharpType.Long(), result.left), result.right]);
       return new CSharpMethodCall(null, 'JsMul', [result.left, result.right]);
     }
 

@@ -692,6 +692,10 @@ check('arrays: a loop pushing every element of an array appends it in one Concat
   // A body doing more than the one push stays a loop
   expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
 });
+check('numbers: a product added into a 64-bit accumulator is computed in 64 bits', () => {
+  const code = transpile('/**\n * @param {int32[]} a - a\n * @param {int32[]} y - y\n * @returns {int64} r\n */\nfunction f(a, y) {\n  /** @type {int64} */\n  let acc = 0;\n  for (let j = 0; j < a.length; ++j) acc += a[j] * y[j];\n  return acc;\n}');
+  expectMatch(code, /acc \+= JsMul\(unchecked\(\(long\)\(a\[j\]\)\), y\[j\]\);/, 'JsMul((long)a[j], y[j])');
+});
 check('numbers: Math.floor declared or added as a double stays a double (past 2^31 an int overflowed)', () => {
   const code = transpile('/**\n * @param {float64} a - a\n * @param {float64} b - b\n * @returns {float64} r\n */\n' +
     'function f(a, b) {\n  /** @type {float64} */\n  const s = Math.floor(a * b / 3);\n  /** @type {int32} */\n  const i = Math.floor(a / 2);\n  return s + Math.floor(b / 7) + i;\n}');
