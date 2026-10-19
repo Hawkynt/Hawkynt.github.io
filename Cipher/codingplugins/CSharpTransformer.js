@@ -14758,7 +14758,14 @@
      * @param {Object} node - IL binary expression
      */
     markWideProduct(node) {
-      if (node?.operator === '%' && node.left?.type === 'BinaryExpression' && node.left.operator === '*') node.left.wideProduct = true;
+      if (node?.operator !== '%') return;
+      // through sums and differences: hawk.js's ((a * bh) % p * 65536 + a * bl) % p
+      const mark = n => {
+        if (n?.type !== 'BinaryExpression') return;
+        if (n.operator === '*') n.wideProduct = true;
+        if (n.operator === '+' || n.operator === '-' || n.operator === '*') { mark(n.left); mark(n.right); }
+      };
+      mark(node.left);
     }
 
     transformBinaryExpression(node) {
@@ -25621,6 +25628,14 @@
       const filledType = this.inferFullExpressionType(node.array);
       if (filledType?.isArray && filledType.elementType && !filledType.elementType.isArray)
         value = this.castIfNeeded(value, this.inferFullExpressionType(node.value), filledType.elementType);
+      // A range (hawk.js's SHAKE padding, buffer.fill(0, position)) fills only that range
+      if (node.start || node.end) {
+        const bounds = [this.ensureIntIndex(node.start ? this.transformExpression(node.start) : CSharpLiteral.Int(0), node.start)];
+        if (node.end) bounds.push(this.ensureIntIndex(this.transformExpression(node.end), node.end));
+        const call = new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'FillRange', [array, value, ...bounds]);
+        if (filledType?.isArray && filledType.elementType) call.typeArguments = [filledType.elementType];
+        return call;
+      }
       // OpCodes.Fill(array, value)
       return new CSharpMethodCall(
         new CSharpIdentifier('OpCodes'),

@@ -1457,6 +1457,14 @@ namespace ${namespace}
         public static void Fill(uint[] arr, uint value) { for (int i = 0; i < arr.Length; ++i) arr[i] = value; }
         public static void Fill(int[] arr, int value) { for (int i = 0; i < arr.Length; ++i) arr[i] = value; }
         public static void Fill<T>(T[] arr, T value) => Array.Fill(arr, value);
+        // arr.fill(value, start[, end]): JavaScript's bounds, negative ones from the end
+        public static T[] FillRange<T>(T[] arr, T value, int start, int end = int.MaxValue) {
+            int n = arr.Length;
+            int from = start < 0 ? Math.Max(n + start, 0) : Math.Min(start, n);
+            int to = end < 0 ? Math.Max(n + end, 0) : Math.Min(end, n);
+            for (int i = from; i < to; ++i) arr[i] = value;
+            return arr;
+        }
         // JS's array.sort([compareFn]) both mutates IN PLACE and yields the SAME array
         // reference as its value - unlike System.Array.Sort, which is void and cannot be
         // used as an expression (e.g. const sorted = arr.sort(cmp)). These sort in

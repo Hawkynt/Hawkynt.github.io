@@ -696,6 +696,17 @@ check('numbers: a product a remainder reduces is computed in 64 bits ((a * b) % 
   const code = transpile('/**\n * @param {int32} zeta - factor below 2^23\n * @param {int32} x - coefficient below 2^23\n * @returns {int32} r\n */\nfunction mulMod(zeta, x) { const t = (zeta * x) % 8380417; return t; }');
   expectMatch(code, /int t = unchecked\(\(int\)\(JsMul\(unchecked\(\(long\)\(zeta\)\), x\) % 8380417\)\);/, 'int t = (int)(JsMul((long)zeta, x) % 8380417)');
 });
+check('numbers: the products of a sum a remainder reduces are computed in 64 bits', () => {
+  const code = transpile('/**\n * @param {int32} a - a\n * @param {int32} bh - high half\n * @param {int32} bl - low half\n * @param {int32} p - modulus\n * @returns {int32} r\n */\n' +
+    'function mulMod(a, bh, bl, p) { return (((a * bh) % p) * 65536 + a * bl) % p; }');
+  expectMatch(code, /JsMul\(unchecked\(\(long\)\(a\)\), bh\)/, 'JsMul((long)a, bh)');
+  expectMatch(code, /JsMul\(unchecked\(\(long\)\(a\)\), bl\)/, 'JsMul((long)a, bl)');
+});
+check('arrays: fill with a start index fills only from there', () => {
+  const code = transpile('class S {\n  constructor() {\n    /** @type {uint8[]} */\n    this.buffer = new Uint8Array(136);\n    /** @type {int32} */\n    this.position = 5;\n  }\n  pad() { this.buffer.fill(0, this.position); this.buffer.fill(1, 2, 4); }\n}');
+  expectMatch(code, /OpCodes\.FillRange<byte>\(this\.Buffer, unchecked\(\(byte\)\(0\)\), this\.Position\);/, 'FillRange(buffer, 0, position)');
+  expectMatch(code, /OpCodes\.FillRange<byte>\(this\.Buffer, unchecked\(\(byte\)\(1\)\), 2, 4\);/, 'FillRange(buffer, 1, 2, 4)');
+});
 check('numbers: a product added into a 64-bit accumulator is computed in 64 bits', () => {
   const code = transpile('/**\n * @param {int32[]} a - a\n * @param {int32[]} y - y\n * @returns {int64} r\n */\nfunction f(a, y) {\n  /** @type {int64} */\n  let acc = 0;\n  for (let j = 0; j < a.length; ++j) acc += a[j] * y[j];\n  return acc;\n}');
   expectMatch(code, /acc \+= JsMul\(unchecked\(\(long\)\(a\[j\]\)\), y\[j\]\);/, 'JsMul((long)a[j], y[j])');
