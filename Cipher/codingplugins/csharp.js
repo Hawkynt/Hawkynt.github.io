@@ -1885,6 +1885,12 @@ namespace ${namespace}
             return value;
         }
         // Grown - the array grown to hold the index (itself when it already does)
+        // arr.length = n: the first n elements kept, default past the old end
+        public static T[] Resized<T>(T[] arr, int length) {
+            if (arr == null) return new T[length];
+            Array.Resize(ref arr, length);
+            return arr;
+        }
         public static T[] Grown<T>(T[] arr, int index) {
             if (arr == null) return new T[index + 1];
             if (index >= arr.Length) Array.Resize(ref arr, index + 1);

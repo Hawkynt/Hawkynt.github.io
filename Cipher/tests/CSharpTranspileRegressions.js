@@ -703,6 +703,11 @@ check('numbers: ToUint32 of a double past 2^32 wraps as in JavaScript (a C# cast
   const code = transpile('/**\n * @param {float64} low - below 2^33\n * @returns {uint32} r\n */\nfunction low32(low) { return OpCodes.ToUint32(low); }');
   expectMatch(code, /return JsToUint32\(low\);/, 'JsToUint32(low)');
 });
+check('arrays: length = n keeps the first n elements, length = 0 clears', () => {
+  const code = transpile('class R {\n  constructor() {\n    /** @type {int32[]} */\n    this.list = [1, 2, 3];\n  }\n  drop() { this.list.length = this.list.length - 1; }\n  clear() { this.list.length = 0; }\n}');
+  expectMatch(code, /this\.List = OpCodes\.Resized<int>\(this\.List, this\.List\.Length - 1\);/, 'Resized keeping the elements');
+  expectMatch(code, /this\.List = new int\[0\];/, 'a fresh empty array for 0');
+});
 check('ref parameters: an array parameter emptied with length = 0 is passed by ref', () => {
   const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8[]} run - pending, emptied\n */\nfunction flush(out, run) { for (let k = 0; k < run.length; k++) out.push(run[k]); run.length = 0; }\n' +
     '/**\n * @param {uint8[]} data - data\n * @returns {uint8[]} r\n */\nfunction f(data) { /** @type {uint8[]} */ const acc = []; /** @type {uint8[]} */ const run = data.slice(0); flush(acc, run); flush(acc, run); return acc; }');

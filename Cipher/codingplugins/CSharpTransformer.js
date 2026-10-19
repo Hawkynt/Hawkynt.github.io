@@ -15758,7 +15758,13 @@
         if (arrayType && !arrayType.isArray && this.isClassTypeName(arrayType.name))
           return new CSharpAssignment(new CSharpMemberAccess(target, 'Length'), '=', length);
         const elementType = (arrayType && arrayType.isArray && arrayType.elementType) ? arrayType.elementType : CSharpType.Byte();
-        return new CSharpAssignment(target, '=', new CSharpArrayCreation(elementType, length));
+        // Clearing makes a fresh array; any other length keeps the elements below it
+        // (sequitur.js drops the last referrer with `referrers.length = length - 1`)
+        if (node.right?.type === 'Literal' && node.right.value === 0)
+          return new CSharpAssignment(target, '=', new CSharpArrayCreation(elementType, length));
+        const resized = new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'Resized', [target, this.ensureIntIndex(length, node.right)]);
+        resized.typeArguments = [elementType];
+        return new CSharpAssignment(target, '=', resized);
       }
 
       // A bare reference to a module-level const that was materialized as a C# static
