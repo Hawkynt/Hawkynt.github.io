@@ -669,6 +669,16 @@ check('harness: a dependency is appended after the main code without stubs, its 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+check('factory parameters: names destructured from a .data library parameter are fields reading it (CS0103)', () => {
+  const umd = body => "(function (root, factory) { module.exports = factory(require('../../AlgorithmFramework'), require('../../OpCodes'), require('./tables.data')); })" +
+    `(this, function (AlgorithmFramework, OpCodes, Tables) {\n${body}\n  return {};\n});\n`;
+  const code = transpile(umd('  const { SBOX, SeededRandom } = Tables;\n  /** @type {uint8[]} */\n  const BOX = SBOX;'));
+  expectMatch(code, /static readonly dynamic (_destructure_\d+) = Tables;[\s\S]*static readonly dynamic SBOX = \1\.SBOX;/, 'SBOX read from Tables');
+  // A foundation class the stubs define stays the stub
+  expectNoMatch(code, /dynamic SeededRandom = /, 'a field shadowing the SeededRandom stub');
+  // Taking only stub classes reads nothing from the parameter
+  expectNoMatch(transpile(umd('  const { SeededRandom } = Tables;')), /= Tables;/, 'a read of a parameter that holds only stubs');
+});
 check('harness: a .data library taken through a factory parameter is bundled, and the parameter holds its exports', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-library-'));
   try {

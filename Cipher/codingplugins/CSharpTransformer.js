@@ -169,6 +169,9 @@
    * but not trustworthy evidence for what a variable/array element assigned FROM it
    * should be declared as.
    */
+  // The classes of the fountain-code foundation library (fountain-foundation.data.js)
+  // that csharp.js emits as stubs: a destructured name of one is that stub class
+  const FOUNDATION_STUB_CLASSES = new Set(['GaloisField', 'SparseMatrix', 'BipartiteGraph', 'DegreeDistribution', 'SeededRandom', 'PerformanceProfiler']);
   const RELIABLE_SCALAR_ASSIGNMENT_TYPES = new Set(['byte', 'sbyte', 'ushort', 'short', 'uint', 'string', 'bool', 'char']);
 
   const CSHARP_OPCODES_SIGNATURE_OVERRIDES = {
@@ -453,6 +456,11 @@
       // to an undefined identifier and a name collision with any real well-known class the
       // emitter provides for the destructured names (see FOUNDATION_LIBRARY_CLASSES stubs).
       this.unresolvedDestructureTemps = new Set();
+      // The UMD factory's parameters past AlgorithmFramework/OpCodes (a .data library
+      // such as brotli.js's BrotliDictionary), each a dynamic static field of the main class
+      this.factoryParamNames = new Set();
+      // Module-level `_destructure_N` temps holding such a parameter
+      this.factoryDestructureTemps = new Set();
       // methodName -> Map(paramIndex -> CSharpType) hints from preScanCallSiteArgumentTypeHints
       this.callSiteArgumentHints = null;
       // Set when the source references AlgorithmFramework.Find(...) - see transformCallExpression
@@ -7571,7 +7579,7 @@
       // code path's runtime behavior).
       if (Array.isArray(jsAst.factoryParams)) {
         const knownFrameworkParams = new Set(['AlgorithmFramework', 'OpCodes']);
-        const declaredExtraParams = new Set();
+        const declaredExtraParams = this.factoryParamNames;
         for (const paramName of jsAst.factoryParams) {
           if (!paramName || knownFrameworkParams.has(paramName) || declaredExtraParams.has(paramName)) continue;
           declaredExtraParams.add(paramName);
@@ -8603,9 +8611,13 @@
         // property/element read off it instead.
         if (decl.ilNodeType === 'DestructureTemp') {
           const srcName = decl.init?.type === 'Identifier' ? decl.init.name : null;
+          // (a factory parameter is a dynamic field, whose members a bundled library
+          // binds - unless every name taken from it is a foundation stub class)
+          const takesValues = node.declarations.some(d => d.ilNodeType === 'DestructuredProperty' &&
+            d.init?.object?.name === decl.id.name && !FOUNDATION_STUB_CLASSES.has(d.id?.name));
           const isKnownSource = srcName && (this.variableTypes?.has(srcName) ||
             this.declaredClassNames?.has(srcName) || this.declaredEs6ClassNames?.has(srcName) ||
-            this.staticTableClassNames?.has(srcName));
+            this.staticTableClassNames?.has(srcName) || (takesValues && this.factoryParamNames.has(srcName)));
           if (srcName && !isKnownSource) {
             this.unresolvedDestructureTemps.add(decl.id.name);
             continue;
@@ -8615,6 +8627,8 @@
             decl.init?.object?.name && this.unresolvedDestructureTemps.has(decl.init.object.name)) {
           continue;
         }
+        // A class the fountain-code foundation stubs define (csharp.js) is that class
+        if (decl.ilNodeType === 'DestructuredProperty' && decl.id.type === 'Identifier' && FOUNDATION_STUB_CLASSES.has(decl.id.name)) continue;
 
         // `const BaseAlgorithm = AeadAlgorithm || StreamCipherAlgorithm;` - see
         // preScanBaseClassAliases's doc comment. This const exists purely to pick
@@ -8732,6 +8746,14 @@
           // The IL type of the binding; the derivations below only where it has none
           const ilFieldType = this.mapILType(decl.declaredType || decl.resultType);
           let fieldType = ilFieldType || this.inferFullExpressionType(decl.init) || new CSharpType('object');
+          // A factory parameter (a bundled .data library) is dynamic, and so is what is
+          // destructured from it where the IL declares no type of its own
+          if (decl.ilNodeType === 'DestructureTemp' && this.factoryParamNames.has(decl.init?.name)) {
+            fieldType = CSharpType.Dynamic();
+            this.factoryDestructureTemps.add(name);
+          } else if (decl.ilNodeType === 'DestructuredProperty' && !ilFieldType && this.factoryDestructureTemps.has(decl.init?.object?.name)) {
+            fieldType = CSharpType.Dynamic();
+          }
           // See _preferNameBasedByteArrayType's doc comment - a module-level constant
           // byte-array literal (e.g. aeswrappad.js's `const DEFAULT_AIV_HIGH = [0xA6,
           // 0x59, 0x59, 0xA6];`) otherwise becomes uint[] purely from bare-integer-
