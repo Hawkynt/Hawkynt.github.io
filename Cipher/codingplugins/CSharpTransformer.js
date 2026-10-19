@@ -2254,7 +2254,14 @@
         // multiple classes declare a same-named static method with different
         // parameter shapes (e.g. two ciphers each with their own FO(a, b, c)).
         className = calleeObject.name;
-      } else if (calleeObject.type !== 'Unresolved') {
+      } else if (calleeObject.type === 'Unresolved') {
+        // A bare call: a function of the class being emitted (a local function is
+        // registered there) or of the main class, before any same-named method of
+        // another class (sqisign.js's local verify(sig, pk, message) beside the
+        // instance's Verify(signedMessage, publicKey), whose arity dropped an argument)
+        for (const owner of [this.currentClass?.name, this.mainClassName])
+          if (owner && this.methodSignatures.has(owner + '.' + methodName)) { className = owner; break; }
+      } else {
         // A method of the receiver's own class
         const receiverType = this.inferFullExpressionType(calleeObject);
         if (receiverType && !receiverType.isArray && this.methodSignatures.has(receiverType.name + '.' + methodName))
@@ -11999,6 +12006,8 @@
     preScanGrowableArrayLocals(bodyNode) {
       const emptyLocals = new Set();
       const stored = new Set();
+      const literalLengths = new Map();
+      const storedPastLiteral = new Set();
       this._walkAstNodes(bodyNode, node => {
         if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init &&
             (((node.init.type === 'ArrayExpression' || node.init.type === 'ArrayLiteral') && (node.init.elements || []).length === 0) ||
@@ -12006,10 +12015,20 @@
              // A whole copy extended past its end (`const rk = key.slice(); rk[i + j] = ...`)
              (node.init.type === 'ArraySlice' && !node.init.start && !node.init.end) || node.init.type === 'CopyArray'))
           emptyLocals.add(node.id.name);
+        // A literal of n elements grows by a store at an index that is not a
+        // literal below n (sqisign.js's strategy stacks: `const todo = [n]; ...
+        // todo[current] = ...` after ++current)
+        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' &&
+            (node.init?.type === 'ArrayExpression' || node.init?.type === 'ArrayLiteral') && (node.init.elements || []).length > 0)
+          literalLengths.set(node.id.name, node.init.elements.length);
         if (node.type === 'AssignmentExpression' && node.operator === '=' && node.left?.type === 'MemberExpression' &&
-            node.left.computed && node.left.object?.type === 'Identifier')
+            node.left.computed && node.left.object?.type === 'Identifier') {
           stored.add(node.left.object.name);
+          const index = node.left.property;
+          if (!(index?.type === 'Literal' && typeof index.value === 'number')) storedPastLiteral.add(node.left.object.name);
+        }
       });
+      for (const [name] of literalLengths) if (storedPastLiteral.has(name)) emptyLocals.add(name);
       const growable = new Set([...emptyLocals].filter(name => stored.has(name)));
       growable.rows = this.preScanGrowableRowLocals(bodyNode);
       return growable;
@@ -12028,7 +12047,11 @@
       const withRows = new Set();
       const rowStored = new Set();
       this._walkAstNodes(bodyNode, node => {
-        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && isLiteral(node.init)) literalLocals.add(node.id.name);
+        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && isLiteral(node.init)) {
+          literalLocals.add(node.id.name);
+          // A table declared with literal rows (sqisign.js's `const M = [[], [], [], []]`)
+          if ((node.init.elements || []).some(isLiteral)) withRows.add(node.id.name);
+        }
       });
       this._walkAstNodes(bodyNode, node => {
         if (node.type === 'ArrayAppend' && node.array?.type === 'Identifier') {

@@ -669,6 +669,21 @@ check('harness: a dependency is appended after the main code without stubs, its 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+check('arrays: a local array literal stored past its end by a computed index grows (IndexOutOfRangeException)', () => {
+  const code = transpile('/**\n * @param {int32} n - depth\n * @returns {int32} r\n */\nfunction f(n) {\n  /** @type {int32[]} */\n  const todo = [n];\n  let current = 0;\n' +
+    '  while (todo[current] > 1) { ++current; todo[current] = todo[current - 1] - 1; }\n  todo[0] = 5;\n  return current;\n}');
+  expectMatch(code, /OpCodes\.SetGrow<int>\(ref todo, current, /, 'SetGrow(ref todo, current, ...)');
+});
+check('arrays: a table declared with literal rows grows its rows (IndexOutOfRangeException)', () => {
+  const code = transpile('/**\n * @param {int32} a - a\n * @returns {int32[][]} r\n */\nfunction f(a) {\n  /** @type {int32[][]} */\n  const M = [[], []];\n  M[0][0] = a;\n  M[1][0] = a + 1;\n  return M;\n}');
+  expectMatch(code, /OpCodes\.SetGrow<int>\(ref m\[0\], 0, /, 'SetGrow(ref m[0], 0, ...)');
+});
+check('calls: a bare call takes the signature of the function in scope, not a same-named method of another class', () => {
+  const code = transpile('class Inst {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n  /**\n   * @param {uint8[]} sm - signed message\n   * @param {uint8[]} pk - key\n   * @returns {boolean} r\n   */\n  Verify(sm, pk) { return sm.length === pk.length; }\n}\n' +
+    '/**\n * @param {uint8[]} sm - signed message\n * @returns {boolean} r\n */\nfunction open(sm) {\n  /**\n   * @param {int32} a - a\n   * @param {int32} b - b\n   * @param {uint8[]} m - message\n   * @returns {boolean} r\n   */\n' +
+    '  function verify(a, b, m) { return m.length > a + b; }\n  const message = sm.slice(1);\n  return verify(1, 2, message);\n}');
+  expectMatch(code, /return Verify\(1, 2, message\);/, 'all three arguments passed');
+});
 check('test vectors: a builder declared to return a TestCase builds one from its object literal (CS0029)', () => {
   const code = transpile('/**\n * @param {string} text - description\n * @param {uint8} expected - verdict\n * @returns {TestCase} the vector\n */\n' +
     'function verdict(text, expected) { return { text: text, uri: "u", input: [1, 2], expected: [expected] }; }');
