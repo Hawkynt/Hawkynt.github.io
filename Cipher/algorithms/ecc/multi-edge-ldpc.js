@@ -286,6 +286,10 @@
       // Construct multi-edge parity-check matrix
       this.parityCheckMatrix = this.buildMultiEdgeParityMatrix();
 
+      // One parity column per information bit, filled by transformToSystematicForm
+      /** @type {uint8[][]} */
+      this.encodingMatrix = [];
+
       // Transform to systematic form for encoding
       this.transformToSystematicForm();
     }
@@ -469,10 +473,10 @@
       for (let i = 0; i < this.m; ++i) {
         /** @type {uint8[]} */
         const row = [];
-        H_parity[i] = row;
         for (let j = 0; j < (this.n - this.k); ++j) {
-          H_parity[i][j] = this.parityCheckMatrix[i][this.k + j];
+          row.push(this.parityCheckMatrix[i][this.k + j]);
         }
+        H_parity.push(row);
       }
 
       // Solve H_parity * p = syndrome over GF(2)
@@ -694,7 +698,7 @@
       for (let i = 0; i < received.length; ++i) channelLLR.push(received[i] === 0 ? 4.0 : -4.0);
 
       // Message arrays: variable-to-check and check-to-variable
-      // (sparse rows: only entries on edges of the graph are present)
+      // (only the entries on edges of the graph are ever read; the rest stay 0)
       /** @type {float64[][]} */
       const varToCheck = [];
       /** @type {float64[][]} */
@@ -703,8 +707,8 @@
       // Initialize message structures
       for (let v = 0; v < this.n; ++v) {
         /** @type {float64[]} */
-        const edgeMessages = [];
-        varToCheck[v] = edgeMessages;
+        const edgeMessages = new Array(this.m).fill(0.0);
+        varToCheck.push(edgeMessages);
         for (let c = 0; c < this.m; ++c) {
           if (this.parityCheckMatrix[c][v] === 1) {
             varToCheck[v][c] = channelLLR[v];
@@ -714,8 +718,8 @@
 
       for (let c = 0; c < this.m; ++c) {
         /** @type {float64[]} */
-        const edgeMessages = [];
-        checkToVar[c] = edgeMessages;
+        const edgeMessages = new Array(this.n).fill(0.0);
+        checkToVar.push(edgeMessages);
         for (let v = 0; v < this.n; ++v) {
           if (this.parityCheckMatrix[c][v] === 1) {
             checkToVar[c][v] = 0.0;
