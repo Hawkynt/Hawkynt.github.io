@@ -17160,7 +17160,9 @@
           // List.RemoveAt(Count - 1) and return last element
           return this.createPopExpression(target);
         }
-        if (methodName === 'fill') {
+        // (a class of the file's own with a fill method - rar5.js's bit reader - is called)
+        const receiverClass = methodName === 'fill' && node.callee.object ? this.inferFullExpressionType(node.callee.object) : null;
+        if (methodName === 'fill' && !(receiverClass && !receiverClass.isArray && this.declaredEs6ClassNames?.has(receiverClass.name))) {
           // array.fill(value) -> OpCodes.Fill(array, value) for .NET Framework compatibility
           // Note: Array.Fill is .NET Core 2.0+ only
           return new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'Fill', [target, ...args]);

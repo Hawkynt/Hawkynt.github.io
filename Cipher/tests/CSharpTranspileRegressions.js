@@ -669,6 +669,13 @@ check('harness: a dependency is appended after the main code without stubs, its 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+check('methods: a class of the file\'s own with a fill method is called, not filled as an array (CS1503)', () => {
+  const code = transpile('class Reader {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
+    '  /** @param {int32} count - bits */\n  fill(count) { this.n = count; }\n}\n' +
+    '/**\n * @param {Reader} reader - input\n * @param {uint8[]} buffer - buffer\n */\nfunction use(reader, buffer) { reader.fill(3); buffer.fill(0); }');
+  expectMatch(code, /reader\.Fill\(3\);/, 'reader.Fill(3)');
+  expectMatch(code, /OpCodes\.Fill\(buffer, /, 'OpCodes.Fill(buffer, ...)');
+});
 check('factory parameters: names destructured from a .data library parameter are fields reading it (CS0103)', () => {
   const umd = body => "(function (root, factory) { module.exports = factory(require('../../AlgorithmFramework'), require('../../OpCodes'), require('./tables.data')); })" +
     `(this, function (AlgorithmFramework, OpCodes, Tables) {\n${body}\n  return {};\n});\n`;
