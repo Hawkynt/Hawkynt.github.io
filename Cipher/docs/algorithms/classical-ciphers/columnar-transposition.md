@@ -15,6 +15,12 @@
 | Restricted input domain | Yes |
 | Source | [`algorithms/classical/columnar.js`](../../../algorithms/classical/columnar.js) |
 
+## Parameters
+
+| Parameter | Supported values |
+| --- | --- |
+| Key sizes | 1 byte (8 bits) to 50 bytes (400 bits) |
+
 ## Security
 
 **Status:** 🎓 Educational Only
