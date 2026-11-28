@@ -28,7 +28,7 @@
     drawScrim(0.5);
     const cx = G.UW / 2;
     const top = Math.max(46, G.UH * 0.17);
-    drawHeadline('TOWER DEFENSE', cx, top, G.UW - 60, 66, UI.gold, '#ff9a2a');
+    drawHeadline('BANNERHOLD', cx, top, G.UW - 60, 66, UI.gold, '#ff9a2a');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     fitText('Hold the line. Build, upgrade, survive every wave.', cx, top + 46, G.UW - 80, 15, { color: '#c4cde0' });

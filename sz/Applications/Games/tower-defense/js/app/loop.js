@@ -24,7 +24,7 @@
     } catch (err) {
       if (!frameErrorLogged) {
         frameErrorLogged = true;
-        console.error('Tower Defense frame error:', err);
+        console.error('Bannerhold frame error:', err);
       }
       try {
         ctx.restore();

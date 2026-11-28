@@ -920,7 +920,7 @@
       },
       {
         id: 'tower-defense',
-        title: 'Tower Defense',
+        title: 'Bannerhold',
         icon: 'Games/tower-defense/icon.svg',
         type: 'iframe',
         entry: 'Games/tower-defense/index.html',

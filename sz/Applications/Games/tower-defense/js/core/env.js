@@ -65,14 +65,14 @@
   function updateWindowTitle() {
     const mapName = MAPS[G.currentMap]?.name || '';
     const title = G.state === STATE_READY
-      ? 'Tower Defense'
+      ? 'Bannerhold'
       : G.state === STATE_MAP_SELECT
-        ? 'Tower Defense -- Campaign'
+        ? 'Bannerhold -- Campaign'
         : G.state === STATE_RESEARCH
-          ? 'Tower Defense -- Research'
+          ? 'Bannerhold -- Research'
         : G.state === STATE_GAME_OVER
-          ? `Tower Defense -- ${mapName} Game Over`
-          : `Tower Defense -- ${mapName} Wave ${G.currentWave}/${waveTotalText()}${G.cleared ? ' (cleared)' : ''}`;
+          ? `Bannerhold -- ${mapName} Game Over`
+          : `Bannerhold -- ${mapName} Wave ${G.currentWave}/${waveTotalText()}${G.cleared ? ' (cleared)' : ''}`;
     document.title = title;
     if (User32?.SetWindowText)
       User32.SetWindowText(title);

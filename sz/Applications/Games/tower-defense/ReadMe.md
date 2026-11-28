@@ -1,4 +1,6 @@
-# Tower Defense
+# Bannerhold
+
+*(formerly "Tower Defense"; the app id `tower-defense` stays, so links and saves keep working)*
 
 Pixel-art tower defense for the SynthelicZ Desktop. Hold twenty-four campaign maps across six regions, where the waves never stop, with sixteen tower families that branch into two specializations, research permanent upgrades between battles and call in airstrikes when the line is about to break.
 
