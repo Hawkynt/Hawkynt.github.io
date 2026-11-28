@@ -36,7 +36,19 @@
   'use strict';
   const SZ = window.SZ || (window.SZ = {});
 
-  const _isInsideOS = (window.parent !== window);
+  // Standalone loader: `?standalone=1` (bookmarks, itch.io, portals) runs the app on its own page.
+  // Inside the OS only when framed by the same-origin desktop; a foreign embedder cannot be the desktop.
+  const _forceStandalone = /[?&]standalone(=1|=true)?(&|$)/.test(location.search);
+  let _framedBySameOrigin = false;
+  if (window.parent !== window)
+    try {
+      _framedBySameOrigin = window.parent.location.origin === location.origin;
+    } catch (_) {
+      _framedBySameOrigin = false;
+    }
+  const _isInsideOS = !_forceStandalone && _framedBySameOrigin;
+  SZ.isInsideOS = _isInsideOS;
+  SZ.isStandalone = !_isInsideOS;
 
   // ── Standalone redirect ──────────────────────────────────────────
   // only where the desktop can run; elsewhere the app stays on its own page
@@ -45,7 +57,7 @@
     _desktopCapable = !!new Function('class A { #a = 1; } return A;')();
   } catch (_) {}
 
-  if (!_isInsideOS && _desktopCapable) {
+  if (!_isInsideOS && _desktopCapable && !_forceStandalone && window.parent === window) {
     const pathParts = location.pathname.replace(/\\/g, '/').split('/');
     const htmlIndex = pathParts.findIndex(p => p === 'Applications');
     let appId = null;
