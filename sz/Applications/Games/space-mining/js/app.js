@@ -102,7 +102,7 @@
 
   if (User32) {
     User32.EnableVisualStyles && User32.EnableVisualStyles();
-    User32.SetWindowText && User32.SetWindowText('Space Mining');
+    User32.SetWindowText && User32.SetWindowText('Ore Drift');
   }
   if (SZ.GameAudio) SZ.GameAudio.attachMuteButton();
   /* autosave the trip when the page goes away, so Continue resumes right there */

@@ -1,6 +1,6 @@
 'use strict';
 
-/* Space Mining in a real browser: the station's Hangar tab with liveries, beams and plumes, a
+/* Ore Drift (app id space-mining) in a real browser: the title and About carry the store name; the station's Hangar tab with liveries, beams and plumes, a
    livery bought and equipped with real clicks and shown on the docked ship; then a trip: Space
    drills the ore nearest the nose with a bent beam, docking banks the hold and the flight goes
    on with the Return home button, which ends the trip only when pressed; the belt map lists
@@ -19,6 +19,7 @@ exports.run = async (t) => {
   await t.open();
   await t.wait(1500);
   await t.shot('01-title');
+  t.check('the game is called Ore Drift (store name)', await t.run(() => W.document.title === 'Ore Drift' && /About Ore Drift/.test(W.document.body.innerHTML)));
   await t.run((NS, G) => { G.save.credits = 60000; G.save.rd = 500; NS.screens.setScreen('station'); G.ui.stationTab = 'hangar'; });
   await t.wait(400);
   await t.shot('02-hangar-liveries');

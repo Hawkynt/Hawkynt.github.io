@@ -233,10 +233,10 @@
       g.lineJoin = 'round';
       g.strokeStyle = '#2a1404';
       g.lineWidth = 14;
-      g.strokeText('SPACE MINING', w / 2, h / 2);
+      g.strokeText('ORE DRIFT', w / 2, h / 2);
       g.strokeStyle = '#ffb44a';
       g.lineWidth = 4;
-      g.strokeText('SPACE MINING', w / 2, h / 2);
+      g.strokeText('ORE DRIFT', w / 2, h / 2);
       const gr = g.createLinearGradient(0, h / 2 - 40, 0, h / 2 + 40);
       gr.addColorStop(0, '#fffaf0');
       gr.addColorStop(0.45, '#f0d8b0');
@@ -244,7 +244,7 @@
       gr.addColorStop(0.75, '#ffe8c8');
       gr.addColorStop(1, '#b8946a');
       g.fillStyle = gr;
-      g.fillText('SPACE MINING', w / 2, h / 2);
+      g.fillText('ORE DRIFT', w / 2, h / 2);
     });
   }
 

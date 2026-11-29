@@ -102,7 +102,7 @@
     const S = subtle();
     if (!S) throw new Error('This browser cannot read encrypted files');
     text = String(text || '').trim();
-    if (text.indexOf(MAGIC) !== 0) throw new Error('Not a Space Mining save file');
+    if (text.indexOf(MAGIC) !== 0) throw new Error('Not an Ore Drift save file');
     let box;
     try { box = JSON.parse(atob(text.slice(MAGIC.length))); } catch (_) { throw new Error('The save file is damaged'); }
     let plain;

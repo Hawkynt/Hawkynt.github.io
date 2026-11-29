@@ -17,7 +17,7 @@ const F = NS.saveFile;
   G.save.licenses.push('amber');
   const json = NS.save.snapshot();
   const file = await F.exportSave(json);
-  check('the export is a Space Mining save file', file.indexOf(F.MAGIC) === 0);
+  check('the export is an Ore Drift save file', file.indexOf(F.MAGIC) === 0);
   check('nothing of the career can be read in it', file.indexOf('123457') < 0 && Buffer.from(file.slice(F.MAGIC.length), 'base64').toString().indexOf('123457') < 0);
   const back = await F.importSave(file);
   check('it reads back to exactly the career that went in', back === json);
@@ -33,7 +33,7 @@ const F = NS.saveFile;
   check('a file with a flipped byte is refused', /damaged or was changed/.test(why), why);
   why = '';
   try { await F.importSave('{"credits":999999999}'); } catch (e) { why = e.message; }
-  check('a plain edited save is refused', /Not a Space Mining save file/.test(why));
+  check('a plain edited save is refused', /Not an Ore Drift save file/.test(why));
 
   /* an edited career, signed with another key and encrypted for the game (its public key is public) */
   const S = crypto.subtle;

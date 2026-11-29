@@ -1,4 +1,4 @@
-# Space Mining
+# Ore Drift (formerly "Space Mining"; app id `space-mining` unchanged)
 
 A mining, base-building and real-time strategy game in space for the SynthelicZ Desktop. Fly a mining ship out of Kessler Station into five asteroid belts, laser rocks until they crack into smaller rocks and ore, reel the nuggets in with the tractor beam and haul them home past volatile rocks, radiation, solar storms, gravity wells and pirates. Sell 22 resources into a market that moves, smelt bars, fill contracts, buy hulls, upgrades, station modules and mining drones, and research a 52-node tech tree.
 

@@ -808,7 +808,7 @@
       },
       {
         id: 'space-mining',
-        title: 'Space Mining',
+        title: 'Ore Drift',
         icon: 'Games/space-mining/icon.svg',
         type: 'iframe',
         entry: 'Games/space-mining/index.html',
