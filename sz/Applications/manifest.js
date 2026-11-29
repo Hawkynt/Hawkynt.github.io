@@ -836,7 +836,7 @@
       },
       {
         id: 'space-farming',
-        title: 'Space Farming',
+        title: 'Orbit Acres',
         icon: 'Games/space-farming/icon.svg',
         type: 'iframe',
         entry: 'Games/space-farming/index.html',

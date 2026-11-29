@@ -182,7 +182,7 @@
     drawTitleBackground();
     addRegion({ id: 'title-bg', x: 0, y: 0, w: G.UW, h: G.UH, modal: true, onClick: G.savedGameAvailable ? null : resetGame });
     const cx = G.UW / 2;
-    drawHeadline('SPACE FARMING', cx, G.UH * 0.24, G.UW - 60, 64, '#9df08a', '#2a9a5a');
+    drawHeadline('ORBIT ACRES', cx, G.UH * 0.24, G.UW - 60, 64, '#9df08a', '#2a9a5a');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     fitText('Grow alien crops, raise space critters and build the finest farm in the galaxy.', cx, G.UH * 0.24 + 52, G.UW - 80, 16, { color: '#c8d6f0' });

@@ -217,8 +217,7 @@
   try { G.tutorialSeen = localStorage.getItem(STORAGE_TUTORIAL) === '1'; } catch (_) { G.tutorialSeen = false; }
   updateWindowTitle();
 
-  if (!G.tutorialSeen)
-    openHelp(0);
+  // first visit: the title stays visible; the guide opens on the farm (NS.meta.onStart / after the arrival scene)
 
   lastTimestamp = 0;
   animFrameId = requestAnimationFrame(gameLoop);

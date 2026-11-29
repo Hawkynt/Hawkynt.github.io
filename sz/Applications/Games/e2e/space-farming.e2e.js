@@ -1,6 +1,7 @@
 'use strict';
 
-/* Space Farming's story and goals in a real browser: a new farm opens with the arrival scene while
+/* Orbit Acres' (app id space-farming) story and goals in a real browser: a first visit shows the
+   title (the guide waits for the farm), a new farm opens with the arrival scene while
    the farm holds, a harvest plays its scene and counts toward goals, and a fence paint from Goals
    repaints the field's fence. */
 exports.ns = 'SpaceFarming';
@@ -9,6 +10,8 @@ exports.game = 'space-farming';
 exports.run = async (t) => {
   const M = require('./meta-helpers')(t, 'SpaceFarming');
   await M.open('space-farming');
+  t.check('the game is called Orbit Acres (store name)', await M.run('return w.document.title.startsWith("Orbit Acres") && /About Orbit Acres/.test(w.document.body.innerHTML);'));
+  t.check('a first visit shows the title, not the guide over it', await M.run('return G.state === "READY" && G.dialog !== "help" && !G.tutorialSeen;'));
   await M.run('NS.resetGame();');
   await t.wait(1500);
   t.check('a new farm opens with the arrival scene and holds the farm', await M.has('.szs-overlay') && await M.run('return G.hold === true;'));
@@ -16,6 +19,9 @@ exports.run = async (t) => {
   let n = 0;
   while (await M.has('.szs-overlay') && n++ < 40) await M.click('.szs-overlay');
   t.check('the scene plays through', !(await M.has('.szs-overlay')) && await M.run('return !G.hold;'));
+  t.check('the guide opens on the farm once the arrival scene is over', await M.run('return G.dialog === "help" && G.helpPage === 0;'));
+  await M.run('NS.closeDialog();');
+  t.check('closing the guide marks it seen', await M.run('return G.tutorialSeen === true && G.dialog === null;'));
   await M.run('NS.meta.onHarvest();');
   await t.wait(800);
   t.check('the first harvest plays its scene and counts', await M.has('.szs-overlay') && await M.run('return NS.meta.goals.state.stats.harvests === 1;'));

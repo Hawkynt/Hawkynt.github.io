@@ -1,4 +1,4 @@
-# Space Farming
+# Orbit Acres (formerly "Space Farming"; app id `space-farming` unchanged)
 
 Casual pixel-art farm simulation on an alien planet for the SynthelicZ Desktop. Grow crops through their growth stages and favourite seasons, raise space critters, research a five-branch tech tree, fill trader orders, keep pests and storms away, and turn produce into credits.
 
@@ -165,7 +165,7 @@ The page also uses the shared desktop libraries `../../shared/menu.js`, `dialog.
 - [x] As a player, I can see a ghost of the selected crop or building and the building's range under the cursor
 
 ### Game Management
-- [x] As a player, I can read an illustrated How to play guide (H) on first launch and anytime
+- [x] As a player, I can read an illustrated How to play guide (H) anytime; on my first visit it opens on the farm once the arrival scene is over, never over the title
 - [x] As a player, I can continue my autosaved farm from the title screen, with a confirmation before a new farm replaces it
 - [x] As a player, I can pause with Escape and the game pauses itself when its window is hidden
 - [x] As a player, I get a warning when my credits no longer buy the cheapest seed and nothing is left to sell

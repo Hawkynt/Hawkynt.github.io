@@ -67,7 +67,7 @@
   };
 
   const pause = () => { NS.state.hold = true; };
-  const resume = () => { NS.state.hold = false; };
+  const resume = () => { NS.state.hold = false; firstRunHelp(); };
   const story = SZ.GameStory ? SZ.GameStory.create({ id: 'space-farming', cast: CAST, scenes, pause, resume }) : null;
 
   function applyPaint(id) {
@@ -76,7 +76,7 @@
   }
 
   const goals = SZ.GameGoals ? SZ.GameGoals.create({
-    id: 'space-farming', title: 'Space Farming', accent: '#7ae08a', currency: 'credits x50',
+    id: 'space-farming', title: 'Orbit Acres', accent: '#7ae08a', currency: 'credits x50',
     pay: n => { const G = NS.state; if (typeof G.credits === 'number') G.credits += n * 50; },
     achievements: ACHIEVEMENTS, quests: QUESTS, cosmetics: PAINTS, cosmeticLabel: 'Fence paint', cosmeticPlural: 'Fence paints', onEquip: applyPaint,
     tokens: { harvests: 0.5, produce: 0.5, days: 10, expansions: 25, tech: 10 }, story, pause, resume,
@@ -84,7 +84,12 @@
 
   function deed(kind, n) { if (goals) goals.deed(kind, n); }
 
-  function onStart() { if (story) story.play('prologue'); }
+  /* the How to play guide on a first visit: on the farm, never over the title or a story scene */
+  function firstRunHelp() {
+    const G = NS.state;
+    if (!G.tutorialSeen && G.state === NS.STATE_PLAYING && G.dialog !== 'help') NS.openHelp(0);
+  }
+  function onStart() { if (!(story && story.play('prologue'))) firstRunHelp(); }
   function onHarvest() { deed('harvests', 1); if (story) story.play('harvest'); }
   function onProduce(n) { deed('produce', n || 1); }
   function onDay(day) { deed('days', 1); if (story && day >= 28) story.play('week4'); }
