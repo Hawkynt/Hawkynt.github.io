@@ -1,6 +1,6 @@
 'use strict';
 
-/* Dome Keeper's goals and story in a real browser: the landing scene with the cast, the Goals
+/* Deepdome's (app id dome-keeper) goals and story in a real browser: the landing scene with the cast, the Goals
    panel's tabs, a dome skin equipped with a real click and drawn on the dome, the Daily Run started
    on today's site with its twist, and deeds unlocking an achievement with a toast. */
 exports.ns = 'DomeKeeper';
@@ -9,6 +9,8 @@ exports.game = 'dome-keeper';
 exports.run = async (t) => {
   const M = require('./meta-helpers')(t, 'DomeKeeper');
   await M.open('dome-keeper');
+  t.check('the game is called Deepdome (no trademarked name)', await M.run('return w.document.title.startsWith("Deepdome") && /About Deepdome/.test(w.document.body.innerHTML);'));
+  await t.shot('00-title');
   await M.run('NS.persistence.requestNewGame(); G.helpOpen = false; NS.run.startGameAfterGadgetSelect();');
   await t.wait(1500);
   t.check('the dig opens with the landing scene once the gadget is chosen', await M.has('.szs-overlay'));

@@ -125,8 +125,8 @@
 
   function updateWindowTitle() {
     const title = G.state === STATE_GAME_OVER
-      ? `Dome Keeper -- Game Over -- Wave ${G.waveNumber}`
-      : `Dome Keeper -- Day ${G.world.day} -- Score ${G.score}`;
+      ? `Deepdome -- Game Over -- Wave ${G.waveNumber}`
+      : `Deepdome -- Day ${G.world.day} -- Score ${G.score}`;
     document.title = title;
     if (User32?.SetWindowText)
       User32.SetWindowText(title);

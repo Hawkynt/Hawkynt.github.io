@@ -273,7 +273,7 @@
     if (G.state === STATE_READY) {
       drawScrim(0.5);
       drawPanel(CANVAS_W / 2 - 380, 190, 760, 600, { accent: UI.accent, radius: 16 });
-      drawHeadline('DOME KEEPER', CANVAS_W / 2, 290, 680, 88, '#7cc8ff', '#2a7ae0');
+      drawHeadline('DEEPDOME', CANVAS_W / 2, 290, 680, 88, '#7cc8ff', '#2a7ae0');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       fitText('Defend your dome. Mine resources. Upgrade.', CANVAS_W / 2, 370, 660, 26, { color: UI.textDim });

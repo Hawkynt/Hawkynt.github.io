@@ -1,6 +1,6 @@
 # Product Requirements Document
 
-## Dome Keeper for SynthelicZ Desktop
+## Deepdome for SynthelicZ Desktop (formerly "Dome Keeper"; app id `dome-keeper` unchanged)
 
 **Document Status:** v1.3 (arsenal update: Tools branch, bombs, secret chests and artifacts, skill combat, stronger monsters, fading HUD)
 **Product Type:** Single-player desktop action/strategy game
@@ -14,7 +14,7 @@
 
 ## 1. Product Overview
 
-**Dome Keeper** is a hybrid mine-and-defend game where the player alternates between two tightly linked activities:
+**Deepdome** is a hybrid mine-and-defend game where the player alternates between two tightly linked activities:
 
 1. **Surface defense:** protect a dome from timed enemy attack waves.
 2. **Underground mining:** excavate a destructible mine, collect resources, and return them to the dome to purchase upgrades.

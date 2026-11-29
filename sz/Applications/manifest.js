@@ -850,7 +850,7 @@
       },
       {
         id: 'dome-keeper',
-        title: 'Dome Keeper',
+        title: 'Deepdome',
         icon: 'Games/dome-keeper/icon.svg',
         type: 'iframe',
         entry: 'Games/dome-keeper/index.html',

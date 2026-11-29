@@ -120,7 +120,7 @@
   }
 
   const goals = SZ.GameGoals ? SZ.GameGoals.create({
-    id: 'dome-keeper', title: 'Dome Keeper', accent: '#4af', currency: 'iron x10', pay,
+    id: 'dome-keeper', title: 'Deepdome', accent: '#4af', currency: 'iron x10', pay,
     achievements: ACHIEVEMENTS, quests: QUESTS, cosmetics: SKINS, cosmeticLabel: 'Dome skin', onEquip: applySkin,
     tokens: { kills: 0.2, nights: 6, sites: 30, chests: 15, dailies: 20 }, twists: TWISTS, story,
     daily: {
