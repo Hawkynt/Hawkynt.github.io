@@ -14,7 +14,15 @@
      ══════════════════════════════════════════════════════════════════ */
 
 
+  /* leaving the How to play guide by any path (close, another dialog, a new farm) counts as having seen it */
+  function leaveHelp() {
+    if (G.dialog !== 'help' || G.tutorialSeen) return;
+    G.tutorialSeen = true;
+    try { localStorage.setItem(STORAGE_TUTORIAL, '1'); } catch (_) {}
+  }
+
   function openDialog(kind) {
+    if (kind !== 'help') leaveHelp();
     G.dialog = kind;
     G.dialogT = 0;
     G.dialogScroll = 0;
@@ -26,10 +34,7 @@
 
   function closeDialog() {
     if (!G.dialog) return;
-    if (G.dialog === 'help' && !G.tutorialSeen) {
-      G.tutorialSeen = true;
-      try { localStorage.setItem(STORAGE_TUTORIAL, '1'); } catch (_) {}
-    }
+    leaveHelp();
     G.dialog = null;
     clearTooltip();
     SZ.GameAudio.play('click');
@@ -51,6 +56,7 @@
   }
 
   function closeAllDialogs() {
+    leaveHelp();
     G.dialog = null;
     G.inspect = null;
     G.dialogScroll = 0;

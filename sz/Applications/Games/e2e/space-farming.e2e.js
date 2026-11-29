@@ -20,13 +20,15 @@ exports.run = async (t) => {
   while (await M.has('.szs-overlay') && n++ < 40) await M.click('.szs-overlay');
   t.check('the scene plays through', !(await M.has('.szs-overlay')) && await M.run('return !G.hold;'));
   t.check('the guide opens on the farm once the arrival scene is over', await M.run('return G.dialog === "help" && G.helpPage === 0;'));
+  await M.run('NS.openDialog("market");');
+  t.check('leaving the guide any way (here: opening the market) marks it seen', await M.run('return G.tutorialSeen === true && G.dialog === "market";'));
   await M.run('NS.closeDialog();');
-  t.check('closing the guide marks it seen', await M.run('return G.tutorialSeen === true && G.dialog === null;'));
   await M.run('NS.meta.onHarvest();');
   await t.wait(800);
   t.check('the first harvest plays its scene and counts', await M.has('.szs-overlay') && await M.run('return NS.meta.goals.state.stats.harvests === 1;'));
   n = 0;
   while (await M.has('.szs-overlay') && n++ < 20) await M.click('.szs-overlay');
+  t.check('a seen guide does not come back after a later scene', await M.run('return G.dialog !== "help";'));
   await M.run('NS.meta.goals.state.owned.barn = true; NS.meta.goals.equip("barn");');
   await t.wait(800);
   t.check('a fence paint repaints the fence', await M.run('return NS.fencePaint && NS.fencePaint[0] === "#7a1e1a";'));
