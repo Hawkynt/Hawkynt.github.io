@@ -1,4 +1,4 @@
-# Asteroids: Starfall
+# Shatterbelt
 
 The classic rock-shattering arcade shooter for the SynthelicZ Desktop, rebuilt. Rotate, thrust and fire on a wrapping field -- now with a five-chapter story campaign of 30 hand-designed missions and five titan bosses, Arcade, Zen, Daily and Boss Rush modes, thirteen power-ups, fourteen rock types, seven raider types, a 29-node tech tree, ship skins, trails and shot colours, achievements, daily quests, play streaks and seasonal events -- all drawn with procedural canvas art and saved in the browser, with the current run autosaved for Continue.
 

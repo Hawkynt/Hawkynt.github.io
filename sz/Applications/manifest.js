@@ -654,7 +654,7 @@
       },
       {
         id: 'asteroids',
-        title: 'Asteroids',
+        title: 'Shatterbelt',
         icon: 'Games/asteroids/icon.svg',
         type: 'iframe',
         entry: 'Games/asteroids/index.html',

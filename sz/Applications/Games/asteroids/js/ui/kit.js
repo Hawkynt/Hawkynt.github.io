@@ -214,10 +214,10 @@
       g.lineJoin = 'round';
       g.strokeStyle = '#0a1a3a';
       g.lineWidth = 14;
-      g.strokeText('ASTEROIDS', w / 2, h / 2);
+      g.strokeText('SHATTERBELT', w / 2, h / 2, w - 24);
       g.strokeStyle = '#5ad8ff';
       g.lineWidth = 4;
-      g.strokeText('ASTEROIDS', w / 2, h / 2);
+      g.strokeText('SHATTERBELT', w / 2, h / 2, w - 24);
       const gr = g.createLinearGradient(0, h / 2 - 40, 0, h / 2 + 40);
       gr.addColorStop(0, '#ffffff');
       gr.addColorStop(0.45, '#bcd8f0');
@@ -225,7 +225,7 @@
       gr.addColorStop(0.75, '#d8eaff');
       gr.addColorStop(1, '#7a9ab8');
       g.fillStyle = gr;
-      g.fillText('ASTEROIDS', w / 2, h / 2);
+      g.fillText('SHATTERBELT', w / 2, h / 2, w - 24);
     });
   }
 

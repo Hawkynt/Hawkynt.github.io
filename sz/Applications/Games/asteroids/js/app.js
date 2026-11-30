@@ -79,7 +79,7 @@
 
   if (User32) {
     User32.EnableVisualStyles && User32.EnableVisualStyles();
-    User32.SetWindowText && User32.SetWindowText('Asteroids');
+    User32.SetWindowText && User32.SetWindowText('Shatterbelt');
   }
   if (SZ.GameAudio) SZ.GameAudio.attachMuteButton();
   document.body.tabIndex = -1;
