@@ -289,6 +289,7 @@ UI (`js/ui/`):
 Bootstrap:
 
 - **`js/app.js`** -- The fixed-step loop, the menu bar, background pre-painting of belt, outpost and fleet art, autosave on hide, start-up
+- **`js/logo-art.js`** -- The Ore Drift logo painted on the title canvas in its own lettering: Black Ops One (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded
 
 Tests (`tests/`, run with `node tests/<name>.test.js`):
 

@@ -63,6 +63,7 @@ Plain browser scripts without a build step. Every file is an IIFE that adds its 
 - `js/ui/screens.js` — building inspector, pause, Season Over and title screens.
 - `js/ui/input.js` — keyboard, pointer, touch and wheel input.
 - `js/app.js` — the game loop with the frame-time monitor, menu actions, window messages and start-up.
+- `js/logo-art.js` — The Orbit Acres logo painted on the title canvas in its own lettering: Fredoka (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded.
 
 The page also uses the shared desktop libraries `../../shared/menu.js`, `dialog.js`, `game-effects.js`, `game-autopause.js` and `game-audio.js`.
 

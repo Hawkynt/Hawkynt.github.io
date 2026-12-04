@@ -28,7 +28,9 @@
     drawScrim(0.5);
     const cx = G.UW / 2;
     const top = Math.max(46, G.UH * 0.17);
-    drawHeadline('BANNERHOLD', cx, top, G.UW - 60, 66, UI.gold, '#ff9a2a');
+    const art = NS.logoArt && NS.logoArt.canvas();  // the lettered logo once its font is in, else the plain headline
+    if (art) { const lw = Math.min(G.UW - 40, 700); ctx.drawImage(art, cx - lw / 2, top - lw * 0.135, lw, lw * 0.24); }
+    else drawHeadline('BANNERHOLD', cx, top, G.UW - 60, 66, UI.gold, '#ff9a2a');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     fitText('Hold the line. Build, upgrade, survive every wave.', cx, top + 46, G.UW - 80, 15, { color: '#c4cde0' });

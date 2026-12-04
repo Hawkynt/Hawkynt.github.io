@@ -92,6 +92,7 @@ UI (`js/ui/`):
 - **`status-bar.js`** -- The window status bar and the High Scores dialog
 - **`input.js`** -- Keyboard, mouse and touch, flight intents, menu navigation, saving when the page hides
 - **`app.js`** -- The loop, the menu bar, pre-painting, the season opening and start-up
+- **`logo-art.js`** -- The Shatterbelt logo painted on the title canvas in its own lettering: Audiowide (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded
 
 Tests (`tests/`, run with `node tests/<name>.test.js`):
 

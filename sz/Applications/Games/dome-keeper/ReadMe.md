@@ -1090,6 +1090,7 @@ Readable pixel-art or stylized 2D rendering with bright effects over a dark sci-
 **Start-up**
 
 * `js/app.js` -- Game loop, menu actions, OS integration and start-up
+* `js/logo-art.js` -- The Deepdome logo painted on the title canvas in its own lettering: Bungee (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded
 
 ### Shared Libraries
 

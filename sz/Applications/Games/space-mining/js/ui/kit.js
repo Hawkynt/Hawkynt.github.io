@@ -226,6 +226,8 @@
 
   /* The game logo: chrome letters with an accent rim, painted once */
   function logo() {
+    if (NS.logoArt && NS.logoArt.ready)  // the lettered logo once its font is in
+      return K.sprite('logoArt', 900, 216, (g, w) => { g.scale(w / 1000, w / 1000); NS.logoArt.paint(g, 1000, 240); });
     return K.sprite('logo', 760, 140, (g, w, h) => {
       g.textAlign = 'center';
       g.textBaseline = 'middle';

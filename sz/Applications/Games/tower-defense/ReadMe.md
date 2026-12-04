@@ -159,6 +159,7 @@ Plain browser scripts without a build step. Every file is one IIFE that adds its
 | `js/app/input.js` | Mouse, touch and keyboard. |
 | `js/app/menu.js` | Menu-bar actions, resizing and desktop window messages. |
 | `js/app/main.js` | Start-up: dialogs, menu bar, first layout, loading scores, progress and the saved game, and the first frame. |
+| `js/logo-art.js` | The Bannerhold logo painted on the title canvas in its own lettering: Cinzel (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded. |
 | `tests/harness.js` | Node test harness: a fake canvas, DOM and storage, loading the scripts in `index.html` order. |
 | `tests/goals.test.js` | The goals rules: save repair, achievements, quests and the streak, festivals and their track, skins, the Daily Siege. Run with `node tests/goals.test.js`. |
 | `tests/towers.test.js` | Tower behaviour over time (a battered tower's hurt flash fades out). Run with `node tests/towers.test.js`. |

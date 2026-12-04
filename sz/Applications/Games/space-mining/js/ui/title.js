@@ -118,7 +118,8 @@
     ctx.drawImage(K.glow('#d07a2a').canvas, 640 - 480, 104 - 110, 960, 220);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = lt;
-    K.blit(ctx, kit.logo(), 640, 104 - (1 - lt) * 30, 0.95);
+    const logo = kit.logo(), art = logo.w > 800;  // the lettered logo is taller (hazard stripe): a touch smaller and higher
+    K.blit(ctx, logo, 640, (art ? 96 : 104) - (1 - lt) * 30, art ? 0.85 : 0.95);
     kit.text('»SynthelicZ«  Arcade  -  mine, refine, prosper', 640, 172, 16, UI.textDim, { align: 'center' });
     ctx.globalAlpha = 1;
 
