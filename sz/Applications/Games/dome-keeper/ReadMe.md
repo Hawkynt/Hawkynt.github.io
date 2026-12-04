@@ -233,6 +233,7 @@ The player must immediately understand:
 ### Tutorial and Persistence
 - [x] As a player, I can see a 9-page help on first launch explaining the controls, day and night, seasons and weather, monsters, upgrades, drones, relocation, gadgets and tools so that I understand the game loop quickly
 - [x] As a player, I can press H to toggle the tutorial overlay at any time so that I can review instructions
+- [x] As a first-time player, I see the title first; How to Play opens once the landing scene is over and holds the day until I close it, and never again after that
 - [x] As a player, I can have my tutorial completion and high scores (top 5) persisted via localStorage so that my progress is remembered
 
 ### UI and Integration

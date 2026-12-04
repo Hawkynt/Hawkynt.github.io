@@ -11,6 +11,7 @@ exports.run = async (t) => {
   await M.open('dome-keeper');
   t.check('the game is called Deepdome (no trademarked name)', await M.run('return w.document.title.startsWith("Deepdome") && /About Deepdome/.test(w.document.body.innerHTML);'));
   await t.shot('00-title');
+  t.check('a first visit shows the title, not the guide', await M.run('return !G.showTutorial;'));
   await M.run('NS.persistence.requestNewGame(); G.helpOpen = false; NS.run.startGameAfterGadgetSelect();');
   await t.wait(1500);
   t.check('the dig opens with the landing scene once the gadget is chosen', await M.has('.szs-overlay'));
@@ -18,6 +19,11 @@ exports.run = async (t) => {
   await t.shot('01-story-landing');
   for (let i = 0; i < 12 && await M.has('.szs-overlay'); ++i) await M.click('.szs-overlay');
   t.check('clicks play the scene through', !(await M.has('.szs-overlay')));
+  for (let i = 0; i < 40 && !(await M.run('return G.showTutorial;')); ++i) await t.wait(250);  // the landing cinematic may outlast the scene
+  t.check('the guide opens after the landing scene and holds the day', await M.run('return G.showTutorial && G.state === "PAUSED";'));
+  await M.run('G.showTutorial = false;');
+  await t.wait(300);
+  t.check('closing the guide resumes the dig, and it is marked seen', await M.run('return G.state === "PLAYING" && w.localStorage.getItem("sz-dome-keeper-tutorial-seen") === "1";'));
   await M.run('NS.meta.open("today");');
   await t.wait(300);
   t.check('Goals opens with today\'s quests', await M.has('.szg-overlay .szg-row'));

@@ -33,6 +33,7 @@
     lastTimestamp = timestamp;
     G.frameDt = dt;
     ++G.hudFrame;
+    NS.meta.guideTick();
 
     // Always update animations (even on title/pause/game-over for visual polish)
     G.animTime += G.state !== STATE_PLAYING ? dt : 0;
@@ -169,12 +170,6 @@
   try { G.tutorialSeen = localStorage.getItem(STORAGE_TUTORIAL) === '1'; } catch (_) { G.tutorialSeen = false; }
   updateWindowTitle();
 
-  if (!G.tutorialSeen) {
-    G.showTutorial = true;
-    G.tutorialPage = 0;
-    G.tutorialSeen = true;
-    try { localStorage.setItem(STORAGE_TUTORIAL, '1'); } catch (_) {}
-  }
 
   lastTimestamp = 0;
   animFrameId = requestAnimationFrame(gameLoop);

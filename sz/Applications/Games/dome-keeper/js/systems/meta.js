@@ -104,6 +104,30 @@
   function resume() {
     if (pausedByUs && G.state === 'PAUSED') G.state = 'PLAYING';
     pausedByUs = false;
+    firstRunHelp();
+  }
+
+  /* How to Play on a first visit: never over the title. Arming it at play start or after a scene, guideTick (every
+     frame) opens it once the dig is PLAYING with no scene showing (the landing cinematic may outlast the scene), and
+     holds the day until it is closed by any path */
+  let guideArmed = false, guideHold = false;
+  function firstRunHelp() {
+    if (!G.tutorialSeen) guideArmed = true;
+  }
+  function guideTick() {
+    if (guideArmed && !G.tutorialSeen && G.state === 'PLAYING' && !G.showTutorial && !(story && story.active())) {
+      guideArmed = false;
+      G.tutorialSeen = true;
+      try { localStorage.setItem('sz-dome-keeper-tutorial-seen', '1'); } catch (_) {}
+      G.showTutorial = true;
+      G.tutorialPage = 0;
+      G.state = 'PAUSED';
+      guideHold = true;
+      return;
+    }
+    if (!guideHold || G.showTutorial) return;
+    guideHold = false;
+    if (G.state === 'PAUSED') G.state = 'PLAYING';
   }
 
   const story = SZ.GameStory ? SZ.GameStory.create({ id: 'dome-keeper', cast: CAST, scenes, pause, resume }) : null;
@@ -150,7 +174,7 @@
   }
   /* the dig itself begins once the gadget is chosen */
   function onPlayStart() {
-    if (story) story.play('landing');
+    if (!(story && story.play('landing'))) firstRunHelp();
   }
   function onNight() {
     deed('nights', 1);
@@ -176,6 +200,6 @@
     if (story) story.play('fall');
   }
 
-  NS.meta = { goals, story, SKINS, TWISTS, deed, record, twist, onRunStart, onPlayStart, onNight, onSite, onDomeHit, onGameOver,
+  NS.meta = { goals, story, SKINS, TWISTS, deed, record, twist, onRunStart, onPlayStart, guideTick, onNight, onSite, onDomeHit, onGameOver,
     open: tab => goals && goals.open(tab) };
 })();
