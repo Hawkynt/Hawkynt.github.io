@@ -260,6 +260,7 @@ const boards = {};
 function flaps(id, str, x, y, cw, ch, t, { color = PAL.amber, delay = 0, seed = 1, scramble = true } = {}) {
   const glyphs = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:·";
   const b = boards[id] ||= { chars: [], at: [] };
+  b.str = str;
   const glyph = (c, px, clipTop, sy = 1) => {
     if (c === " ") return;
     g.save(); g.beginPath(); g.rect(px, clipTop ? y : y + ch / 2, cw, ch / 2); g.clip();
@@ -724,6 +725,8 @@ function frame(now) {
 document.fonts.load('800 20px "Bricolage"').finally(() => requestAnimationFrame(frame));
 
 // host API (menu bar of a host page) and test hooks (e2e): read state, jump to a night
-window.LL = { S, C, startNight, newRun, finishNight, toTitle, togglePause, toggleSound, showHelp,
+// every split-flap board shows its final text and no flap is mid-fold (store shots wait for this)
+const settled = () => Object.values(boards).every((b) => b.chars.join("") === b.str && b.at.every((t) => performance.now() - t > 160));
+window.LL = { S, C, settled, startNight, newRun, finishNight, toTitle, togglePause, toggleSound, showHelp,
   screen: () => (S.screen === "play" && S.paused ? "paused" : S.screen), running: () => S.screen === "play" && !S.paused && !S.play.over };
 })();
