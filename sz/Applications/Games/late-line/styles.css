@@ -1,0 +1,41 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+@font-face { font-family: "Bricolage"; src: url(fonts/bricolage-grotesque-latin-800-normal.woff2) format("woff2"); font-weight: 800; }
+@font-face { font-family: "Atkinson"; src: url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: "Atkinson"; src: url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2"); font-weight: 700; }
+
+html, body { height: 100%; }
+
+body {
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Game Frame: the canvas keeps 16:10 and sits centred on the night colour ---- */
+.game-frame {
+  border: 3px solid;
+  border-color: var(--sz-color-button-shadow) var(--sz-color-button-highlight) var(--sz-color-button-highlight) var(--sz-color-button-shadow);
+  margin: 4px;
+  background: #05070f;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.game-frame canvas {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+/* ---- Controls table ---- */
+.controls-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.controls-table td { padding: 2px 6px; vertical-align: top; }
+.controls-table td:first-child { font-weight: bold; white-space: nowrap; }

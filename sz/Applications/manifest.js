@@ -737,6 +737,20 @@
         category: 'Games'
       },
       {
+        id: 'late-line',
+        title: 'Late Line',
+        icon: 'Games/late-line/icon.svg',
+        type: 'iframe',
+        entry: 'Games/late-line/index.html',
+        width: 960,
+        height: 600,
+        resizable: true,
+        minimizable: true,
+        maximizable: true,
+        singleton: true,
+        category: 'Games'
+      },
+      {
         id: 'bomberman',
         title: 'Bomberman',
         icon: 'Games/bomberman/icon.svg',

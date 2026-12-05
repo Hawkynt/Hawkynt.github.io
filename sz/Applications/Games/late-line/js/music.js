@@ -1,0 +1,213 @@
+// Late Line music and sound: a procedural night-jazz band on the Web Audio clock, layered by scene and tension,
+// plus effects and stingers. No audio files. Spec: docs/specs/games.md, "Late Line" → Look and sound.
+(function (root) {
+  "use strict";
+
+const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+
+// ii–V–I–vi in C, one bar each: bass root and an upper voicing for pad and piano
+const CHORDS = [
+  { root: 38, tones: [53, 57, 60, 64] },  // Dm9
+  { root: 43, tones: [53, 59, 64, 65] },  // G13
+  { root: 36, tones: [52, 55, 59, 62] },  // Cmaj9
+  { root: 45, tones: [55, 58, 61, 64] },  // A7(b9)
+];
+const MOTIF = [76, 79, 81, 79, 76, 74, 72];  // "the letter" theme
+
+function createAudio() {
+  let ctx = null, master, music, sfx, verb, lp, rainNode = null, droneNodes = null, timer = null;
+  const st = { on: true, mode: "off", tension: 0, weather: "clear", urgent: false, bpm: 84, step: 0, next: 0 };
+
+  function init() {
+    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return ctx; }
+    try { ctx = new AudioContext(); } catch { return null; }
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 3;
+    master = ctx.createGain(); master.gain.value = st.on ? 0.9 : 0;
+    master.connect(comp).connect(ctx.destination);
+    lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; lp.Q.value = 0.4;
+    music = ctx.createGain(); music.gain.value = 0.55;
+    music.connect(lp).connect(master);
+    sfx = ctx.createGain(); sfx.gain.value = 0.9; sfx.connect(master);
+    verb = ctx.createConvolver(); verb.buffer = impulse(2.8);
+    const wet = ctx.createGain(); wet.gain.value = 0.32;
+    verb.connect(wet).connect(lp);
+    st.next = ctx.currentTime + 0.1;
+    timer = setInterval(schedule, 25);
+    return ctx;
+  }
+
+  function impulse(sec) {
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6;
+    }
+    return b;
+  }
+
+  function env(g, t, a, peak, hold, rel) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.setValueAtTime(peak, t + a + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel);
+  }
+
+  function voice(dest, t, { freq, type = "sine", a = 0.01, peak = 0.1, hold = 0, rel = 0.3, send = 0, detune = 0, slide = 0, filter = 0 }) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.detune.value = detune;
+    if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + a + hold + rel);
+    let node = o;
+    if (filter) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = filter; node.connect(f); node = f; }
+    node.connect(g); g.connect(dest);
+    if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(verb); }
+    env(g, t, a, peak, hold, rel);
+    o.start(t); o.stop(t + a + hold + rel + 0.05);
+  }
+
+  function noiseHit(dest, t, { dur = 0.05, vol = 0.05, type = "bandpass", freq = 1200, q = 0.8, send = 0 }) {
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur)), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = b; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+    s.connect(f).connect(g).connect(dest);
+    if (send) { const sg = ctx.createGain(); sg.gain.value = send; g.connect(sg).connect(verb); }
+    s.start(t);
+  }
+
+  // electric piano: two-operator FM with a fast-decaying index (tine attack, mellow tail)
+  function epiano(t, midi, vel = 0.06, len = 1.2) {
+    const f = mtof(midi), car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+    car.frequency.value = f; mod.frequency.value = f * 1.0;
+    mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.15, t + 0.4);
+    mod.connect(mg).connect(car.frequency); car.connect(g); g.connect(music);
+    const s = ctx.createGain(); s.gain.value = 0.5; g.connect(s).connect(verb);
+    env(g, t, 0.005, vel, 0.02, len);
+    car.start(t); mod.start(t); car.stop(t + len + 0.1); mod.stop(t + len + 0.1);
+  }
+
+  function musicBox(t, midi, vel = 0.07) {
+    voice(sfx, t, { freq: mtof(midi), peak: vel, rel: 0.9, send: 0.6 });
+    voice(sfx, t, { freq: mtof(midi) * 4.02, peak: vel * 0.25, rel: 0.25, send: 0.4 });
+  }
+
+  function schedule() {
+    if (!ctx || st.mode === "off") { if (ctx) st.next = Math.max(st.next, ctx.currentTime + 0.05); return; }
+    const target = st.mode === "play" ? 84 + 16 * Math.max(0, (st.tension - 0.6) / 0.4) : 76;
+    st.bpm += (target - st.bpm) * 0.05;
+    const sixteenth = 60 / st.bpm / 4;
+    while (st.next < ctx.currentTime + 0.12) { play(st.step, st.next, sixteenth); st.next += sixteenth * (st.step % 2 ? 0.86 : 1.14); st.step++; }
+  }
+
+  function play(step, t, s16) {
+    const bar = Math.floor(step / 16) % 4, s = step % 16, ch = CHORDS[bar];
+    const playing = st.mode === "play", title = st.mode === "title" || st.mode === "card" || st.mode === "end";
+    // pad on the bar
+    if (s === 0) for (const [i, m] of ch.tones.entries()) {
+      for (const dt of [-7, 7]) voice(music, t, { freq: mtof(m), type: "sawtooth", a: 0.8, peak: 0.012, hold: s16 * 12, rel: 1.4, send: 0.7, detune: dt + i, filter: st.weather === "fog" ? 520 : 900 });
+    }
+    // piano arpeggio, denser with tension
+    const dense = playing ? st.tension : 0.1;
+    const hits = dense > 0.75 ? [0, 2, 4, 6, 8, 10, 12, 14] : dense > 0.4 ? [0, 3, 6, 8, 11, 14] : [0, 6, 10];
+    if (hits.includes(s) && (playing || title)) {
+      const m = ch.tones[(Math.floor(s / 2) + bar) % ch.tones.length] + 12;
+      epiano(t, m, title ? 0.045 : 0.05, title ? 1.6 : 1.0);
+    }
+    // walking bass in play
+    if (playing && s % 4 === 0) {
+      const walk = [ch.root, ch.root + 7, ch.root + 12, ch.root + (bar === 3 ? 4 : 10)][s / 4];
+      voice(music, t, { freq: mtof(walk), type: "triangle", a: 0.01, peak: 0.16, hold: s16 * 2, rel: 0.25, filter: 700 });
+    }
+    // brushed hats once the clock gets tight
+    if (playing && st.tension > 0.6) {
+      if (s % 4 === 2) noiseHit(music, t, { dur: 0.04, vol: 0.05, type: "highpass", freq: 7500 });
+      if (s === 4 || s === 12) noiseHit(music, t, { dur: 0.22, vol: 0.05, type: "bandpass", freq: 3200, q: 0.6, send: 0.2 });
+    }
+    // heartbeat in the last minutes
+    if (playing && st.urgent && (s === 0 || s === 3 || s === 8 || s === 11)) {
+      voice(music, t, { freq: 62, a: 0.005, peak: s % 8 ? 0.18 : 0.28, rel: 0.22, slide: 0.6 });
+    }
+    // vinyl crackle on the title
+    if (title && Math.random() < 0.5) noiseHit(music, t + Math.random() * s16, { dur: 0.004, vol: 0.06 + Math.random() * 0.05, type: "highpass", freq: 3000 });
+  }
+
+  function setRain(on) {
+    if (!ctx) return;
+    if (!on && rainNode) { const n = rainNode; n.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4); setTimeout(() => n.s.stop(), 1500); rainNode = null; }
+    if (on && !rainNode) {
+      const len = ctx.sampleRate * 2, b = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = b; s.loop = true; f.type = "lowpass"; f.frequency.value = 1600; g.gain.value = 0.0001;
+      s.connect(f).connect(g).connect(sfx); s.start(); g.gain.setTargetAtTime(0.05, ctx.currentTime, 0.8);
+      rainNode = { s, g };
+    }
+  }
+
+  function setDrone(on) {
+    if (!ctx) return;
+    if (!on && droneNodes) { const d = droneNodes; d.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.6); setTimeout(() => d.o.forEach((o) => o.stop()), 2500); droneNodes = null; }
+    if (on && !droneNodes) {
+      const g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      g.gain.value = 0.0001; lfo.frequency.value = 0.13; lg.gain.value = 0.02;
+      lfo.connect(lg).connect(g.gain);
+      const o = [55, 82.5, 110.3].map((f) => { const x = ctx.createOscillator(); x.frequency.value = f; x.connect(g); x.start(); return x; });
+      g.connect(music); lfo.start(); g.gain.setTargetAtTime(0.05, ctx.currentTime, 1.2);
+      droneNodes = { g, o: [...o, lfo] };
+    }
+  }
+
+  const api = {
+    init,
+    get on() { return st.on; },
+    setOn(v) { st.on = v; if (master) master.gain.setTargetAtTime(v ? 0.9 : 0, ctx.currentTime, 0.05); },
+    scene({ mode, tension = 0, weather = "clear", urgent = false }) {
+      st.mode = mode; st.tension = tension; st.urgent = urgent;
+      if (!ctx) return;
+      if (weather !== st.weather || mode !== st.lastMode) {
+        st.weather = weather; st.lastMode = mode;
+        const live = mode === "play" || mode === "card";
+        setRain(live && weather === "rain");
+        setDrone(live && weather === "fog");
+        lp.frequency.setTargetAtTime(weather === "fog" ? 1500 : weather === "rain" ? 2600 : 5200, ctx.currentTime, 0.8);
+      }
+    },
+    sfx: {
+      step(wet) { if (!ctx) return; noiseHit(sfx, ctx.currentTime, wet ? { dur: 0.07, vol: 0.05, freq: 2600, q: 1.2 } : { dur: 0.05, vol: 0.04, freq: 900 + Math.random() * 300, q: 2 }); },
+      flap() { if (!ctx) return; noiseHit(sfx, ctx.currentTime, { dur: 0.025, vol: 0.035, freq: 2400, q: 1.5 }); },
+      click() { if (!ctx) return; voice(sfx, ctx.currentTime, { freq: 880, type: "triangle", peak: 0.06, rel: 0.06 }); },
+      tick() { if (!ctx) return; voice(sfx, ctx.currentTime, { freq: 1800, type: "square", peak: 0.025, rel: 0.03 }); },
+      car(pan = 0) {
+        if (!ctx) return;
+        const t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(sfx);
+        noiseHit(p, t, { dur: 1.1, vol: 0.03, type: "lowpass", freq: 380, q: 1 });
+      },
+      letter() { if (!ctx) return; const t = ctx.currentTime; MOTIF.slice(0, 4).forEach((m, i) => musicBox(t + i * 0.16, m)); },
+      post() {
+        if (!ctx) return; const t = ctx.currentTime;
+        noiseHit(sfx, t, { dur: 0.08, vol: 0.08, freq: 600, q: 1 });
+        [...MOTIF.slice(3), 72 + 12].forEach((m, i) => musicBox(t + 0.1 + i * 0.15, m, 0.08));
+      },
+      caught() {
+        if (!ctx) return; const t = ctx.currentTime;
+        [48, 55, 59, 62, 64, 71].forEach((m, i) => epiano(t + i * 0.07, m + 12, 0.06, 2.2));
+        voice(sfx, t + 0.5, { freq: 220, type: "sawtooth", a: 0.05, peak: 0.035, hold: 0.7, rel: 0.4, filter: 1200 });
+        voice(sfx, t + 0.5, { freq: 277, type: "sawtooth", a: 0.05, peak: 0.03, hold: 0.7, rel: 0.4, filter: 1200 });
+      },
+      missed() {
+        if (!ctx) return; const t = ctx.currentTime;
+        [69, 65, 62, 57].forEach((m, i) => epiano(t + i * 0.22, m, 0.06, 1.4));
+        voice(sfx, t, { freq: 220, type: "sawtooth", a: 0.05, peak: 0.04, hold: 0.9, rel: 0.6, filter: 1100, slide: 0.88 });
+        noiseHit(sfx, t, { dur: 2.6, vol: 0.08, type: "lowpass", freq: 140, q: 0.7 });
+      },
+    },
+  };
+  return api;
+}
+
+  const LL = root.LateLine || (root.LateLine = {});
+  LL.music = {
+    createAudio,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

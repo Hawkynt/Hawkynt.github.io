@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Free online night-city maze game: seven nights to catch the last train at 23:59 through a dark, rainy, foggy city, with seven letters that arrived years late, a live night-jazz score and three endings">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Late Line -- &raquo;SynthelicZ&laquo; Desktop">
+<meta property="og:description" content="Free online night-city maze game: seven nights to catch the last train at 23:59 through a dark, rainy, foggy city, with seven letters that arrived years late, a live night-jazz score and three endings">
+<meta property="og:url" content="https://hawkynt.github.io/sz/Applications/Games/late-line/index.html">
+<link rel="canonical" href="index.html">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Late Line",
+  "url": "https://hawkynt.github.io/sz/Applications/Games/late-line/index.html",
+  "description": "Free online night-city maze game: seven nights to catch the last train at 23:59 through a dark, rainy, foggy city, with seven letters that arrived years late, a live night-jazz score and three endings",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Web Browser",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<title>Late Line</title>
+<script src="../../sz-app-bootstrap.js?v=c7f4db17"></script>
+<link rel="stylesheet" href="../../shared/menu.css?v=705a98bf">
+<link rel="stylesheet" href="../../shared/dialog.css?v=e0232036">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<noscript><p>Free online night-city maze game: seven nights, one last train at 23:59, and letters that arrived years late. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a> to play.</p></noscript>
+
+<!-- Menu Bar -->
+<div class="menu-bar" id="menuBar">
+  <div class="menu-item" data-menu="game">Game
+    <div class="menu-dropdown">
+      <div class="menu-entry" data-action="new">Title Screen<span class="shortcut">F2</span></div>
+      <div class="menu-entry" data-action="pause">Pause<span class="shortcut">Esc</span></div>
+      <div class="menu-entry" data-action="sound">Sound On/Off<span class="shortcut">M</span></div>
+      <div class="menu-separator"></div>
+      <div class="menu-entry" data-action="exit">Exit</div>
+    </div>
+  </div>
+  <div class="menu-item" data-menu="help">Help
+    <div class="menu-dropdown">
+      <div class="menu-entry" data-action="tutorial">How to Play...</div>
+      <div class="menu-entry" data-action="controls">Controls...</div>
+      <div class="menu-entry" data-action="about">About Late Line</div>
+    </div>
+  </div>
+</div>
+
+<!-- Game Area -->
+<div class="game-frame">
+  <canvas id="game" width="960" height="600" tabindex="0" aria-label="Late Line game"></canvas>
+</div>
+
+<!-- Controls Dialog -->
+<div class="dialog-overlay" id="dlg-controls">
+  <div class="dialog" style="width: 380px;">
+    <div class="dialog-title">Controls</div>
+    <div class="dialog-body">
+      <table class="controls-table">
+        <tr><td>Arrow keys / WASD</td><td>Walk; hold to keep walking, turns are buffered</td></tr>
+        <tr><td>Touch</td><td>Swipe: follow the street to the next corner</td></tr>
+        <tr><td>Enter / Space</td><td>Choose in menus, go on</td></tr>
+        <tr><td>Esc / P</td><td>Pause</td></tr>
+        <tr><td>M</td><td>Sound on/off</td></tr>
+        <tr><td>F2</td><td>Title screen (the week is saved at every night's start)</td></tr>
+      </table>
+    </div>
+    <div class="dialog-buttons">
+      <button data-result="ok" data-default type="button">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- About Dialog -->
+<div class="dialog-overlay" id="dlg-about">
+  <div class="dialog" style="width: 380px;">
+    <div class="dialog-title">About Late Line</div>
+    <div class="dialog-body">
+      <strong>Late Line</strong><br><br>
+      Seven nights, Monday to Sunday. You finish the late shift and run through the dark city to catch the last train at 23:59. On the way lie letters that were posted years ago and never arrived: deliver one to a red mailbox and you get to read it, but every detour costs minutes.<br><br>
+      Each city is bigger and darker than the last, with rain from Thursday and fog at the weekend. Spare minutes carry over, a missed train makes tomorrow start late, and the ending depends on how many letters you bring home. The night-jazz score plays live and follows the clock, the weather and you.<br><br>
+      Made by tinkerloom. Part of the &raquo;SynthelicZ&laquo; Desktop.
+    </div>
+    <div class="dialog-buttons">
+      <button data-result="ok" data-default type="button">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="seo-content" style="position:absolute;left:-9999px;overflow:hidden;width:1px;height:1px">
+<h1>Late Line - Free Online Night-City Maze Game: Catch the Last Train</h1>
+<p>Run through a dark city to catch the last train at 23:59, seven nights in a row, and decide whether to stop for letters that arrived years late. A short, atmospheric HTML5 browser game with a live night-jazz score.</p>
+<h2>Features</h2>
+<ul>
+<li>Seven nights, each city bigger and darker; rain from Thursday, fog at the weekend</li>
+<li>Seven letters to deliver, three endings</li>
+<li>Spare minutes carry over to the next night; a missed train means a late start</li>
+<li>Procedural night-jazz soundtrack that reacts to the clock and the weather</li>
+<li>Keyboard and touch controls; scales to any window size; saves automatically</li>
+</ul>
+</div>
+<script>document.getElementById('seo-content')?.remove();</script>
+
+<script src="../../shared/menu.js?v=70dc8e82"></script>
+<script src="../../shared/dialog.js?v=5f2ff829"></script>
+<script src="../../shared/game-autopause.js?v=71500526"></script>
+<script>window.LateLineHost = { sz: true };</script>
+<script src="js/core.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/music.js"></script>
+<script src="js/game.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
