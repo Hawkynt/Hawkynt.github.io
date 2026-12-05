@@ -9,6 +9,13 @@ exports.game = 'space-combat';
 exports.run = async (t) => {
   const M = require('./meta-helpers')(t, 'SpaceCombat');
   await M.open('space-combat');
+
+  /* Voidlance (store name; app id space-combat and saves unchanged) with its own logo and title layout */
+  await t.wait(2500);
+  await t.shot('00-title');
+  t.check('the game is called Voidlance (store name)', await t.run(() => W.document.title === 'Voidlance' && /About Voidlance/.test(W.document.body.innerHTML) && !/About Space Combat/.test(W.document.body.innerHTML)));
+  t.check('the title draws its own lettering once the font has loaded', await M.run('return !!(NS.logoArt && NS.logoArt.ready && NS.logoArt.canvas());'));
+  t.check('the title menu is a column on the left, not the shared centre column', await M.run('const ids = ["campaign", "endless", "daily", "bossRush", "hangar", "tree", "help"]; const hs = ids.map(id => G.hitAreas.find(h => h.id === id)); return hs.every(h => h && h.x + h.w < 600);'));
   await M.run('NS.missions.startRun("campaign", { sector: 0, index: 0 }); NS.screens.setScreen("playing");');
   await t.wait(1500);
   t.check('the first mission opens with the prologue and holds the battle', await M.has('.szs-overlay') && await M.run('return G.hold === true;'));

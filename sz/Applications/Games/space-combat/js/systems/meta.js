@@ -100,7 +100,7 @@
   }
 
   const goals = SZ.GameGoals ? SZ.GameGoals.create({
-    id: 'space-combat', title: 'Space Combat', accent: '#4fc3ff', currency: 'credits x50',
+    id: 'space-combat', title: 'Voidlance', accent: '#4fc3ff', currency: 'credits x50',
     pay: n => { if (G.save) { G.save.credits += n * 50; if (NS.save && NS.save.save) NS.save.save(); } },
     achievements: ACHIEVEMENTS, quests: QUESTS, cosmetics: LIVERIES, cosmeticLabel: 'Livery', onEquip: applyLivery,
     tokens: { kills: 0.1, missions: 15, bosses: 20, dailies: 20 }, story, pause, resume,

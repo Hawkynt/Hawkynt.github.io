@@ -1,4 +1,4 @@
-# Space Combat
+# Voidlance
 
 A classic top-down vertical scrolling arcade shooter for the SynthelicZ Desktop. Fly a 30-mission campaign across five sectors -- survival, assault, escort, defense and salvage missions, each sector closed by a multi-part boss -- or play Endless Survival, the seeded Daily Challenge and Boss Rush. Five ships with their own specials, six primary and four secondary weapons, ten enemy types, five hazards, a hangar and a 36-node tech tree, all drawn with procedural canvas art.
 
@@ -72,12 +72,12 @@ Render (`js/render/`):
 
 UI (`js/ui/`):
 
-- **`kit.js`** -- Fonts, fitted and wrapped text, sci-fi panels, segmented bars, stars, locks, icons, scrap amounts, the chrome logo
+- **`kit.js`** -- Fonts, fitted and wrapped text, sci-fi panels, segmented bars, stars, locks, icons, scrap amounts, the logo (the Voidlance lettering once its font has loaded, plain chrome letters until then)
 - **`widgets.js`** -- Hit areas registered while drawing, hover and keyboard cursor, directional navigation, buttons
 - **`screens.js`** -- Screen switching with return targets (title, map, briefing, pause), pause and resume, toasts
 - **`status-bar.js`** -- The window status bar and the High Scores dialog
 - **`touch.js`** -- Relative drag flight with auto-fire and four buttons (dash, secondary, special, focus) for touch screens
-- **`title.js`** -- Animated title with a dogfight, the mode menu, pilot record and mode preview
+- **`title.js`** -- The title, vertical like the game: logo, tagline, the mode menu as slanted slats and the pilot record down the left; the pilot's ship climbing through enemy formations on the right; the highlighted mode briefed in one card
 - **`map.js`** -- Sector cards and the mission route with stars, locks, hazards and roster
 - **`briefing.js`** -- Mission briefing with objective, star goals, reward, threats and loadout preview
 - **`hangar.js`** -- Ships tab and Weapons tab with live firing demos, buying and equipping
@@ -89,6 +89,7 @@ UI (`js/ui/`):
 
 Bootstrap:
 
+- **`js/logo-art.js`** -- The Voidlance logo painted on the title canvas in its own lettering: Russo One (SIL Open Font License, `fonts/` with `OFL.txt`); white-hot plasma letters sheared forward, pierced by a lance of light; the plain headline shows until the font has loaded
 - **`js/app.js`** -- The fixed-step loop, the menu bar, background pre-painting, start-up
 
 Tests (`tests/`, run with `node tests/<name>.test.js`):
@@ -163,6 +164,7 @@ Tests (`tests/`, run with `node tests/<name>.test.js`):
 - [x] As a player, I can hear synthesized effects for shots, beams, hits, explosions, pickups, combos and menus, quieter the further away they happen, and mute them with the corner button
 
 ### Screens & Controls
+- [x] As a player, I see a title of its own - the Voidlance lettering, the menu down the left and my ship shooting its way up through enemy formations - so that the game is recognisable at a glance
 - [x] As a player, I can navigate every screen (title, sector map, briefing, hangar, tech tree, help, pause, results) with the mouse or the keyboard so that both work everywhere
 - [x] As a player, I can read six illustrated How to Play pages so that I can learn the game in place
 - [x] As a player, I can play on a touch screen by dragging anywhere (the ship follows my finger and fires on its own), with buttons for dash, secondary, special and focus

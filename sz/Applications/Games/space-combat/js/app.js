@@ -75,7 +75,7 @@
 
   if (User32) {
     User32.EnableVisualStyles && User32.EnableVisualStyles();
-    User32.SetWindowText && User32.SetWindowText('Space Combat');
+    User32.SetWindowText && User32.SetWindowText('Voidlance');
   }
   if (SZ.GameAudio) SZ.GameAudio.attachMuteButton();
   document.body.tabIndex = -1;

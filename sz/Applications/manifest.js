@@ -724,7 +724,7 @@
       },
       {
         id: 'space-combat',
-        title: 'Space Combat',
+        title: 'Voidlance',
         icon: 'Games/space-combat/icon.svg',
         type: 'iframe',
         entry: 'Games/space-combat/index.html',
