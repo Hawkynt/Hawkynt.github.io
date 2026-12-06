@@ -10,7 +10,7 @@ optional. The full house spec lives in the `Hawkynt/project-template` repo
 The **»SynthelicZ« website**, served directly by GitHub Pages from `main` —
 no build step. A collection of self-contained sub-projects (Cipher, AskEngine,
 Drums player, GrabList, BitBench, …) plus the History archive (1995-2006).
-**Pushing to `main` IS deploying** — treat every push as a production deploy.
+**Landing on `main` IS deploying** — every merge the train makes is a production deploy.
 
 ## Compatibility is a feature
 
@@ -42,9 +42,12 @@ text-browser accessibility.
    and open the affected page locally in a browser. Update the README's
    project list when sub-projects are added/removed; keep `sitemap.xml`
    current for new pages.
-2. **Commit** (rules above) and **push** — remember: this deploys.
+2. **Commit** (rules above) and **push** — remember: its merge deploys.
 3. **Wait for CI** and fix until green. A pushed change isn't done while the
    workflow it triggered is red.
+   The pull request merges through the **merge train** once its gate run is green — the
+   owner's pull requests automatically, anybody else's after the owner comments `/merge`.
+   Never push to `main`, never merge by hand.
 
 ## README & repo conventions
 

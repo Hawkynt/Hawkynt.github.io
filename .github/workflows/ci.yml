@@ -2,10 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches-ignore: [main, merge-train]
   pull_request:
     branches: [main]
   workflow_call: {}
+  workflow_dispatch: {}
 
 # Static website (GitHub Pages serves the repo directly — no build step). The
 # real check (minimum-viable CI) is a syntax pass over every JavaScript source;
