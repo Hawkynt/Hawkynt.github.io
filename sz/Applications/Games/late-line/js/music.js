@@ -183,7 +183,42 @@ function createAudio() {
         const t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(sfx);
         noiseHit(p, t, { dur: 1.1, vol: 0.03, type: "lowpass", freq: 380, q: 1 });
       },
+      bark(pan = 0) {  // a stray: two short gruff barks
+        if (!ctx) return;
+        const t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(sfx);
+        for (const d of [0, 0.17]) {
+          voice(p, t + d, { freq: 330 + Math.random() * 40, type: "sawtooth", a: 0.005, peak: 0.07, hold: 0.03, rel: 0.07, filter: 1400, slide: 0.55 });
+          noiseHit(p, t + d, { dur: 0.08, vol: 0.06, freq: 900, q: 1.4 });
+        }
+      },
+      knock() {  // knocked down: thud and a little ring
+        if (!ctx) return; const t = ctx.currentTime;
+        noiseHit(sfx, t, { dur: 0.18, vol: 0.12, type: "lowpass", freq: 220, q: 0.8 });
+        voice(sfx, t, { freq: 140, type: "sine", a: 0.002, peak: 0.12, rel: 0.25, slide: 0.5 });
+        [1568, 1976, 2349].forEach((f, i) => voice(sfx, t + 0.12 + i * 0.07, { freq: f, type: "triangle", peak: 0.02, rel: 0.25 }));
+      },
+      slip() {
+        if (!ctx) return; const t = ctx.currentTime;
+        noiseHit(sfx, t, { dur: 0.35, vol: 0.08, freq: 3200, q: 0.9 });
+        voice(sfx, t, { freq: 520, type: "triangle", a: 0.01, peak: 0.05, hold: 0.05, rel: 0.25, slide: 0.45 });
+      },
+      honk(pan = 0) {
+        if (!ctx) return;
+        const t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(sfx);
+        for (const f of [392, 494]) voice(p, t, { freq: f, type: "square", a: 0.01, peak: 0.035, hold: 0.22, rel: 0.08, filter: 1600 });
+      },
+      gasp() { if (!ctx) return; noiseHit(sfx, ctx.currentTime, { dur: 0.45, vol: 0.05, freq: 1500, q: 0.6 }); },
+      coffee() { if (!ctx) return; const t = ctx.currentTime; [72, 76, 79, 84].forEach((m, i) => musicBox(t + i * 0.06, m, 0.07)); },
       letter() { if (!ctx) return; const t = ctx.currentTime; MOTIF.slice(0, 4).forEach((m, i) => musicBox(t + i * 0.16, m)); },
+      // 2.0: picking a letter up, a combo step (higher with every step), a level banner, a new best
+      pickup() { if (!ctx) return; const t = ctx.currentTime; [76, 83].forEach((m, i) => musicBox(t + i * 0.07, m, 0.07)); },
+      combo(n = 2) { if (!ctx) return; const t = ctx.currentTime, scale = [0, 2, 4, 7, 9, 12, 14, 16, 19]; for (let i = 0; i < 3; i++) musicBox(t + i * 0.05, 72 + scale[Math.min(8, n - 1 + i)], 0.08); },
+      level() {
+        if (!ctx) return; const t = ctx.currentTime;
+        [60, 64, 67].forEach((m, i) => epiano(t + i * 0.09, m, 0.07, 1.6));
+        voice(sfx, t + 0.25, { freq: 196, type: "sawtooth", a: 0.08, peak: 0.03, hold: 0.5, rel: 0.5, filter: 1000 });
+      },
+      best() { if (!ctx) return; const t = ctx.currentTime; [72, 76, 79, 84, 88, 91].forEach((m, i) => musicBox(t + i * 0.08, m, 0.09)); },
       post() {
         if (!ctx) return; const t = ctx.currentTime;
         noiseHit(sfx, t, { dur: 0.08, vol: 0.08, freq: 600, q: 1 });

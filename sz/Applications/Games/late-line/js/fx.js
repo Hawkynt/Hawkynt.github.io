@@ -129,12 +129,13 @@ function drawNeon(g, spots, lay, time, on, glowClip) {
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     };
     if (glowClip) { g.save(); g.clip(glowClip(n)); halo(cell * 0.9, 0.28); g.restore(); halo(cell * 0.3, 0.3); } else halo(cell * 0.9, 0.28);
-    g.strokeStyle = `rgba(${n.hue},${0.95 * a})`; g.lineWidth = Math.max(1.5, cell * 0.04); g.shadowColor = `rgb(${n.hue})`; g.shadowBlur = 8;
-    g.beginPath();
+    g.beginPath();  // the tube: a wide soft stroke under a thin bright one (a blur filter cost ~7 ms a frame)
     if (n.shape === 0) g.arc(x, y, cell * 0.12, 0, 7);
     else if (n.shape === 1) { g.moveTo(x - cell * 0.16, y); g.lineTo(x + cell * 0.16, y); g.moveTo(x - cell * 0.1, y - cell * 0.08); g.lineTo(x + cell * 0.1, y - cell * 0.08); }
     else g.rect(x - cell * 0.14, y - cell * 0.08, cell * 0.28, cell * 0.16);
-    g.stroke(); g.restore();
+    const lw = Math.max(1.5, cell * 0.04);
+    g.strokeStyle = `rgba(${n.hue},${0.22 * a})`; g.lineWidth = lw * 4.5; g.stroke();
+    g.strokeStyle = `rgba(${n.hue},${0.95 * a})`; g.lineWidth = lw; g.stroke(); g.restore();
   }
 }
 
@@ -152,7 +153,7 @@ function drawMoths(g, c, lay, time, on) {
 }
 
 // ---------- post-processing ----------
-let grain = null, vignette = null;
+let grain = null, vignette = null, grainPattern = null;
 function post(g, W, H, time) {
   if (!grain) {
     grain = document.createElement("canvas"); grain.width = grain.height = 192;
@@ -165,10 +166,33 @@ function post(g, W, H, time) {
     vg.fillStyle = gr; vg.fillRect(0, 0, W, H);
   }
   g.drawImage(vignette, 0, 0, W, H);
-  g.save(); g.globalAlpha = 0.5; g.globalCompositeOperation = "overlay";
+  grainPattern ||= g.createPattern(grain, "repeat");
+  g.save(); g.globalAlpha = 0.3;
   const ox = Math.floor(hash(Math.floor(time * 24)) * 192), oy = Math.floor(hash(Math.floor(time * 24) + 5) * 192);
-  g.translate(-ox, -oy); g.fillStyle = g.createPattern(grain, "repeat"); g.fillRect(0, 0, W + 192, H + 192);
+  g.translate(-ox, -oy); g.fillStyle = grainPattern; g.fillRect(0, 0, W + 192, H + 192);
   g.restore();
+}
+
+// vignette + film grain pre-rendered in a few frames at a layer's own pixel size, copied 1:1 (spec: Performance)
+let postFrames = null;
+function postLayer(ctx, time) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  if (!postFrames || postFrames.w !== w || postFrames.h !== h) {
+    postFrames = { w, h, list: [] };
+    for (let f = 0; f < 4; f++) {
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d"), m = Math.min(w, h);
+      const gr = x.createRadialGradient(w / 2, h / 2, m * 0.35, w / 2, h / 2, m * 0.95);
+      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,.55)"); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+      const img = x.getImageData(0, 0, w, h), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {  // grain: grey noise at alpha ~7, over the vignette (source-over by hand)
+        const v = Math.random() * 255, ga = 7 / 255, a0 = d[i + 3] / 255, a = ga + a0 * (1 - ga);
+        d[i] = d[i + 1] = d[i + 2] = a ? (v * ga) / a : 0; d[i + 3] = a * 255;
+      }
+      x.putImageData(img, 0, 0); postFrames.list.push(c);
+    }
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(postFrames.list[Math.floor(time * 12) % 4], 0, 0); ctx.restore();
 }
 
   const LL = root.LateLine || (root.LateLine = {});
@@ -183,5 +207,6 @@ function post(g, W, H, time) {
     drawNeon,
     drawMoths,
     post,
+    postLayer,
   };
 })(typeof window !== "undefined" ? window : globalThis);

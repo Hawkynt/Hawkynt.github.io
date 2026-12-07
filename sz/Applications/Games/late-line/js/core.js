@@ -5,8 +5,10 @@
 const CELL_SECONDS = 0.16;
 const SECONDS_PER_MINUTE = 1;
 const DEPARTURE = 23 * 60 + 59;
-const MAX_BANK = 5;
-const LATE_START = 5;
+// 1.2 "Run" (spec: Late Line, Why 1.2): breath, lamplight, dogs, puddles, kiosk
+const RUN = 1.8, DRAIN = 0.3, REFILL_LIT = 1.0, REFILL_DARK = 0.15, WINDED = 0.6, RECOVER = 0.25;
+const LAMP_REACH = 2, DOG_SPEED = 1.15, DOG_WANDER = 0.6, DOG_SIGHT = 5, DOG_SCARED = 3;
+const KNOCK = { dog: 1.0, puddle: 0.8, car: 1.2 }, WIND_SECONDS = 5;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 // letters posted years ago to your flat, delivered tonight by you; read out once posted
@@ -113,12 +115,12 @@ const minutesFor = (cells) => (cells * CELL_SECONDS) / SECONDS_PER_MINUTE;
 
 function city(night, seed) {
   const w = 12 + 2 * night, h = 8 + night;
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 0; attempt < 400; attempt++) {
     const rnd = mulberry32(seed * 1009 + night * 7919 + attempt * 104729);
     const c = { night, w, h, start: [0, 0], station: [w - 1, h - 1], open: carve(w, h, rnd) };
     braid(c, rnd);
     const main = route(c, c.start, c.station), L = main.length - 1;
-    c.minutes = Math.ceil(20 + minutesFor(L) * (7 - 0.4 * night));  // for a human exploring in the dark
+    c.minutes = Math.ceil(6 + minutesFor(L) * (3.2 - 0.18 * night));  // later nights need running (spec)
     const onRoute = new Set(main.map(String));
     const cells = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!onRoute.has(`${x},${y}`)) cells.push([x, y]);
@@ -126,7 +128,7 @@ function city(night, seed) {
       const via = [...route(c, c.start, l), ...route(c, l, m)];
       if (via.some((q) => q[0] === c.station[0] && q[1] === c.station[1])) return false;
       const need = minutesFor(steps(c, [c.start, l, m, c.station]));
-      return need <= (0.3 + 0.02 * night) * c.minutes && need >= minutesFor(L) + 3;
+      return need <= 0.85 * c.minutes && need <= (1.7 - 0.05 * night) * minutesFor(L) && need >= minutesFor(L) + 2;
     };
     const firstHalf = cells.filter(([x, y]) => x + y < (w + h) / 2), secondHalf = cells.filter(([x, y]) => x + y >= (w + h) / 2);
     let pick = null;
@@ -134,54 +136,265 @@ function city(night, seed) {
       const l = firstHalf[Math.floor(rnd() * firstHalf.length)], m = secondHalf[Math.floor(rnd() * secondHalf.length)];
       if (ok(l, m)) pick = [l, m];
     }
-    if (!pick) continue;
+    if (!pick && attempt < 399) continue;
+    if (!pick) pick = [firstHalf[0] || main[1], secondHalf.at(-1) || main.at(-2)];  // last resort, never hang
     [c.letter, c.mailbox] = pick;
     c.lamps = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x + y) % 2 === 0 && rnd() < 0.16) c.lamps.push([x, y]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x || y) && rnd() < 0.13 - 0.008 * night) c.lamps.push([x, y]);
     c.windows = Array.from({ length: (w + 1) * (h + 1) }, () => Math.floor(rnd() * 1e9));
+    const free = (q) => ![c.start, c.station, c.letter, c.mailbox].some((k) => k[0] === q[0] && k[1] === q[1]);
+    c.kiosk = null;
+    if (night >= 3) {  // on the shortest route's far half or near it: worth the visit
+      const opts = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (free([x, y]) && x + y > (w + h) / 3) opts.push([x, y]);
+      c.kiosk = opts[Math.floor(rnd() * opts.length)];
+    }
+    c.lit = litCells(c);
+    c.puddles = new Set();
+    if (night >= 3) {
+      const share = weather(night) === "rain" ? 0.09 : 0.05;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (free([x, y]) && rnd() < share) c.puddles.add(`${x},${y}`);
+    }
+    c.dogs = [];
+    const dist = steps0(c, c.start);
+    const den = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (free([x, y]) && !c.lit.has(`${x},${y}`) && dist.get(`${x},${y}`) >= 8) den.push([x, y]);
+    for (let i = 0; i < Math.min(4, night - 1) && den.length; i++) c.dogs.push(den.splice(Math.floor(rnd() * den.length), 1)[0]);
+    // 1.3: tokens and one power-up on dark cells off the shortest route (spec: Tokens, Power-ups)
+    const taken = new Set([String(c.kiosk)]);
+    const spots = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = `${x},${y}`; if (free([x, y]) && !onRoute.has(k) && !c.lit.has(k) && !taken.has(k)) spots.push([x, y]); }
+    const take = () => (spots.length ? spots.splice(Math.floor(rnd() * spots.length), 1)[0] : null);
+    c.pickups = [];
+    for (let i = 0; i < 3 + Math.floor(night / 2); i++) { const q = take(); if (q) c.pickups.push({ q, kind: "token" }); }
+    if (night >= 2) { const q = take(); if (q) c.pickups.push({ q, kind: POWERS[Math.floor(rnd() * POWERS.length)] }); }
     return c;
   }
 }
 
+// street distance from a to every cell
+function steps0(c, a, pass = () => true) {
+  const d = new Map([[String(a), 0]]), q = [a];
+  for (let i = 0; i < q.length; i++) for (const n of exits(c, q[i])) if (!d.has(String(n)) && pass(n)) { d.set(String(n), d.get(String(q[i])) + 1); q.push(n); }
+  return d;
+}
+
+// a light's cell and the straight open street runs from it (the same rule the page draws)
+function lightCells(c, q, r) {
+  const out = [q];
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    let a = q;
+    for (let k = 0; k < r; k++) { const b = [a[0] + dx, a[1] + dy]; if (!canMove(c, a, b)) break; out.push(b); a = b; }
+  }
+  return out;
+}
+function litCells(c, reach = LAMP_REACH) {
+  const lit = new Set();
+  for (const l of c.lamps) for (const q of lightCells(c, l, reach)) lit.add(String(q));
+  for (const q of lightCells(c, c.station, 2)) lit.add(String(q));
+  if (c.kiosk) lit.add(String(c.kiosk));
+  return lit;
+}
+
+// breath after dt seconds (spec: Breath). b = { v, winded, wind }; returns a new object
+function breathe(b, { running, lit, dt, fx = NO_FX }) {
+  let { v, winded, wind } = b;
+  wind = Math.max(0, wind - dt);
+  if (winded > 0) winded = Math.max(0, winded - dt);
+  const canRun = running && winded === 0 && (wind > 0 || v > 0) && !b.spent;
+  let spent = b.spent;
+  if (canRun) { if (!wind) v = Math.max(0, v - DRAIN * fx.drain * dt); if (v === 0 && !wind) { winded = WINDED; spent = true; } }
+  else v = Math.min(1, v + (lit ? REFILL_LIT : REFILL_DARK * fx.darkRefill) * dt);
+  if (spent && v >= RECOVER) spent = false;
+  return { v, winded, wind, spent, running: canRun && winded === 0 };
+}
+const newBreath = () => ({ v: 1, winded: 0, wind: 0, spent: false, running: false });
+
+// dogs (spec: Dogs). A dog moves cell to cell like the walker: { pos, from, to, k, mode, t, r }
+const newDog = (q, i) => ({ pos: q, from: q, to: null, k: 0, mode: "wander", t: 0, r: (i + 1) * 2654435761 >>> 0, last: null });
+function dogRand(d) { d.r = (Math.imul(d.r ^ (d.r >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return d.r / 4294967296; }
+// the cell a dog would step to next, chasing the walker at `you` (a cell), or null to wander
+function dogChase(c, d, you, youLit) {
+  if (youLit || d.mode === "scared") return null;
+  const dark = (q) => !c.lit.has(String(q));
+  const path = routeThrough(c, d.pos, you, dark);
+  return path.length && path.length - 1 <= DOG_SIGHT ? path[1] || null : null;
+}
+function routeThrough(c, a, b, pass) {
+  const goal = String(b), prev = new Map([[String(a), null]]), q = [a];
+  for (let i = 0; i < q.length; i++) {
+    const p = q[i];
+    if (String(p) === goal) { const path = []; for (let k = p; k; k = prev.get(String(k))) path.push(k); return path.reverse(); }
+    for (const n of exits(c, p)) if (!prev.has(String(n)) && (pass(n) || String(n) === goal)) { prev.set(String(n), p); q.push(n); }
+  }
+  return [];
+}
+function dogStep(c, d, you, youLit, dt) {
+  if (d.mode === "scared") { d.t -= dt; if (d.t <= 0) d.mode = "wander"; }
+  const chasing = d.mode !== "scared" && !!dogChase(c, d, you, youLit);
+  if (d.mode !== "scared") d.mode = chasing ? "chase" : "wander";
+  if (d.to) {
+    d.k += (dt / CELL_SECONDS) * (d.mode === "chase" ? DOG_SPEED : DOG_WANDER);
+    if (d.k < 1) return d;
+    d.last = d.pos; d.pos = d.to; d.to = null; d.k = 0;
+  }
+  let next = d.mode === "chase" ? dogChase(c, d, you, youLit) : null;
+  if (next && c.lit.has(String(next))) next = null;  // never into lamplight, not even onto a lit walker
+  if (!next) {
+    const opts = exits(c, d.pos).filter((q) => !c.lit.has(String(q)));
+    const fwd = opts.filter((q) => !d.last || String(q) !== String(d.last));
+    const pick = fwd.length ? fwd : opts;
+    if (pick.length) next = pick[Math.floor(dogRand(d) * pick.length)];
+  }
+  if (next) { d.from = d.pos; d.to = next; }
+  return d;
+}
+const dogXY = (d) => (d.to ? [d.from[0] + (d.to[0] - d.from[0]) * d.k, d.from[1] + (d.to[1] - d.from[1]) * d.k] : d.pos);
+const scare = (d) => { d.mode = "scared"; d.t = DOG_SCARED; return d; };
+
+// ---------- 1.3: tokens, stars, kit, daily run, seasons (spec: Late Line 1.3) ----------
+const POWERS = ["battery", "biscuit", "watch"];
+const BATTERY = { seconds: 8, extra: 1.2 };
+const KIT = {
+  lungs: [{ id: "lungs1", name: "Deep breath", text: "running drains 25 % less", cost: 4 },
+          { id: "lungs2", name: "Night owl", text: "breath refills twice as fast in the dark", cost: 8 },
+          { id: "lungs3", name: "Sprinter", text: "run 10 % faster", cost: 14 }],
+  light: [{ id: "light1", name: "Brighter bulb", text: "your lantern reaches further", cost: 4 },
+          { id: "light2", name: "Reflective coat", text: "cars knock you down half as long", cost: 8 },
+          { id: "light3", name: "Lamplighter", text: "lamps light 3 cells, not 2", cost: 14 }],
+  street: [{ id: "street1", name: "Good shoes", text: "slips are half as long", cost: 4 },
+           { id: "street2", name: "Biscuit tin", text: "start every shift with a dog biscuit", cost: 8 },
+           { id: "street3", name: "Timetable", text: "start every shift with 6 more seconds", cost: 14 }],
+};
+const NO_FX = { drain: 1, darkRefill: 1, run: 1, lantern: 0, carKnock: 1, lampReach: LAMP_REACH, slip: 1, biscuits: 0, early: 0 };
+function kitEffects(owned = []) {
+  const has = (id) => owned.includes(id);
+  return { drain: has("lungs1") ? 0.75 : 1, darkRefill: has("lungs2") ? 2 : 1, run: has("lungs3") ? 1.1 : 1,
+    lantern: has("light1") ? 0.5 : 0, carKnock: has("light2") ? 0.5 : 1, lampReach: has("light3") ? 3 : LAMP_REACH,
+    slip: has("street1") ? 0.5 : 1, biscuits: has("street2") ? 1 : 0, early: has("street3") ? 6 : 0 };
+}
+const newKit = () => ({ tokens: 0, owned: [], stars: {}, daily: { played: [], best: {} } });
+function canBuy(k, id) {
+  for (const tiers of Object.values(KIT)) {
+    const i = tiers.findIndex((t) => t.id === id);
+    if (i < 0) continue;
+    return !k.owned.includes(id) && (i === 0 || k.owned.includes(tiers[i - 1].id)) && k.tokens >= tiers[i].cost;
+  }
+  return false;
+}
+function buy(k, id) {
+  if (!canBuy(k, id)) return k;
+  const cost = Object.values(KIT).flat().find((t) => t.id === id).cost;
+  return { ...k, tokens: k.tokens - cost, owned: [...k.owned, id] };
+}
+const ymd = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const dailySeed = (d) => ymd(d);
+const dailyNight = (d) => ((d.getDay() + 6) % 7) + 1;  // Monday = 1 … Sunday = 7
+const dayNumber = (n) => { const y = Math.floor(n / 10000), m = Math.floor(n / 100) % 100, d = n % 100; return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+// days in a row with a daily run up to today; one missed day is forgiven, two break it
+function streak(played, today) {
+  const days = [...new Set(played.map(dayNumber))].sort((a, b) => b - a), t = dayNumber(today);
+  if (!days.length || t - days[0] > 2) return 0;
+  let n = 1;
+  for (let i = 1; i < days.length; i++) { if (days[i - 1] - days[i] > 2) break; n++; }
+  return n;
+}
+function season(d) {
+  const m = d.getMonth() + 1, day = d.getDate();
+  if (m === 12 && day === 31) return "nye";
+  if (m === 12) return "advent";
+  if (m === 10 && day >= 15) return "spooky";
+  return "none";
+}
+
+// ---------- 2.0 "Night post": the endless shift (spec: Late Line 2.0) ----------
+const SHIFT = { w: 26, h: 16, start: 45, rail: 60, boxes: 7, tokens: 6, maxCombo: 8, powerEvery: 18, kioskAgain: 25, watch: 4, closeCall: 1 };
+const BANDS = [[6, 12], [13, 20], [21, 34]];
+const STORY = [3, 10, 20, 35, 55, 80, 110];
+const TUNE = { bonus0: 5, bonusStep: 0.35, f0: 1.15, fStep: 0.05, fMin: 0.35, fast0: 2.5, fastStep: 0.25, fastMin: 0.5 };
+const fastBonus = (level) => Math.max(TUNE.fastMin, TUNE.fast0 - TUNE.fastStep * (level - 1));
+const levelFor = (delivered) => 1 + Math.floor(delivered / 3);
+const ruleNight = (level) => Math.min(7, level);
+function reward(d, level) {
+  const l = level - 1, bonus = Math.max(0, TUNE.bonus0 - TUNE.bonusStep * l), f = Math.max(TUNE.fMin, TUNE.f0 - TUNE.fStep * l);
+  return Math.round((bonus + d * CELL_SECONDS * f) * 10) / 10;
+}
+const par = (d) => d * CELL_SECONDS * 0.9;  // between running (0.56) and walking (1.0) pace
+const points = (d, combo) => (50 + 10 * d) * combo;
+const storyUnlocked = (total) => STORY.filter((n) => total >= n).length;
+const nextStory = (total) => { const n = STORY.find((k) => total < k); return n === undefined ? null : n - total; };
+const STAR_SCORES = [3000, 8000, 20000];
+const shiftStars = (score) => STAR_SCORES.map((n) => score >= n);
+const shiftTokens = (score, picked) => (picked || 0) + Math.floor(score / 400);
+
+function shiftCity(seed) {
+  const { w, h } = SHIFT, rnd = mulberry32(seed * 2654435761 + 97);
+  const c = { night: 1, w, h, start: [0, 0], station: [w - 1, h - 1], open: carve(w, h, rnd), shift: true };
+  braid(c, rnd);
+  for (let i = 0; i < w * h * 0.12; i++) {  // a city, not a maze: open extra walls so there are loops everywhere
+    const q = [Math.floor(rnd() * w), Math.floor(rnd() * h)], ns = around(q).filter((n) => inside(c, n) && !canMove(c, q, n));
+    if (ns.length) c.open.add(edge(q, ns[Math.floor(rnd() * ns.length)]));
+  }
+  c.station = [Math.floor(w / 2), Math.floor(h / 2)]; c.start = c.station;
+  const fromStation = steps0(c, c.station);
+  c.boxes = [];
+  const all = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) all.push([x, y]);
+  for (let tries = 0; tries < 4000 && c.boxes.length < SHIFT.boxes; tries++) {
+    const q = all[Math.floor(rnd() * all.length)];
+    if (fromStation.get(String(q)) < 4) continue;
+    if (c.boxes.every((b) => steps0(c, b).get(String(q)) >= 6)) c.boxes.push(q);
+  }
+  c.boxDist = c.boxes.map((b) => steps0(c, b));
+  c.lamps = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rnd() < 0.11) c.lamps.push([x, y]);
+  c.windows = Array.from({ length: (w + 1) * (h + 1) }, () => Math.floor(rnd() * 1e9));
+  const busy = (q) => [c.station, ...c.boxes].some((k) => k[0] === q[0] && k[1] === q[1]);
+  const kopts = all.filter((q) => !busy(q) && fromStation.get(String(q)) >= 6);
+  c.kiosk = kopts[Math.floor(rnd() * kopts.length)];
+  c.lit = litCells(c);
+  c.puddlePool = all.filter((q) => !busy(q) && String(q) !== String(c.kiosk) && rnd() < 0.06).map(String);
+  c.puddles = new Set();
+  c.dogs = []; c.pickups = [];
+  c.letter = c.station; c.mailbox = c.boxes[0];  // unused by the shift; keeps old drawing code safe
+  return c;
+}
+
+// a new letter of a band: a street cell ≥ 5 from the walker, not on a box/station/other letter, with a mailbox in range
+function spawnLetter(c, rnd, band, taken, you) {
+  const [lo, hi] = BANDS[band], fromYou = steps0(c, you);
+  for (let tries = 0; tries < 600; tries++) {
+    const q = [Math.floor(rnd() * c.w), Math.floor(rnd() * c.h)], k = String(q);
+    if ((fromYou.get(k) ?? 0) < 5 || taken.has(k) || k === String(c.station) || c.boxes.some((b) => String(b) === k)) continue;
+    const ok = c.boxes.map((b, i) => [i, c.boxDist[i].get(k)]).filter(([, d]) => d >= lo && d <= hi);
+    if (!ok.length) continue;
+    const [box, d] = ok[Math.floor(rnd() * ok.length)];
+    return { q, box, d, band };
+  }
+  const q = [Math.floor(rnd() * c.w), Math.floor(rnd() * c.h)], box = Math.floor(rnd() * c.boxes.length);  // never hang
+  return { q, box, d: c.boxDist[box].get(String(q)), band };
+}
+// a free dark street cell for a token or power-up
+function spawnSpot(c, rnd, taken, you, minFromYou = 4) {
+  const fromYou = steps0(c, you);
+  for (let tries = 0; tries < 400; tries++) {
+    const q = [Math.floor(rnd() * c.w), Math.floor(rnd() * c.h)], k = String(q);
+    if (c.lit.has(k) || taken.has(k) || (fromYou.get(k) ?? 0) < minFromYou || k === String(c.station) || c.boxes.some((b) => String(b) === k)) continue;
+    return q;
+  }
+  return null;
+}
+
 const weather = (night) => (night >= 6 ? "fog" : night >= 4 ? "rain" : "clear");
-const lightRadius = (night) => ({ clear: 4.2, rain: 3.5, fog: 2.9 })[weather(night)];
+const lightRadius = (night) => ({ clear: 2.2, rain: 1.9, fog: 1.6 })[weather(night)];
+const traffic = (night) => night >= 4;
 
 const clock = (m) => {
   const v = ((m % 1440) + 1440) % 1440;
   return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
 };
 
-const newRun = (seed = Math.floor(Math.random() * 1e6)) => ({ seed, night: 1, banked: 0, late: 0, caught: [], delivered: [] });
-
-const leaveMinute = (s, c) => DEPARTURE - c.minutes - s.banked + s.late;
-
-function endNight(s, { caught, spare, delivered }) {
-  return {
-    ...s, night: s.night + 1,
-    banked: caught ? Math.min(MAX_BANK, Math.max(0, Math.floor(spare))) : 0,
-    late: caught ? 0 : LATE_START,
-    caught: [...s.caught, !!caught], delivered: [...s.delivered, !!delivered],
-  };
-}
-
-function ending(s) {
-  const d = s.delivered.filter(Boolean).length, t = s.caught.filter(Boolean).length;
-  const kind = d === 7 ? "all" : d ? "some" : "none";
-  const text = {
-    all: "Seven letters, all home at last. On Sunday's 23:59 a stranger moves her bag off the window seat and says: you look like someone who reads other people's post.",
-    some: `You delivered ${["", "one", "two", "three", "four", "five", "six"][d]} of seven letters. The rest are still out there, a little later every night. Maybe that is how letters keep going.`,
-    none: "You never stopped for the letters. The trains did not wait either. Next week, maybe, the city will feel smaller.",
-  }[kind];
-  return { kind, delivered: d, caught: t, text };
-}
-
   const LL = root.LateLine || (root.LateLine = {});
   LL.core = {
     CELL_SECONDS,
     SECONDS_PER_MINUTE,
     DEPARTURE,
-    MAX_BANK,
-    LATE_START,
     DAYS,
     LETTERS,
     mulberry32,
@@ -193,9 +406,9 @@ function ending(s) {
     weather,
     lightRadius,
     clock,
-    newRun,
-    leaveMinute,
-    endNight,
-    ending,
+    RUN, DRAIN, REFILL_LIT, REFILL_DARK, WINDED, RECOVER, LAMP_REACH, DOG_SPEED, DOG_SIGHT, DOG_SCARED, KNOCK, WIND_SECONDS,
+    POWERS, BATTERY, KIT, NO_FX, kitEffects, newKit, canBuy, buy, dailySeed, dailyNight, streak, season, ymd,
+    SHIFT, BANDS, STORY, TUNE, STAR_SCORES, levelFor, ruleNight, reward, fastBonus, par, points, storyUnlocked, nextStory, shiftStars, shiftTokens, shiftCity, spawnLetter, spawnSpot,
+    lightCells, litCells, breathe, newBreath, newDog, dogStep, dogXY, dogChase, scare, traffic, steps0,
   };
 })(typeof window !== "undefined" ? window : globalThis);

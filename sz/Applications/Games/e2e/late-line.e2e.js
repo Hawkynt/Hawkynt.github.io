@@ -1,6 +1,6 @@
 'use strict';
 
-/* Late Line in a real browser on the desktop: the split-flap title, a night started with real key presses and its
+/* Late Line in a real browser on the desktop: the split-flap title, a shift started with real key presses and its
    city drawn, pause from the keyboard, the window menu's Title Screen, and the canvas fitted to the window frame. */
 exports.ns = 'LateLine';
 
@@ -13,12 +13,12 @@ exports.run = async (t) => {
   await t.clickAt(-6, 300);  // a real click into the window frame beside the canvas: the window takes the keys
   await t.key('Enter', 'Enter', 13);
   await t.wait(700);
-  t.check('Enter starts the week with Monday\'s night card', await t.state('G.screen === "card" && G.run.night === 1'));
+  t.check('Enter starts a shift with the Night post card', await t.state('G.screen === "card" && G.mode === "shift"'));
   await t.key('Enter', 'Enter', 13);
   await t.wait(1200);
-  t.check('the night is on', await t.state('G.screen') === 'play');
+  t.check('the shift is on, the clock running', await t.state('G.screen === "play" && G.play.time < 45 && G.play.letters.length === 3'));
   t.check('the city is drawn under the dark', (await t.pixels(80, 80, 800, 480)).colors > 8);
-  await t.shot('01-night');
+  await t.shot('01-shift');
   await t.key('Escape', 'Escape', 27);
   t.check('Esc pauses', await t.state('G.paused === true'));
   await t.key('Escape', 'Escape', 27);
