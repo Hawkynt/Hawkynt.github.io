@@ -259,7 +259,7 @@ const KIT = {
   light: [{ id: "light1", name: "Brighter bulb", text: "your lantern reaches further", cost: 4 },
           { id: "light2", name: "Reflective coat", text: "cars knock you down half as long", cost: 8 },
           { id: "light3", name: "Lamplighter", text: "lamps light 3 cells, not 2", cost: 14 }],
-  street: [{ id: "street1", name: "Good shoes", text: "slips are half as long", cost: 4 },
+  street: [{ id: "street1", name: "Good shoes", text: "half the puddles never make you slide", cost: 4 },
            { id: "street2", name: "Biscuit tin", text: "start every shift with a dog biscuit", cost: 8 },
            { id: "street3", name: "Timetable", text: "start every shift with 6 more seconds", cost: 14 }],
 };
@@ -305,10 +305,11 @@ function season(d) {
 }
 
 // ---------- 2.0 "Night post": the endless shift (spec: Late Line 2.0) ----------
-const SHIFT = { w: 26, h: 16, start: 45, rail: 60, boxes: 7, tokens: 6, maxCombo: 8, powerEvery: 18, kioskAgain: 25, watch: 4, closeCall: 1 };
+const STOPS = { t0: 5, step: 0.5, min: 1 };  // tuned by the stop balance stand-in (2026-12-07): 20/2/8 let a courier ride 7 min
+const SHIFT = { w: 26, h: 16, perStop: 3, start: 45, rail: 60, boxes: 14, tokens: 6, maxCombo: 8, powerEvery: 18, kioskAgain: 25, watch: 4, closeCall: 1 };
 const BANDS = [[6, 12], [13, 20], [21, 34]];
 const STORY = [3, 10, 20, 35, 55, 80, 110];
-const TUNE = { bonus0: 5, bonusStep: 0.35, f0: 1.15, fStep: 0.05, fMin: 0.35, fast0: 2.5, fastStep: 0.25, fastMin: 0.5 };
+const TUNE = { bonus0: 5, bonusStep: 0.35, f0: 1.15, fStep: 0.05, fMin: 0.35, fast0: 1.5, fastStep: 0.15, fastMin: 0.3 };  // 3.0: PERFECT pays mostly in points
 const fastBonus = (level) => Math.max(TUNE.fastMin, TUNE.fast0 - TUNE.fastStep * (level - 1));
 const levelFor = (delivered) => 1 + Math.floor(delivered / 3);
 const ruleNight = (level) => Math.min(7, level);
@@ -322,7 +323,7 @@ const storyUnlocked = (total) => STORY.filter((n) => total >= n).length;
 const nextStory = (total) => { const n = STORY.find((k) => total < k); return n === undefined ? null : n - total; };
 const STAR_SCORES = [3000, 8000, 20000];
 const shiftStars = (score) => STAR_SCORES.map((n) => score >= n);
-const shiftTokens = (score, picked) => (picked || 0) + Math.floor(score / 400);
+const shiftTokens = (score, picked) => (picked || 0) + Math.floor(score / 1500);  // 3.0: scores run higher than 2.0
 
 function shiftCity(seed) {
   const { w, h } = SHIFT, rnd = mulberry32(seed * 2654435761 + 97);
@@ -339,7 +340,7 @@ function shiftCity(seed) {
   for (let tries = 0; tries < 4000 && c.boxes.length < SHIFT.boxes; tries++) {
     const q = all[Math.floor(rnd() * all.length)];
     if (fromStation.get(String(q)) < 4) continue;
-    if (c.boxes.every((b) => steps0(c, b).get(String(q)) >= 6)) c.boxes.push(q);
+    if (c.boxes.every((b) => steps0(c, b).get(String(q)) >= 4)) c.boxes.push(q);
   }
   c.boxDist = c.boxes.map((b) => steps0(c, b));
   c.lamps = [];
@@ -390,6 +391,132 @@ const clock = (m) => {
   return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
 };
 
+// ---------- 3.0 Run & throw (spec: Late Line 3.0) ----------
+const RUN3 = { speed: 3.4, levelStep: 0.03, levelMax: 0.18, sprint: 1.5, reach: 1.6, perfect: 0.6, cooldown: 0.35, flight: 0.28, buffer: 0.45,
+  comboT: 2.5, chainPer: 6, maxMult: 8, coin: 0.2, coinPts: 10, coinTake: 0.45, magnet: 1.1, trails: 4,
+  dogSight: 4, windup: 0.7, lungeSpeed: 7, lungeMax: 4, rest: 1.5, dogWalk: 1.6, slide: 0.5 };
+const speedFor = (level) => RUN3.speed * (1 + Math.min(RUN3.levelMax, RUN3.levelStep * (level - 1)));
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+// where the auto-running courier goes from a cell: the buffered turn, else straight on, else round a bend, else stop
+function nextDir(c, pos, dir, want) {
+  const open = (d) => d && canMove(c, pos, [pos[0] + d[0], pos[1] + d[1]]);
+  if (open(want)) return want;
+  if (open(dir)) return dir;
+  const back = dir ? [-dir[0], -dir[1]] : null;
+  const ways = exits(c, pos).map(([x, y]) => [x - pos[0], y - pos[1]]).filter((d) => !same(d, back));
+  return ways.length === 1 ? ways[0] : null;
+}
+// a throw from where you are (float cell coords) at the nearest flagged box in reach, on your street or its corner
+function throwAt(c, flags, pos) {
+  const at = [Math.round(pos[0]), Math.round(pos[1])];
+  if (at[0] < 0 || at[1] < 0 || at[0] >= c.w || at[1] >= c.h) return { quality: "miss", i: -1, dist: Infinity };
+  const steps = steps0(c, at);
+  let best = null;
+  flags.forEach((f, i) => {
+    const b = c.boxes[f.box], dist = Math.hypot(b[0] - pos[0], b[1] - pos[1]), st = steps.get(String(b));
+    if (dist > RUN3.reach || st == null || st > 2 || st > Math.ceil(dist) + 1) return;
+    if (!best || dist < best.dist) best = { i, dist };
+  });
+  if (!best) return { quality: "miss", i: -1, dist: Infinity };
+  return { ...best, quality: best.dist <= RUN3.perfect ? "perfect" : "good" };
+}
+// a mailbox raises its flag: not one already flagged, ≥ 5 streets from you, its distance in the band if it can be
+function raiseFlag(c, rnd, band, active, you) {
+  const from = steps0(c, you), taken = new Set(active.map((f) => f.box));
+  const [lo, hi] = BANDS[band], mid = (lo + hi) / 2;
+  const cand = c.boxes.map((b, i) => ({ box: i, d: from.get(String(b)) ?? 0, band })).filter((f) => !taken.has(f.box) && f.d >= 5);
+  if (!cand.length) { const i = c.boxes.findIndex((_, k) => !taken.has(k)); return { box: i, d: Math.max(5, from.get(String(c.boxes[i])) ?? 5), band }; }
+  const inBand = cand.filter((f) => f.d >= lo && f.d <= hi);
+  if (inBand.length) return inBand[Math.floor(rnd() * inBand.length)];
+  return cand.sort((a, b) => Math.abs(a.d - mid) - Math.abs(b.d - mid))[0];
+}
+// a coin trail: 5–9 coins at half-cell spacing along a straight open street, away from you
+function coinTrail(c, rnd, you) {
+  for (let tries = 0; tries < 400; tries++) {
+    const q = [Math.floor(rnd() * c.w), Math.floor(rnd() * c.h)], d = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rnd() * 4)];
+    if (Math.abs(q[0] - you[0]) + Math.abs(q[1] - you[1]) < 3) continue;
+    let run = 1; while (run < 5 && canMove(c, [q[0] + d[0] * (run - 1), q[1] + d[1] * (run - 1)], [q[0] + d[0] * run, q[1] + d[1] * run])) run++;
+    const n = Math.min(9, 2 * (run - 1) + 1);
+    if (n < 5) continue;
+    const want = 5 + Math.floor(rnd() * (n - 4));
+    return Array.from({ length: want }, (_, i) => [q[0] + d[0] * i * 0.5, q[1] + d[1] * i * 0.5]);
+  }
+  return [[c.station[0], c.station[1]]].concat([1, 2, 3, 4].map((i) => [c.station[0], c.station[1]])).slice(0, 5);
+}
+// the combo chain: coins, deliveries and close calls keep it alive for 2.5 s; a miss or a knock-down ends it
+const newCombo = () => ({ chain: 0, t: 0 });
+const comboAdd = (k, ev) => (ev === "miss" || ev === "knock" ? { chain: 0, t: 0 } : { chain: k.chain + 1, t: RUN3.comboT });
+const comboTick = (k, dt) => { const t = k.t - dt; return t <= 0 ? { chain: 0, t: 0 } : { chain: k.chain, t }; };
+const multiplier = (k) => Math.min(RUN3.maxMult, 1 + Math.floor(k.chain / RUN3.chainPer));
+// 3.0 stops (spec: Late Line 3.0, Stops): 3 letters a stop, then back to the station before the train leaves
+const stopTime = (stop) => Math.max(STOPS.min, STOPS.t0 - STOPS.step * (stop - 1));
+const catchBonus = (left, stop) => 100 * stop + Math.round(Math.min(left, 30) * 10);  // capped: left × stop ran a playtest score to 163k
+function nextStation(c, rnd, from) {
+  const d = steps0(c, from), avoid = new Set([...c.boxes.map(String), String(c.kiosk), ...(c.puddlePool || []), String(from)]);
+  const opts = [];
+  for (const [k, v] of d) if (v >= 7 && v <= 13 && !avoid.has(k)) opts.push(k.split(",").map(Number));
+  return opts.length ? opts[Math.floor(rnd() * opts.length)] : from;
+}
+const STOP_NAMES = ["Central", "Elm Row", "Lantern Lane", "Old Mill", "Harbour Gate", "Clocktower", "Wren Street", "Ferry Steps",
+  "Copper Hill", "St. Agnes", "Night Market", "Foundry", "Larkspur", "Canal Bridge", "Observatory", "Owl's Crossing"];
+// 3.0 compass: the live flag with the shortest street route from `at`, the first step on it and its length in cells
+function compass(c, at, flags) {
+  let best = null;
+  for (const f of flags) {
+    if (f.thrown) continue;
+    const r = route(c, at, c.boxes[f.box]);
+    if (!r.length) continue;
+    const steps = r.length - 1;
+    if (!best || steps < best.steps) best = { box: f.box, band: f.band, steps, dir: steps ? [r[1][0] - r[0][0], r[1][1] - r[0][1]] : [0, 0] };
+  }
+  return best;
+}
+// 3.0 dogs: wander the dark; seeing you down a straight dark street they wind up (0.7 s), lunge, then rest
+function newDog3(q, seed = 1) { return { x: q[0], y: q[1], pos: [q[0], q[1]], from: null, to: null, k: 0, last: null, mode: "wander", dir: [1, 0], t: 0, run: 0, seed, r: (seed * 2654435761) >>> 0 }; }
+function dogSees(c, d, you, youLit) {
+  if (youLit) return null;
+  const a = d.pos, b = [Math.round(you[0]), Math.round(you[1])];
+  if (a[0] !== b[0] && a[1] !== b[1]) return null;
+  const n = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+  if (n === 0 || n > RUN3.dogSight) return null;
+  const dir = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
+  for (let i = 0; i < n; i++) {
+    const p = [a[0] + dir[0] * i, a[1] + dir[1] * i], q = [p[0] + dir[0], p[1] + dir[1]];
+    if (!canMove(c, p, q) || c.lit.has(String(q))) return null;
+  }
+  return dir;
+}
+function dogStep3(c, d, you, youLit, dt) {
+  if (d.mode === "scared") { d.t -= dt; if (d.t <= 0) d.mode = "wander"; }
+  if (d.mode === "rest") { d.t -= dt; if (d.t <= 0) d.mode = "wander"; return d; }
+  if (d.mode === "windup") { d.t -= dt; if (d.t <= 1e-9) { d.mode = "lunge"; d.run = 0; } return d; }
+  if (d.mode === "lunge") {
+    let step = Math.min(RUN3.lungeSpeed * dt, RUN3.lungeMax - d.run);
+    const cur = [Math.round(d.x), Math.round(d.y)];
+    let nx = d.x + d.dir[0] * step, ny = d.y + d.dir[1] * step;
+    const nc = [Math.round(nx), Math.round(ny)];
+    if (!same(nc, cur) && (!canMove(c, cur, nc) || c.lit.has(String(nc)))) { nx = cur[0]; ny = cur[1]; step = RUN3.lungeMax; }
+    d.run += step; d.x = nx; d.y = ny;
+    if (d.run >= RUN3.lungeMax - 1e-9) { d.mode = "rest"; d.t = RUN3.rest; d.pos = [Math.round(d.x), Math.round(d.y)]; d.x = d.pos[0]; d.y = d.pos[1]; d.to = null; d.k = 0; }
+    return d;
+  }
+  // wander: from cell to cell, never into lamplight; at a cell, look down the street
+  if (d.to) {
+    d.k += dt * RUN3.dogWalk;
+    if (d.k < 1) { d.x = d.from[0] + (d.to[0] - d.from[0]) * d.k; d.y = d.from[1] + (d.to[1] - d.from[1]) * d.k; return d; }
+    d.last = d.pos; d.pos = d.to; d.to = null; d.k = 0; d.x = d.pos[0]; d.y = d.pos[1];
+  }
+  if (d.mode !== "scared") {
+    const seen = dogSees(c, d, you, youLit);
+    if (seen) { d.mode = "windup"; d.dir = seen; d.t = RUN3.windup; return d; }
+  }
+  const opts = exits(c, d.pos).filter((q) => !c.lit.has(String(q)));
+  const fwd = opts.filter((q) => !d.last || String(q) !== String(d.last));
+  const pick = fwd.length ? fwd : opts;
+  if (pick.length) { d.from = d.pos; d.to = pick[Math.floor(dogRand(d) * pick.length)]; d.dir = [d.to[0] - d.pos[0], d.to[1] - d.pos[1]]; }
+  return d;
+}
+
   const LL = root.LateLine || (root.LateLine = {});
   LL.core = {
     CELL_SECONDS,
@@ -410,5 +537,6 @@ const clock = (m) => {
     POWERS, BATTERY, KIT, NO_FX, kitEffects, newKit, canBuy, buy, dailySeed, dailyNight, streak, season, ymd,
     SHIFT, BANDS, STORY, TUNE, STAR_SCORES, levelFor, ruleNight, reward, fastBonus, par, points, storyUnlocked, nextStory, shiftStars, shiftTokens, shiftCity, spawnLetter, spawnSpot,
     lightCells, litCells, breathe, newBreath, newDog, dogStep, dogXY, dogChase, scare, traffic, steps0,
+    RUN3, STOPS, stopTime, catchBonus, nextStation, STOP_NAMES, compass, speedFor, nextDir, throwAt, raiseFlag, coinTrail, newCombo, comboAdd, comboTick, multiplier, newDog3, dogStep3, dogSees,
   };
 })(typeof window !== "undefined" ? window : globalThis);

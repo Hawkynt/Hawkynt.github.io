@@ -16,7 +16,7 @@ exports.run = async (t) => {
   t.check('Enter starts a shift with the Night post card', await t.state('G.screen === "card" && G.mode === "shift"'));
   await t.key('Enter', 'Enter', 13);
   await t.wait(1200);
-  t.check('the shift is on, the clock running', await t.state('G.screen === "play" && G.play.time < 45 && G.play.letters.length === 3'));
+  t.check('the shift is on, the clock running', await t.state('G.screen === "play" && G.play.time < 45 && G.play.flags.length === 3 && G.play.stop === 1'));
   t.check('the city is drawn under the dark', (await t.pixels(80, 80, 800, 480)).colors > 8);
   await t.shot('01-shift');
   await t.key('Escape', 'Escape', 27);
