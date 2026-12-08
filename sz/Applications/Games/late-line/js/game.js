@@ -61,7 +61,8 @@ function layout(c) {
   return { cell, ox: Math.floor((W - cell * c.w) / 2), oy: HUD + Math.floor((H - HUD - cell * c.h) / 2) + 4 };
 }
 
-const CAM_CELL = 46;  // 2.0: the shift city is bigger than the screen; the camera follows the walker
+const RIDE_T = 2.2;  // stops: the ride between stations, seconds
+const CAM_CELL = 58;  // 3.0: closer camera so the courier, coins and dogs read; the camera follows the runner
 function dress(c) {  // per-city ambience: traffic, neon, steaming manholes
   S.city = c; S.lay = c.shift ? { cell: CAM_CELL, ox: 0, oy: 0 } : layout(c); S.cityT = 0; S.P = new FX.Particles();
   S.cars = FX.makeCars(c, 2 + Math.floor(c.night / 2), c.windows[0] % 997);
@@ -85,7 +86,7 @@ function camera(dt, snap) {
 
 function takenCells() {
   const p = S.play, c = S.city;
-  return new Set([...p.letters.map((l) => String(l.q)), ...p.pickups.map((u) => String(u.q)), String(c.kiosk), ...(p.carry ? [String(p.carry.q)] : [])]);
+  return new Set([...p.pickups.map((u) => String(u.q)), String(c.kiosk), ...c.boxes.map(String)]);
 }
 
 function startShift(daily, skipCard) {
@@ -102,14 +103,24 @@ function startShift(daily, skipCard) {
     over: null, overT: 0, trail: [], walk: 0, breath: C.newBreath(), stun: 0, fall: null, dogs: [], carCool: 0, chased: false, knocks: 0,
     pickups: [], picked: 0, biscuits: S.fx.biscuits, battery: 0, closeCalls: 0,
     time: C.SHIFT.start + S.fx.early, el: 0, score: 0, shown: 0, combo: 1, bestCombo: 1, delivered: 0, level: 1,
-    letters: [], carry: null, carryT: 0, kioskT: 0, powerT: 0, rnd: C.mulberry32(S.seed * 31 + 7), gain: [], gainT: 9 };
+    letters: [], carry: null, carryT: 0, kioskT: 0, powerT: 0, rnd: C.mulberry32(S.seed * 31 + 7), gain: [], gainT: 9,
+    // 3.0 Run & throw
+    moving: false, flags: [], coins: [], chainK: C.newCombo(), coinsTaken: 0, perfects: 0, misses: 0, throwCD: 0, throwT: 9, shots: [],
+    cheerT: 9, slide: 0, turnT: 9, lean: 0, rig: newRig(), chainShown: 0,
+    stop: 1, lastCall: false, caught: 0, throws: 0 };
   const p = S.play;
-  for (const b of [0, 1, 2]) p.letters.push(C.spawnLetter(c, p.rnd, b, takenCells(), c.station));
+  for (const b of [0, 1, 2]) { const f = C.raiseFlag(c, p.rnd, b, p.flags, c.station); f.t0 = -1; p.flags.push(f); }
+  for (let i = 0; i < C.RUN3.trails; i++) addTrail(p, c);
   for (let i = 0; i < C.SHIFT.tokens; i++) { const q = C.spawnSpot(c, p.rnd, takenCells(), c.station); if (q) p.pickups.push({ q, kind: "token" }); }
-  S.pops = []; S.shake = 0; S.banner = null; toast = null;
+  S.pops = []; S.shake = 0; S.banner = null; toast = null; S.ride = null;
   camera(0, true);
+  flash("Arrow keys: turn at the next corner. Deliver the 3 letters, then catch the train.");
   setScreen(skipCard ? "play" : "card");
   if (skipCard) S.wipe = -1;
+}
+function addTrail(p, c) {
+  const id = (p.trailId = (p.trailId || 0) + 1);
+  for (const [x, y] of C.coinTrail(c, p.rnd, p.pos)) p.coins.push({ x, y, trail: id, taken: false, t0: S.t + Math.random() * 0.3 });
 }
 function retryShift() { held.length = 0; startShift(S.mode === "daily", true); }
 function openKit(back) { S.kitBack = back; setScreen("kit"); }
@@ -120,8 +131,8 @@ function finishShift() {
   const kit = { ...k, tokens: k.tokens + tokens, best: Math.max(was, p.score), delivered: total,
     stars: { ...k.stars, shift: (k.stars.shift || [false, false, false]).map((x, i) => x || stars[i]) } };
   const unlocked = C.storyUnlocked(total);
-  S.end = { score: p.score, best: was, newBest: p.score > was && p.score > 0, delivered: p.delivered, bestCombo: p.bestCombo,
-    closeCalls: p.closeCalls, stars, tokens, el: p.el, story: unlocked > C.storyUnlocked(k.delivered || 0) ? unlocked : 0, next: C.nextStory(total) };
+  S.end = { score: p.score, best: was, newBest: p.score > was && p.score > 0, delivered: p.delivered, bestCombo: p.bestCombo, coins: p.coinsTaken, perfects: p.perfects,
+    closeCalls: p.closeCalls, stars, tokens, el: p.el, stop: p.stop, caught: p.caught, stopName: stopName(p.stop), story: unlocked > C.storyUnlocked(k.delivered || 0) ? unlocked : 0, next: C.nextStory(total) };
   if (S.mode === "daily") {
     const day = S.daily, b = kit.daily.best[day];
     kit.daily = { played: [...new Set([...kit.daily.played, day])], best: { ...kit.daily.best, [day]: { score: Math.max((b && b.score) || 0, p.score) } } };
@@ -144,11 +155,11 @@ function denCell() {
 function levelUp(lv) {
   const p = S.play, c = S.city, n = C.ruleNight(lv);
   p.level = lv; c.night = n;
-  while (p.dogs.length < Math.min(5, lv - 1)) { const q = denCell(); if (!q) break; p.dogs.push(C.newDog(q, p.dogs.length)); }
+  while (p.dogs.length < Math.min(5, lv - 1)) { const q = denCell(); if (!q) break; p.dogs.push(C.newDog3(q, p.dogs.length + 1)); }
   if (n >= 3 && !c.puddles.size) c.puddles = new Set(c.puddlePool);
   if (n !== C.ruleNight(lv - 1)) { S.cars = FX.makeCars(c, 4 + n, (c.windows[1] % 997) + lv); p.carCool = 2.5; }
   S.banner = { lv, t: 0, text: LEVEL_NEWS[n] && n === lv ? LEVEL_NEWS[n] : "Letters pay a little less now. Keep the combo going." };
-  sfx.level();
+  sfx.level(); p.cheerT = 0;
 }
 
 // ---------- input ----------
@@ -160,7 +171,7 @@ addEventListener("keydown", (e) => {
   if (DIRS[e.code]) {
     e.preventDefault();
     if (!held.includes(e.code)) held.push(e.code);
-    if (S.screen === "play" && S.play) { S.play.want = DIRS[e.code]; S.play.wantT = 0.3; S.play.auto = null; }
+    if (S.screen === "play" && S.play) steer(DIRS[e.code]);
     else if (S.screen === "title" && !S.help) { const d = DIRS[e.code][1]; if (d) { S.menu = (S.menu + d + menuItems().length) % menuItems().length; sfx.flap(); } }
     else if (S.screen === "kit") { const [dx, dy] = DIRS[e.code]; S.kitSel = [(S.kitSel[0] + dx + 3) % 3, (S.kitSel[1] + dy + 3) % 3]; sfx.flap(); }
     return;
@@ -171,8 +182,14 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && S.screen === "end" && S.t > 0.6) { retryShift(); return; }
   if (e.code === "Escape" && S.help) { S.help = false; return; }
   if (e.code === "Escape" && S.screen === "kit") { setScreen(S.kitBack); return; }
+  if (e.code === "Space" && S.screen === "play" && !S.paused && !S.help) { e.preventDefault(); if (!e.repeat) throwLetter(); return; }
   if (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Space") { e.preventDefault(); confirm(); }
 });
+function steer(d) {
+  const p = S.play; if (!p || p.over) return;
+  p.want = d; p.wantT = C.RUN3.buffer; p.auto = null;
+  if (p.to && d[0] === -p.dir[0] && d[1] === -p.dir[1] && p.slide <= 0) { const f = p.from; p.from = p.to; p.to = f; p.k = 1 - p.k; p.dir = d; p.turnT = 0; }
+}
 addEventListener("keyup", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") S.runKey = false; const i = held.indexOf(e.code); if (i >= 0) held.splice(i, 1); });
 const RUNBTN = { x: W - 78, y: H - 78, r: 50 };  // touch: hold to run (spec: Controls)
 const onRunBtn = (x, y) => Math.hypot(x - RUNBTN.x, y - RUNBTN.y) <= RUNBTN.r;
@@ -198,10 +215,10 @@ cv.addEventListener("pointermove", (e) => {
   const dx = x - touch.x, dy = y - touch.y;
   if (Math.hypot(dx, dy) > 24) {
     const d = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
-    S.play.want = d; S.play.wantT = 0.3; S.play.auto = d; touch.x = x; touch.y = y; touch.moved = true;
+    steer(d); touch.x = x; touch.y = y; touch.moved = true;
   }
 });
-cv.addEventListener("pointerup", (e) => { if (e.pointerId === S.touchRun) { S.touchRun = null; return; } if (touch && !touch.moved && S.screen !== "play") confirm(); touch = null; });
+cv.addEventListener("pointerup", (e) => { if (e.pointerId === S.touchRun) { S.touchRun = null; return; } if (touch && !touch.moved && S.screen !== "play") confirm(); else if (touch && !touch.moved && S.screen === "play" && !S.paused) throwLetter(); touch = null; });
 cv.addEventListener("pointercancel", (e) => { if (e.pointerId === S.touchRun) S.touchRun = null; });
 
 function toggleSound() { A.setOn(!A.on); localStorage.setItem("lateline.sound", A.on ? "on" : "off"); }
@@ -260,7 +277,7 @@ function update(dt) {
   S.t += dt; if (S.wipe >= 0) S.wipe += dt;
   const mode = S.screen === "play" ? (S.paused ? "card" : "play") : S.screen === "kit" ? "title" : S.screen;
   const p = S.play, left = p ? p.time : 0;
-  A.scene({ mode, tension: p && S.screen === "play" ? Math.max(clamp(1 - left / 30), p.chased ? 0.75 : 0) : 0, weather: S.city && S.screen !== "title" ? C.weather(S.city.night) : "clear", urgent: S.screen === "play" && left <= 6 });
+  A.scene({ mode, tension: p && S.screen === "play" ? Math.max(clamp(1 - left / 30), p.chased ? 0.75 : 0) : 0, weather: S.city && S.screen !== "title" ? C.weather(S.city.night) : "clear", urgent: S.screen === "play" && left <= 6, layers: p && S.screen === "play" ? p.combo : 1 });
   const onTitle = S.screen === "title" || (S.screen === "kit" && S.kitBack === "title");
   const live = onTitle ? null : S.city;
   if (onTitle) { titleCity ||= titleScene(); ambience(dt, titleCity, S.lay); }
@@ -277,12 +294,17 @@ function update(dt) {
     sfx.knock();
   }
   if (S.screen !== "play" || S.paused || S.help) return;
+  if (S.ride) { S.ride.t += dt; if (S.ride.t >= RIDE_T && !S.ride.done) { S.ride.done = true; nextStop(); S.ride = null; } return; }
+  if (S.hitstop > 0) { S.hitstop -= dt; return; }  // a beat of stillness on a perfect throw or a knock-down
   const c = S.city, lay = S.lay, cell = lay.cell;
   camera(dt);
   if (p.over) { p.overT += dt; if (p.overT > 2.2) finishShift(); return; }
   // the clock: every delivery buys time; at 0 the 23:59 leaves (spec: Late Line 2.0)
   const sec = Math.ceil(p.time);
-  p.time -= dt; p.el += dt; p.carryT += dt; p.gainT += dt;
+  p.time -= dt; p.el += dt; p.gainT += dt; p.throwCD -= dt; p.throwT += dt; p.cheerT += dt; p.turnT += dt;
+  { const before = p.chainK.chain; p.chainK = C.comboTick(p.chainK, dt); if (before >= C.RUN3.chainPer && !p.chainK.chain) { pop(`combo ×${p.combo} ended`, playerCell(p), "#ff9c94"); sfx.drop(); } p.combo = C.multiplier(p.chainK); }
+  p.chainShown += (p.chainK.chain - p.chainShown) * Math.min(1, dt * 10);
+  updateShots(dt);
   if (Math.ceil(p.time) !== sec && p.time > 0 && p.time <= 6) sfx.tick();
   if (p.time <= 0) { p.time = 0; p.over = "missed"; p.overT = 0; sfx.missed(); return; }
   if (S.banner) { S.banner.t += dt; if (S.banner.t > 3.4) S.banner = null; }
@@ -298,25 +320,29 @@ function update(dt) {
   const heldDir = held.length ? DIRS[held.at(-1)] : null;
   S.shake = Math.max(0, S.shake - dt * 1.8); p.carCool = Math.max(0, p.carCool - dt);
   const youCell = p.to && p.k > 0.5 ? p.to : p.pos, youLit = c.lit.has(String(youCell));
-  const wantsRun = (S.runKey || S.touchRun != null) && (!!p.to || !!heldDir || !!p.auto);
+  const wantsRun = (S.runKey || S.touchRun != null) && p.moving;
   const was = p.breath;
   p.breath = C.breathe(p.breath, { running: wantsRun && p.stun <= 0, lit: youLit, dt, fx: S.fx });
   p.battery = Math.max(0, p.battery - dt);
   for (const q of S.pops) q.t += dt; S.pops = S.pops.filter((q) => q.t < 1.4);
   if (p.breath.winded > 0 && !(was.winded > 0)) { sfx.gasp(); p.stun = Math.max(p.stun, C.WINDED); p.fall = { kind: "winded", t: 0 }; if (!S.toldWinded) { S.toldWinded = true; flash("Out of breath. Lamplight gives it back fast."); } }
   if (p.fall) p.fall.t += dt;
-  // dogs: wander, chase in the dark, knock you over (spec: Dogs)
+  // dogs (3.0): they growl and crouch before they lunge; only a lunge knocks you down; a dodged lunge is a close call
   const f = playerCell(p);
   p.chased = false;
   for (const d of p.dogs) {
-    const before = d.mode;
-    C.dogStep(c, d, youCell, youLit, dt);
-    const [dx, dy] = C.dogXY(d);
-    if (d.mode === "chase") { p.chased = true; if (before !== "chase") { sfx.bark(clamp((dx - f[0]) / 4, -1, 1)); d.alert = S.t; } }
-    else if (before === "chase" && youLit && d.mode === "wander") pop("Safe!", f, PAL.teal);
-    if (d.mode !== "scared" && p.stun <= 0 && Math.hypot(dx - f[0], dy - f[1]) < 0.5) {
-      if (p.biscuits > 0) { p.biscuits--; C.scare(d); sfx.coffee(); pop("Biscuit! Good dog.", f, PAL.amberSoft); }
-      else knock("dog", d);
+    const before = d.mode, pan = clamp((d.x - f[0]) / 4, -1, 1);
+    C.dogStep3(c, d, f, youLit, dt);
+    if (d.mode === "windup" || d.mode === "lunge") p.chased = true;
+    if (d.mode === "windup" && before !== "windup") { sfx.growl(pan); d.alert = S.t; }
+    if (d.mode === "lunge" && before !== "lunge") { sfx.bark(pan); d.hit = false; S.shake = Math.max(S.shake, 0.06); }
+    const dist = Math.hypot(d.x - f[0], d.y - f[1]);
+    if (d.mode === "lunge" && p.stun <= 0 && dist < 0.5) {
+      d.hit = true; d.mode = "rest"; d.t = C.RUN3.rest;
+      if (p.biscuits > 0) { p.biscuits--; d.mode = "scared"; d.t = C.DOG_SCARED; sfx.coffee(); pop("Biscuit! Good dog.", f, PAL.amberSoft); }
+      else knock("dog");
+    } else if (before === "lunge" && d.mode === "rest" && !d.hit && dist < 1.8 && p.stun <= 0) {
+      p.closeCalls++; p.time += C.SHIFT.closeCall; p.chainK = C.comboAdd(p.chainK, "close"); bumpMult(); p.score += 50 * p.combo; sfx.flap(); pop(`Dodged! +${C.SHIFT.closeCall}s`, f, PAL.teal);
     }
   }
   // traffic from Thursday (spec: Traffic)
@@ -324,39 +350,149 @@ function update(dt) {
     const [cx, cy] = FX.carXY(car, lay), [px, py] = playerXY(p, lay), dist = Math.hypot(cx - px, cy - py) / cell;
     if (dist < 0.4 && p.stun <= 0 && p.carCool <= 0) knock("car");
     else if (dist < 0.8 && p.stun <= 0 && (car.cc || 0) <= S.t && ((px - cx) * car.dir[0] + (py - cy) * car.dir[1]) < 0) {
-      car.cc = S.t + 3; p.closeCalls++; p.time += C.SHIFT.closeCall; p.score += 50 * p.combo; sfx.flap(); pop(`Close call! +${C.SHIFT.closeCall}s`, f, PAL.amberSoft);
+      car.cc = S.t + 3; p.closeCalls++; p.time += C.SHIFT.closeCall; p.chainK = C.comboAdd(p.chainK, "close"); bumpMult(); p.score += 50 * p.combo; sfx.flap(); pop(`Close call! +${C.SHIFT.closeCall}s`, f, PAL.amberSoft);
     }
-    else if (dist < 1.6 && (car.honk || 0) <= S.t && ((px - cx) * car.dir[0] + (py - cy) * car.dir[1]) > 0) { car.honk = S.t + 2.5; sfx.honk(clamp((cx - px) / (cell * 3), -1, 1)); }
+    else if (dist < 2.4 && (car.honk || 0) <= S.t && ((px - cx) * car.dir[0] + (py - cy) * car.dir[1]) > 0) { car.honk = S.t + 2.5; car.flash = S.t; sfx.honk(clamp((cx - px) / (cell * 3), -1, 1)); }
   }
   if (p.stun > 0) { p.stun -= dt; if (p.stun <= 0) p.fall = null; return; }
+  // auto-run (3.0): the courier keeps going; a buffered turn is taken at the next corner (spec: Late Line 3.0)
+  const v = C.speedFor(p.level) * (p.breath.running ? C.RUN3.sprint * S.fx.run : 1);
   if (p.to) {
-    p.k += (dt / C.CELL_SECONDS) * (p.breath.running ? C.RUN * S.fx.run : 1); p.walk += dt * (p.breath.running ? 1.5 : 1);
-    if (p.k >= 1) { p.pos = p.to; p.to = null; p.k = 0; arrive(); }
-  }
-  if (!p.to && !p.over && p.stun <= 0) {
-    const tryDir = (d) => (d && C.canMove(c, p.pos, [p.pos[0] + d[0], p.pos[1] + d[1]]) ? d : null);
-    let d = tryDir(p.wantT > 0 ? p.want : null) || tryDir(heldDir) || tryDir(p.auto);
-    if (!d && p.auto) {  // touch: follow the street round a bend, stop at junctions
-      const ex = C.exits(c, p.pos).filter(([x, y]) => !(x === p.pos[0] - p.auto[0] && y === p.pos[1] - p.auto[1]));
-      if (ex.length === 1) d = p.auto = [ex[0][0] - p.pos[0], ex[0][1] - p.pos[1]]; else p.auto = null;
+    p.k += dt * v; p.walk += dt * v * 0.16;
+    while (p.to && p.k >= 1 && !p.over) {
+      const extra = p.k - 1; p.pos = p.to; p.to = null; p.k = 0; arrive();
+      if (p.stun > 0) break;
+      startStep(heldDir, extra);
     }
-    if (d) { p.from = p.pos; p.to = [p.pos[0] + d[0], p.pos[1] + d[1]]; p.dir = d; if (p.want === d) p.wantT = 0; p.idle = 0; }
-    else p.idle += dt;
-  }
+  } else if (!p.over && p.stun <= 0) startStep(heldDir, 0);
+  if (!p.to) p.idle += dt; else p.idle = 0;
+  collectCoins(dt);
   // breath in the cold when standing still
   if (p.idle > 0.5 && every("breath", 1.4, dt)) {
     const [x, y] = playerXY(p, lay);
     S.P.add({ x: x + p.dir[0] * cell * 0.12, y: y - cell * 0.2, vx: p.dir[0] * cell * 0.3, vy: -cell * 0.12, kind: "puff", rgb: "225,230,245", size: cell * 0.05, grow: cell * 0.2, life: 1.3, a: 0.3 });
   }
-  if (every("glint", 0.12, dt)) for (const l of p.letters) {  // letters sparkle in their band's colour
-    const [x, y] = cellXY(l.q, lay);
-    if (x < -cell || y < HUD - cell || x > W + cell || y > H + cell) continue;
-    S.P.add({ x: x + (Math.random() - 0.5) * cell * 0.5, y: y + (Math.random() - 0.5) * cell * 0.4, vy: -cell * 0.25, kind: "spark", rgb: BAND_RGB[l.band], size: 1.5 + Math.random() * 2, life: 0.8 });
-  }
-  if (p.carry && every("trailp", 0.05, dt) && p.breath.running) {  // a paper trail behind a running courier
+  if (p.breath.running && p.to && every("trailp", 0.05, dt)) {  // a paper trail behind a sprinting courier
     const [x, y] = playerXY(p, lay);
-    S.P.add({ x: x - p.dir[0] * cell * 0.15, y: y - p.dir[1] * cell * 0.15, vx: -p.dir[0] * 30, vy: -p.dir[1] * 30 - 10, kind: "spark", rgb: BAND_RGB[p.carry.band], size: 1.6, life: 0.5, layer: "ground" });
+    S.P.add({ x: x - p.dir[0] * cell * 0.15, y: y - p.dir[1] * cell * 0.15, vx: -p.dir[0] * 30, vy: -p.dir[1] * 30 - 10, kind: "spark", rgb: "255,220,160", size: 1.4, life: 0.4, layer: "ground" });
   }
+  for (const fl of p.flags) if (fl.t0 < 0) fl.t0 = S.t;
+}
+
+function startStep(heldDir, extra) {
+  const p = S.play, c = S.city;
+  const want = p.slide > 0 ? null : p.wantT > 0 ? p.want : heldDir;
+  if (!p.moving && !want) return;
+  const d = C.nextDir(c, p.pos, p.moving ? p.dir : null, want);
+  if (!d) { p.slide = 0; if (p.moving) { p.moving = false; sfx.step(false); } return; }
+  p.slide = 0;
+  if (p.moving && (d[0] !== p.dir[0] || d[1] !== p.dir[1])) p.turnT = 0;
+  p.moving = true; p.from = p.pos; p.to = [p.pos[0] + d[0], p.pos[1] + d[1]]; p.dir = d; p.k = Math.min(0.9, extra);
+  if (want && d[0] === want[0] && d[1] === want[1]) p.wantT = 0;
+}
+// coins (3.0): taken within 0.45 cells, pulled in within 1.1; each one feeds the combo
+function collectCoins(dt) {
+  const p = S.play, c = S.city, f = playerCell(p), R = C.RUN3;
+  for (const co of p.coins) {
+    if (co.taken) continue;
+    const dx = f[0] - co.x, dy = f[1] - co.y, dd = Math.hypot(dx, dy);
+    if (dd < R.coinTake && p.stun <= 0) takeCoin(co);
+    else if (dd < R.magnet && p.stun <= 0) { const pull = Math.min(dd, dt * (3 + (R.magnet - dd) * 9)); co.x += (dx / dd) * pull; co.y += (dy / dd) * pull; co.pull = (co.pull || 0) + dt; }
+  }
+  const before = p.coins.length;
+  p.coins = p.coins.filter((co) => !co.taken || S.t - co.taken < 0.35);
+  const live = new Set(p.coins.filter((co) => !co.taken).map((co) => co.trail));
+  if (before && live.size < R.trails) addTrail(p, c);
+}
+function takeCoin(co) {
+  const p = S.play, [x, y] = cellXY([co.x, co.y]), R = C.RUN3;
+  co.taken = S.t; p.coinsTaken++;
+  p.chainK = C.comboAdd(p.chainK, "coin"); bumpMult();
+  p.score += R.coinPts * p.combo; p.time += R.coin;
+  sfx.coin(p.chainK.chain);
+  burst(x, y, 6, { kind: "spark", rgb: "255,214,110", size: 2, speed: S.lay.cell * 1.3, drag: 4, life: 0.45, layer: "top" });
+}
+function bumpMult() {
+  const p = S.play, m = C.multiplier(p.chainK);
+  if (m > p.combo) { sfx.combo(m); pop(`×${m}`, playerCell(p), PAL.teal); S.multFlash = S.t; }
+  p.combo = m; p.bestCombo = Math.max(p.bestCombo, m);
+}
+// throwing (3.0): Space flicks a letter at the nearest flagged box in reach; a perfect pass is close and pays more
+function throwLetter() {
+  const p = S.play; if (!p || p.over || p.stun > 0 || p.throwCD > 0) return;
+  const c = S.city, lay = S.lay, cell = lay.cell, f = playerCell(p), [x, y] = playerXY(p, lay);
+  const live = p.flags.filter((fl) => !fl.thrown), r = C.throwAt(c, live, f);
+  p.throwCD = C.RUN3.cooldown; p.throwT = 0; p.throws++; sfx.whoosh();
+  if (r.quality === "miss") {
+    p.shots.push({ x0: x, y0: y - cell * 0.2, x1: x + p.dir[0] * cell * 1.1, y1: y + p.dir[1] * cell * 1.1, t: 0, flag: null, quality: "miss" });
+    p.misses++;
+    if (p.chainK.chain > 0) { pop(p.combo > 1 ? `Miss! combo ×${p.combo} ended` : "Miss!", f, "#ff9c94"); sfx.drop(); }
+    p.chainK = C.comboAdd(p.chainK, "miss"); p.combo = 1;
+    if (!S.told || !S.told.miss) { S.told = S.told || {}; S.told.miss = true; flash("Throw when a flagged mailbox is right beside you."); }
+    return;
+  }
+  const fl = live[r.i]; fl.thrown = true;
+  const [bx, by] = cellXY(c.boxes[fl.box], lay);
+  p.shots.push({ x0: x, y0: y - cell * 0.2, x1: bx, y1: by - cell * 0.1, t: 0, flag: fl, quality: r.quality });
+}
+function updateShots(dt) {
+  const p = S.play;
+  for (const sh of p.shots) {
+    sh.t += dt;
+    if (sh.t >= C.RUN3.flight && !sh.done) {
+      sh.done = true;
+      if (sh.flag) deliverFlag(sh.flag, sh.quality, sh.x1, sh.y1);
+      else burst(sh.x1, sh.y1, 8, { kind: "paper", rgb: "243,234,216", size: 2, speed: S.lay.cell, drag: 3, g: 60, life: 0.8, layer: "ground", each: () => ({ spin: (Math.random() - 0.5) * 10 }) });
+    }
+  }
+  p.shots = p.shots.filter((sh) => sh.t < C.RUN3.flight + 0.05);
+}
+function deliverFlag(fl, quality, x, y) {
+  const p = S.play, c = S.city, cell = S.lay.cell, perfect = quality === "perfect";
+  const secs = Math.round((C.reward(fl.d, p.level) + (perfect ? C.fastBonus(p.level) : 0)) * 10) / 10;
+  p.chainK = C.comboAdd(p.chainK, "deliver"); bumpMult();
+  const pts = Math.round(C.points(fl.d, p.combo) * (perfect ? 1.5 : 1));
+  p.score += pts; p.time += secs; p.delivered++; p.gainT = 0;
+  p.gain.push({ text: `+${secs.toFixed(1)}s`, t: 0, x, y });
+  pop(`${perfect ? "PERFECT  " : ""}+${fmt(pts)}`, c.boxes[fl.box], perfect ? PAL.teal : PAL.amberSoft);
+  sfx.post(); if (perfect) { p.perfects++; sfx.perfect(); S.hitstop = 0.07; }
+  S.shake = Math.max(S.shake, perfect ? 0.2 : 0.09);
+  (c.clap || (c.clap = {}))[fl.box] = S.t;
+  burst(x, y, 20, { kind: "paper", rgb: "243,234,216", size: 2.4, speed: cell * 1.8, drag: 2, g: 40, life: 1.3, each: () => ({ spin: (Math.random() - 0.5) * 12 }) });
+  burst(x, y, perfect ? 30 : 14, { kind: "spark", rgb: perfect ? "95,211,198" : "255,190,110", size: 3, speed: cell * (perfect ? 3.2 : 2.2), drag: 4, life: 0.8, layer: "top" });
+  S.P.add({ x, y, kind: "puff", rgb: perfect ? "95,211,198" : "255,200,120", size: cell * 0.3, grow: cell * 3.2, life: 0.6, a: 0.5 });
+  const i = p.flags.indexOf(fl); p.flags.splice(i, 1);
+  if (!S.toldThrow) { S.toldThrow = true; flash("Delivered! Pass closer for a PERFECT throw."); }
+  if (!p.flags.length) lastCall();
+}
+// stops (spec: Late Line 3.0, Stops): the bag is empty, back to the station before the train leaves
+function lastCall() {
+  const p = S.play;
+  p.lastCall = true; sfx.whistle(); S.shake = Math.max(S.shake, 0.15);
+  S.banner = { lv: p.stop, t: 0, title: "LAST CALL", text: `Back to ${stopName(p.stop)} before the train leaves!` };
+}
+const stopName = (n) => C.STOP_NAMES[(n - 1) % C.STOP_NAMES.length];
+function catchTrain() {
+  const p = S.play, bonus = C.catchBonus(p.time, p.stop);
+  p.score += bonus; p.caught++; p.lastCall = false; p.moving = false; p.to = null; p.k = 0; p.want = null;
+  sfx.board(); p.cheerT = 0;
+  pop(`Caught it!  +${fmt(bonus)}`, S.city.station, PAL.teal);
+  S.ride = { t: 0, from: stopName(p.stop), to: stopName(p.stop + 1), bonus, left: p.time, done: false };
+}
+function nextStop() {
+  const p = S.play, c = S.city;
+  p.stop++;
+  c.station = C.nextStation(c, p.rnd, c.station);
+  p.pos = [...c.station]; p.from = [...c.station]; p.to = null; p.k = 0; p.moving = false; p.want = null; p.slide = 0;
+  p.time += C.stopTime(p.stop); p.gainT = 0;
+  p.flags = [];
+  for (const b of [0, 1, 2]) { const f = C.raiseFlag(c, p.rnd, b, p.flags, c.station); f.t0 = S.t; p.flags.push(f); }
+  p.coins = p.coins.filter((co) => !co.taken);
+  addTrail(p, c);
+  for (const d of p.dogs) if (Math.abs(d.x - c.station[0]) + Math.abs(d.y - c.station[1]) < 4) { const q = denCell(); if (q) Object.assign(d, C.newDog3(q, d.seed)); }
+  levelUp(p.stop);
+  S.banner = { ...S.banner, title: `STOP ${p.stop} · ${stopName(p.stop).toUpperCase()}` };
+  camera(0, true);
 }
 
 function playerCell(p) { const a = p.to ? p.from : p.pos, b = p.to || p.pos, k = p.to ? p.k : 0; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
@@ -365,7 +501,9 @@ const KNOCKED = { dog: "A stray knocked you over. Dogs never step into lamplight
 function knock(kind, dog) {
   const p = S.play, [x, y] = playerXY(p, S.lay), cell = S.lay.cell;
   p.stun = C.KNOCK[kind] * (kind === "car" ? S.fx.carKnock : kind === "puddle" ? S.fx.slip : 1); p.fall = { kind, t: 0 }; p.knocks++; S.shake = kind === "car" ? 0.5 : 0.32;
-  if (p.combo > 1) { pop(`combo ×${p.combo} lost`, playerCell(p), "#ff9c94"); p.combo = 1; }
+  if (p.combo > 1) pop(`combo ×${p.combo} lost`, playerCell(p), "#ff9c94");
+  p.chainK = C.comboAdd(p.chainK, "knock"); p.combo = 1; S.hitstop = 0.06; p.moving = false;
+  if (p.to && p.k > 0.5) p.pos = p.to; p.to = null; p.k = 0;
   if (kind === "car") p.carCool = 1.6;
   if (dog) C.scare(dog);
   if (kind === "puddle") sfx.slip(); else sfx.knock();
@@ -379,18 +517,22 @@ function knock(kind, dog) {
 function pop(textS, cellF, color) { S.pops.push({ text: textS, x: cellF[0], y: cellF[1], t: 0, color }); }
 const lantern = (p, night) => C.lightRadius(night) + S.fx.lantern + (p && p.battery > 0 ? C.BATTERY.extra * Math.min(1, p.battery * 2) : 0);
 const POWER_TEXT = { battery: "Fresh battery: a big lantern for 8 seconds.", biscuit: "A dog biscuit: the next stray takes it instead.", watch: "A stopped watch: +4 seconds." };
-const BAND_RGB = ["120,225,150", "255,190,90", "255,105,95"], BAND_NAME = ["near", "across town", "far"];
+const BAND_RGB = ["120,225,150", "255,190,90", "255,105,95", "95,211,198"], BAND_NAME = ["near", "across town", "far"];
 
 function burst(x, y, n, opts) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = (opts.speed || 60) * (0.4 + Math.random()); S.P.add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ...opts, ...(opts.each ? opts.each(i) : {}) }); } }
 
 function arrive() {
   const p = S.play, c = S.city, at = (q) => q[0] === p.pos[0] && q[1] === p.pos[1], cell = S.lay.cell, wet = C.weather(c.night) === "rain";
   sfx.step(wet);
+  if (p.lastCall && at(c.station)) { catchTrain(); return; }
   const [x, y] = playerXY(p, S.lay);
   if (wet) burst(x, y + cell * 0.18, 4, { kind: "dot", rgb: "180,200,255", size: 1.2, g: 300, speed: 40, life: 0.35, layer: "ground" });
   else S.P.add({ x, y: y + cell * 0.18, kind: "puff", rgb: "150,160,190", size: cell * 0.04, grow: cell * 0.2, life: 0.5, a: 0.12, layer: "ground" });
   if (p.breath.running) S.P.add({ x: x - p.dir[0] * cell * 0.2, y: y + cell * 0.15, vx: -p.dir[0] * cell * 0.5, vy: -cell * 0.1, kind: "puff", rgb: "170,175,200", size: cell * 0.05, grow: cell * 0.25, life: 0.45, a: 0.18, layer: "ground" });
-  if (p.breath.running && c.puddles.has(String(p.pos))) knock("puddle");
+  if (c.puddles.has(String(p.pos)) && p.rnd() < S.fx.slip) {  // 3.0: on a puddle you slide straight across, no turn there
+    p.slide = 1; sfx.slip(); pop("Slide!", p.pos, "#a8c8ff");
+    burst(x, y + cell * 0.1, 14, { kind: "dot", rgb: "160,190,255", size: 1.6, g: 260, speed: cell * 1.2, life: 0.5, layer: "ground" });
+  }
   for (const u of p.pickups) if (!u.taken && at(u.q)) {
     u.taken = true;
     if (u.kind === "token") {
@@ -413,36 +555,8 @@ function arrive() {
   }
   p.trail.push({ x: p.pos[0], y: p.pos[1], t: S.t });
   if (p.trail.length > 40) p.trail.shift();
-  if (!p.carry) { const i = p.letters.findIndex((l) => at(l.q)); if (i >= 0) pickLetter(i); }
-  else if (at(c.boxes[p.carry.box])) deliver();
 }
 
-function pickLetter(i) {
-  const p = S.play, c = S.city, l = p.letters[i], [x, y] = playerXY(p, S.lay), cell = S.lay.cell;
-  p.carry = l; p.carryT = 0; p.letters.splice(i, 1);
-  p.letters.push(C.spawnLetter(c, p.rnd, l.band, takenCells(), p.pos));
-  sfx.pickup();
-  if (!S.toldCarry) { S.toldCarry = true; flash("Run it to the marked mailbox. Beat the FAST timer for a combo."); }
-  burst(x, y, 16, { kind: "spark", rgb: BAND_RGB[l.band], size: 2.4, speed: cell * 1.6, drag: 3, life: 0.8 });
-}
-
-function deliver() {
-  const p = S.play, l = p.carry, [x, y] = playerXY(p, S.lay), cell = S.lay.cell;
-  const fast = p.carryT <= C.par(l.d), secs = Math.round((C.reward(l.d, p.level) + (fast ? C.fastBonus(p.level) : 0)) * 10) / 10;
-  if (fast) p.combo = Math.min(C.SHIFT.maxCombo, p.combo + 1);
-  p.bestCombo = Math.max(p.bestCombo, p.combo);
-  const pts = C.points(l.d, p.combo);
-  p.score += pts; p.time += secs; p.delivered++; p.carry = null; p.gainT = 0;
-  p.gain.push({ text: `+${secs.toFixed(1)}s`, t: 0, x, y });
-  pop(`${fast ? `FAST ×${p.combo}  ` : ""}+${fmt(pts)}`, p.pos, fast ? PAL.teal : PAL.amberSoft);
-  sfx.post(); if (fast) sfx.combo(p.combo);
-  S.shake = Math.max(S.shake, fast ? 0.18 : 0.08);
-  burst(x, y, 22, { kind: "paper", rgb: "243,234,216", size: 2.4, speed: cell * 1.8, drag: 2, g: 40, life: 1.4, each: () => ({ spin: (Math.random() - 0.5) * 12 }) });
-  burst(x, y, fast ? 26 : 14, { kind: "spark", rgb: fast ? "95,211,198" : "255,190,110", size: 3, speed: cell * (fast ? 3 : 2.2), drag: 4, life: 0.8 });
-  S.P.add({ x, y, kind: "puff", rgb: fast ? "95,211,198" : "255,200,120", size: cell * 0.3, grow: cell * 3.2, life: 0.6, a: 0.5 });
-  const lv = C.levelFor(p.delivered);
-  if (lv > p.level) levelUp(lv);
-}
 
 let toast = null;
 const flash = (text) => { toast = { text, t: 0 }; };
@@ -586,7 +700,7 @@ function drawStaticGlow(c, L, ctx) {
 function drawCity(c, lay, time, p) {
   const { cell, ox, oy } = lay;
   g.fillStyle = PAL.night; g.fillRect(0, 0, W, H);
-  blit(g, cached(c, "base", lay, `${cell}|${c.puddles.size}|${SEASON}|${c.lit.size}`, (L, ctx) => { drawStatic(c, L, time); drawStaticGlow(c, L, ctx); }, cv.width / W), ox - SPAD, oy - SPAD);
+  blit(g, cached(c, "base", lay, `${cell}|${c.puddles.size}|${SEASON}|${c.lit.size}|${c.station}`, (L, ctx) => { drawStatic(c, L, time); drawStaticGlow(c, L, ctx); }, cv.width / W), ox - SPAD, oy - SPAD);
   // puddle reflections of the lamps in the rain
   if (C.weather(c.night) === "rain") c.lamps.forEach(([x, y], i) => {
     const [lx, ly] = cellXY([x, y], lay, 0.3, 0.3); if (!onScreen(lx, ly, cell)) return;
@@ -644,9 +758,8 @@ function drawCity(c, lay, time, p) {
   text("23:59", sx + cell / 2, sy + cell * 0.3, { size: Math.max(8, cell * 0.17), font: "Bricolage", weight: 800, color: PAL.ink, align: "center", base: "middle" });
   g.fillStyle = "#c9d2e6"; rr(sx + cell * 0.1, sy + cell * 0.56, cell * 0.8, cell * 0.24, 4); g.fill();
   for (let i = 0; i < 4; i++) { g.fillStyle = hash(i + Math.floor(time * 1.5)) > 0.15 ? PAL.amberSoft : "#8a7a5c"; g.fillRect(sx + cell * (0.15 + i * 0.18), sy + cell * 0.6, cell * 0.11, cell * 0.1); }
-  if (c.shift) {  // 2.0: seven mailboxes, three letters
-    c.boxes.forEach((b, i) => drawBox(b, lay, time, !!(p && p.carry && p.carry.box === i)));
-    if (p) for (const l of p.letters) drawLetter(l, lay, time);
+  if (c.shift) {  // 3.0: mailboxes; flagged ones want a letter
+    c.boxes.forEach((b, i) => drawBox(b, lay, time, p ? p.flags.find((f) => f.box === i) : null, c.clap && c.clap[i]));
     return;
   }
   // letter and mailbox
@@ -679,15 +792,24 @@ function drawLetter(l, lay, time) {
   g.fillStyle = `rgb(${BAND_RGB[l.band]})`; g.fillRect(cell * 0.07, -cell * 0.09, cell * 0.07, cell * 0.07);
   g.restore();
 }
-function drawBox(b, lay, time, target) {
-  const cell = lay.cell, [mx, my] = cellXY(b, lay);
-  g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(mx, my + cell * 0.16, cell * 0.14, cell * 0.05, 0, 0, 7); g.fill();
-  g.fillStyle = target ? "#ff4a3d" : "#9a3a33"; rr(mx - cell * 0.12, my - cell * 0.2, cell * 0.24, cell * 0.34, cell * 0.1); g.fill();
-  g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(mx - cell * 0.09, my - cell * 0.17, cell * 0.04, cell * 0.24);
-  g.fillStyle = "#2a0d0b"; g.fillRect(mx - cell * 0.08, my - cell * 0.1, cell * 0.16, cell * 0.035);
-  if (target) for (let i = 0; i < 2; i++) {  // the beacon: rings that call you
-    const k = (time * 0.9 + i * 0.5) % 1; g.strokeStyle = `rgba(255,90,79,${0.7 * (1 - k)})`; g.lineWidth = 2.5; g.beginPath(); g.arc(mx, my, cell * (0.22 + k * 0.7), 0, 7); g.stroke();
+function drawBox(b, lay, time, flag, clapT) {
+  const cell = lay.cell, [mx, my] = cellXY(b, lay), clap = clapT != null ? clamp(1 - (time - clapT) * 3) : 0;
+  if (mx < -cell || mx > W + cell || my < -cell || my > H + cell) return;
+  const sq = 1 + Math.sin(clap * Math.PI) * 0.18;
+  g.save(); g.translate(mx, my); g.scale(1 / sq, sq);
+  g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(0, cell * 0.17, cell * 0.16, cell * 0.05, 0, 0, 7); g.fill();
+  g.fillStyle = "#3a3f55"; g.fillRect(-cell * 0.025, cell * 0.02, cell * 0.05, cell * 0.15);  // post
+  g.fillStyle = flag ? "#e2453a" : "#8a3a35"; rr(-cell * 0.14, -cell * 0.2, cell * 0.28, cell * 0.25, cell * 0.12); g.fill();
+  g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(-cell * 0.1, -cell * 0.16, cell * 0.04, cell * 0.16);
+  g.fillStyle = "#2a0d0b"; g.fillRect(-cell * 0.09, -cell * 0.09, cell * 0.18, cell * 0.035 + clap * cell * 0.04);  // the door claps open
+  if (flag) {  // the flag rises when the box wants a letter
+    const up = clamp((time - (flag.t0 ?? -9)) * 4), ang = -Math.PI / 2 * (0.15 + 0.85 * up) + Math.sin(time * 5 + b[0]) * 0.06;
+    g.save(); g.translate(cell * 0.14, -cell * 0.05); g.rotate(ang);
+    g.fillStyle = "#c9cede"; g.fillRect(0, -cell * 0.015, cell * 0.24, cell * 0.03);
+    g.fillStyle = `rgb(${BAND_RGB[flag.band]})`; g.fillRect(cell * 0.14, -cell * 0.07, cell * 0.11, cell * 0.1);
+    g.restore();
   }
+  g.restore();
 }
 function drawPickup(u, lay, time) {
   const [x0, y0] = cellXY(u.q, lay), cell = lay.cell, y = y0 + Math.sin(time * 3 + u.q[0]) * 1.5, s = cell * 0.13;
@@ -734,32 +856,43 @@ function speedStreaks(p, lay, time) {
 }
 
 function drawDog(d, lay, time) {
-  const [fx, fy] = C.dogXY(d), cell = lay.cell, x = lay.ox + (fx + 0.5) * cell, y = lay.oy + (fy + 0.5) * cell, s = cell * 0.17;
-  const dir = d.to ? [d.to[0] - d.from[0], d.to[1] - d.from[1]] : [1, 0], run = d.mode === "chase" ? 1.6 : 1, ph = time * 14 * run;
-  g.save(); g.translate(x, y); if (dir[0] < 0) g.scale(-1, 1);
-  g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(0, s * 0.9, s * 1.2, s * 0.3, 0, 0, 7); g.fill();
+  const cell = lay.cell, x = lay.ox + (d.x + 0.5) * cell, y = lay.oy + (d.y + 0.5) * cell, s = cell * 0.17;
+  if (x < -cell || x > W + cell || y < -cell || y > H + cell) return;
+  const wind = d.mode === "windup", lunge = d.mode === "lunge", ph = time * (lunge ? 30 : 12);
+  const crouch = wind ? 0.35 + Math.sin(time * 40) * 0.04 : 0, stretch = lunge ? 1.35 : 1;
+  g.save(); g.translate(x + (wind ? Math.sin(time * 50) * 1.2 : 0), y); if (d.dir[0] < 0) g.scale(-1, 1);
+  if (d.dir[1] && !d.dir[0]) g.rotate(Math.sign(d.dir[1]) * 0.25);
+  g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(0, s * 0.9, s * 1.2 * stretch, s * 0.3, 0, 0, 7); g.fill();
+  if (lunge) { g.strokeStyle = "rgba(255,90,79,.35)"; g.lineWidth = 2; for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(-s * (1.4 + k * 0.5), -s * 0.3 + k * s * 0.3); g.lineTo(-s * (2.6 + k * 0.5), -s * 0.3 + k * s * 0.3); g.stroke(); } }
+  g.translate(0, crouch * s);
   g.strokeStyle = "#3b3040"; g.lineWidth = Math.max(1.5, s * 0.22); g.lineCap = "round";
-  for (const [lx, o] of [[-0.6, 0], [0.6, Math.PI]]) { g.beginPath(); g.moveTo(lx * s, s * 0.2); g.lineTo(lx * s + Math.sin(ph + o) * s * 0.35, s * 0.85); g.stroke(); }
-  g.fillStyle = "#5a4a52"; g.beginPath(); g.ellipse(0, 0, s * 1.05, s * 0.5, 0, 0, 7); g.fill();
-  g.beginPath(); g.ellipse(s * 1.0, -s * 0.35, s * 0.45, s * 0.38, 0, 0, 7); g.fill();
-  g.beginPath(); g.moveTo(s * 0.85, -s * 0.7); g.lineTo(s * 1.0, -s * 1.05); g.lineTo(s * 1.15, -s * 0.68); g.fill();  // ear
-  g.strokeStyle = "#5a4a52"; g.lineWidth = Math.max(1.5, s * 0.2); g.beginPath(); g.moveTo(-s, -s * 0.1); g.quadraticCurveTo(-s * 1.4, -s * (0.6 + Math.sin(ph) * 0.2), -s * 1.6, -s * 0.5); g.stroke();
+  for (const [lx, o] of [[-0.6, 0], [0.6, Math.PI]]) { g.beginPath(); g.moveTo(lx * s * stretch, s * 0.2); g.lineTo(lx * s * stretch + (wind ? 0 : Math.sin(ph + o) * s * 0.4), s * (0.85 - crouch)); g.stroke(); }
+  g.fillStyle = wind || lunge ? "#6a4a4e" : "#5a4a52"; g.beginPath(); g.ellipse(0, 0, s * 1.05 * stretch, s * 0.5 * (1 - crouch * 0.3), 0, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(s * 1.0 * stretch, -s * (0.35 - crouch * 0.4), s * 0.45, s * 0.38, 0, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(s * 0.85 * stretch, -s * 0.7); g.lineTo(s * (wind ? 0.8 : 1.0) * stretch, -s * (wind ? 0.85 : 1.05)); g.lineTo(s * 1.15 * stretch, -s * 0.68); g.fill();  // ears flat on a wind-up
+  if (wind || lunge) { g.fillStyle = "#f3ead8"; g.fillRect(s * 1.2 * stretch, -s * 0.28 + crouch * s * 0.4, s * 0.22, s * 0.08); }  // teeth
+  g.strokeStyle = "#5a4a52"; g.lineWidth = Math.max(1.5, s * 0.2); g.beginPath(); g.moveTo(-s * stretch, -s * 0.1); g.quadraticCurveTo(-s * 1.4 * stretch, -s * (wind ? 0.1 : 0.6 + Math.sin(ph) * 0.2), -s * 1.6 * stretch, -s * (wind ? 0 : 0.5)); g.stroke();
   g.restore();
 }
 function dogEyes(d, lay, time) {
-  const [fx, fy] = C.dogXY(d), cell = lay.cell, x = lay.ox + (fx + 0.5) * cell, y = lay.oy + (fy + 0.5) * cell, s = cell * 0.17;
-  const dir = d.to ? Math.sign(d.to[0] - d.from[0]) || 1 : 1, blink = Math.sin(time * 1.3 + d.r % 7) > 0.97;
-  if (blink) return;
-  const rgb = d.mode === "chase" ? "255,70,50" : d.mode === "scared" ? "150,150,170" : "255,200,90", er = s * (d.mode === "chase" ? 0.9 : 0.7);
+  const cell = lay.cell, x = lay.ox + (d.x + 0.5) * cell, y = lay.oy + (d.y + 0.5) * cell, s = cell * 0.17;
+  if (x < -cell || x > W + cell || y < -cell || y > H + cell) return;
+  const dir = d.dir[0] || 1, angry = d.mode === "windup" || d.mode === "lunge";
+  if (!angry && Math.sin(time * 1.3 + d.r % 7) > 0.97) return;
+  const rgb = angry ? "255,70,50" : d.mode === "scared" || d.mode === "rest" ? "150,150,170" : "255,200,90", er = s * (angry ? 1 : 0.7);
   g.globalCompositeOperation = "lighter";
   for (const k of [0.85, 1.25]) {
-    const ex = x + dir * s * k, ey = y - s * 0.42, gr = g.createRadialGradient(ex, ey, 0, ex, ey, er);
+    const ex = x + dir * s * k, ey = y - s * 0.42 + (d.mode === "windup" ? s * 0.3 : 0), gr = g.createRadialGradient(ex, ey, 0, ex, ey, er);
     gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.35, `rgba(${rgb},.55)`); gr.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = gr; g.beginPath(); g.arc(ex, ey, er, 0, 7); g.fill();
   }
   g.globalCompositeOperation = "source-over";
-  const since = S.t - (d.alert ?? -9);  // a chase starts: a red "!" pops over the dog
-  if (since < 1.1) { const pop = 1 + Math.max(0, 0.25 - since) * 2; text("!", x, y - s * (2.1 + Math.min(1, since * 6) * 0.4), { size: Math.max(14, s * 2.2) * pop, font: "Bricolage", weight: 800, color: "#ff5a4f", align: "center", base: "middle" }); }
+  if (d.mode === "windup") {  // the warning: "!" and the line it will lunge along
+    const k = 1 - d.t / C.RUN3.windup, pop = 1 + Math.max(0, 0.2 - k) * 3;
+    text("!", x, y - s * 2.6, { size: Math.max(16, s * 2.4) * pop, font: "Bricolage", weight: 800, color: "#ff5a4f", align: "center", base: "middle" });
+    g.strokeStyle = `rgba(255,90,79,${0.15 + 0.35 * k})`; g.lineWidth = 3; g.setLineDash([6, 6]); g.lineDashOffset = -time * 40;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + d.dir[0] * cell * C.RUN3.lungeMax, y + d.dir[1] * cell * C.RUN3.lungeMax); g.stroke(); g.setLineDash([]);
+  }
 }
 
 function playerXY(p, lay) {
@@ -767,31 +900,107 @@ function playerXY(p, lay) {
   return [ox + (a[0] + (b[0] - a[0]) * k) * cell + cell / 2, oy + (a[1] + (b[1] - a[1]) * k) * cell + cell / 2];
 }
 
+function newRig() { return { last: null, vx: 0, vy: 0, tail: { x: 0, y: 0, vx: 0, vy: 0 }, scarf: Array.from({ length: 6 }, () => ({ x: 0, y: 0, px: 0, py: 0 })), lamp: { a: 0, v: 0 }, sq: 0 }; }
+// the courier (3.0): three-quarter top-down, drawn upright; a run cycle, lean, squash and stretch, springy coat tails,
+// a scarf chain and a swinging lantern; poses for the throw, a knock-down, getting up and a cheer
 function drawPlayer(p, lay, time) {
-  const [x, y] = playerXY(p, lay), cell = lay.cell, s = cell * 0.2, moving = !!p.to && p.stun <= 0;
-  if (p.fall && p.fall.kind !== "winded") {  // knocked down: on the ground, stars circling
-    g.save(); g.translate(x, y + s * 0.4); g.rotate(Math.PI / 2 * Math.min(1, p.fall.t * 8) * (p.dir[0] < 0 ? -1 : 1));
-    g.fillStyle = "#c4553c"; rr(-s * 0.72, -s * 0.42, s * 1.44, s * 1.4, s * 0.5); g.fill(); g.fillStyle = "#e8c9a0"; g.beginPath(); g.arc(0, -s * 0.8, s * 0.46, 0, 7); g.fill();
+  const [x, y] = playerXY(p, lay), cell = lay.cell, s = cell * 0.21, dt = Math.min(0.05, S.fdt || 1 / 60), R = p.rig;
+  if (!R.last) { R.last = [x, y]; for (const q of R.scarf) { q.x = q.px = x; q.y = q.py = y; } }
+  const vx = (x - R.last[0]) / dt, vy = (y - R.last[1]) / dt, ax = (vx - R.vx) / dt, ay = (vy - R.vy) / dt;
+  R.vx = vx; R.vy = vy; R.last = [x, y];
+  const sp = Math.hypot(vx, vy) / cell, moving = sp > 0.3 && p.stun <= 0, sprint = moving && p.breath && p.breath.running;
+  const face = p.dir[1] < 0 && !p.dir[0] ? "back" : p.dir[1] > 0 && !p.dir[0] ? "front" : "side", fx = p.dir[0] < 0 ? -1 : 1;
+  // springs
+  const T = R.tail; T.vx += (-vx * 0.02 - T.x) * 60 * dt - T.vx * 8 * dt; T.vy += (-vy * 0.02 - T.y) * 60 * dt - T.vy * 8 * dt; T.x += T.vx * dt; T.y += T.vy * dt;
+  const L = R.lamp; L.v += (-L.a * 40 - ax / cell * 0.03 - L.v * 3) * dt; L.a = clamp(L.a + L.v * dt, -1.1, 1.1);
+  R.sq += ((p.turnT < 0.12 ? 0.22 : 0) - R.sq) * Math.min(1, dt * 18);
+  // scarf: a verlet chain blown back by the motion
+  const sc = R.scarf, nx = x - fx * s * 0.05, ny = y - s * 0.55;
+  sc[0].x = nx; sc[0].y = ny;
+  for (let k = 1; k < sc.length; k++) { const q = sc[k], tx = q.x - q.px, ty = q.y - q.py; q.px = q.x; q.py = q.y; q.x += tx * 0.86 - vx * dt * 0.25 + Math.sin(time * 7 + k) * 0.25; q.y += ty * 0.86 - vy * dt * 0.25 + 0.6; }
+  for (let it = 0; it < 3; it++) for (let k = 1; k < sc.length; k++) { const a = sc[k - 1], b = sc[k], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, want = s * 0.32; b.x = a.x + dx / d * want; b.y = a.y + dy / d * want; }
+  g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.ellipse(x, y + s * 1.15, s * 0.95, s * 0.3, 0, 0, 7); g.fill();
+  if (p.fall && p.fall.kind !== "winded") {  // knocked down: flat on the ground, stars, then up again
+    const k = Math.min(1, p.fall.t * 8), up = clamp((p.fall.t - (C.KNOCK[p.fall.kind] || 1) + 0.35) / 0.35);
+    g.save(); g.translate(x, y + s * 0.5); g.rotate((Math.PI / 2) * k * (1 - up) * fx);
+    drawCourierBody(p, s, time, { pose: "down", fx, face: "side", T, L });
     g.restore();
-    for (let i = 0; i < 3; i++) { const a = time * 6 + i * 2.1; text("✦", x + Math.cos(a) * s * 1.1, y - s * 1.1 + Math.sin(a) * s * 0.35, { size: Math.max(8, s * 0.7), color: PAL.amberSoft, align: "center", base: "middle" }); }
+    for (let i = 0; i < 3; i++) { const a = time * 6 + i * 2.1; text("✦", x + Math.cos(a) * s * 1.2, y - s * 1.2 + Math.sin(a) * s * 0.35, { size: Math.max(9, s * 0.75), color: PAL.amberSoft, align: "center", base: "middle" }); }
     return;
   }
-  const ph = p.walk * 22, bob = moving ? Math.abs(Math.sin(ph)) * s * 0.18 : Math.sin(time * 2) * s * 0.04, sway = moving ? Math.sin(ph) * 0.12 : 0;
-  g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.ellipse(x, y + s * 1.15, s * 0.9, s * 0.32, 0, 0, 7); g.fill();
-  // legs
-  g.strokeStyle = "#20243a"; g.lineWidth = Math.max(2, s * 0.28); g.lineCap = "round";
-  const stride = moving ? Math.sin(ph) * s * 0.45 : 0;
-  g.beginPath(); g.moveTo(x - s * 0.25, y + s * 0.6); g.lineTo(x - s * 0.25 + stride * p.dir[0], y + s * 1.05 + stride * p.dir[1] * 0.5);
-  g.moveTo(x + s * 0.25, y + s * 0.6); g.lineTo(x + s * 0.25 - stride * p.dir[0], y + s * 1.05 - stride * p.dir[1] * 0.5); g.stroke();
-  const lean = p.fall ? 0.5 : p.breath && p.breath.running ? 0.22 * (p.dir[0] || 0.4) : 0;
-  g.save(); g.translate(x, y - bob); g.rotate(sway * 0.4 + lean);
-  const coat = g.createLinearGradient(-s, 0, s, 0); coat.addColorStop(0, "#a8432f"); coat.addColorStop(1, "#d8644a");
-  g.fillStyle = coat; rr(-s * 0.72, -s * 0.42, s * 1.44, s * 1.4, s * 0.5); g.fill();
-  g.fillStyle = "#e9b949"; g.fillRect(-s * 0.72, -s * 0.18, s * 1.44, s * 0.18);                                          // scarf
-  g.fillStyle = "#e8c9a0"; g.beginPath(); g.arc(0, -s * 0.8, s * 0.46, 0, 7); g.fill();                                    // head
-  g.fillStyle = "#2b2f45"; g.beginPath(); g.arc(0, -s * 0.92, s * 0.5, Math.PI, 0); g.fill(); g.fillRect(-s * 0.62, -s * 0.95, s * 1.24, s * 0.12);  // hat
-  if (p.carry) { g.fillStyle = PAL.cream; g.fillRect(s * 0.45, -s * 0.05, s * 0.72, s * 0.5); g.fillStyle = `rgb(${BAND_RGB[p.carry.band]})`; g.fillRect(s * 0.9, 0, s * 0.14, s * 0.14); }
+  const cheer = p.cheerT < 0.8, hop = cheer ? Math.sin(clamp(p.cheerT / 0.8) * Math.PI) * s * 1.1 : 0;
+  const ph = p.walk * Math.PI * 2, bob = moving ? Math.abs(Math.sin(ph)) * s * 0.22 : Math.sin(time * 2.2) * s * 0.05;
+  const lean = sprint ? 0.2 * fx * (face === "side" ? 1 : 0.4) : moving ? 0.07 * fx * (face === "side" ? 1 : 0) : 0;
+  // scarf behind the body when not facing the camera from behind
+  const drawScarf = () => { g.strokeStyle = "#f0bf4a"; g.lineWidth = s * 0.26; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); g.moveTo(sc[0].x, sc[0].y - hop - bob); for (let k = 1; k < sc.length; k++) g.lineTo(sc[k].x, sc[k].y - hop - bob * (1 - k / sc.length)); g.stroke(); };
+  if (face !== "back") drawScarf();
+  g.save(); g.translate(x, y - bob - hop); g.rotate(lean); g.scale(1 + R.sq * 0.6, 1 - R.sq * 0.5);
+  drawCourierBody(p, s, time, { pose: cheer ? "cheer" : p.throwT < 0.22 ? "throw" : moving ? "run" : "idle", ph, fx, face, T, L, sprint });
   g.restore();
+  if (face === "back") drawScarf();
+}
+function drawCourierBody(p, s, time, o) {
+  const { pose, fx, face, T, L } = o, ph = o.ph || 0, run = pose === "run";
+  const stride = run ? Math.sin(ph) : 0, armSw = run ? Math.sin(ph) * (o.sprint ? 0.9 : 0.6) : 0;
+  g.lineCap = "round";
+  // legs
+  g.strokeStyle = "#1d2136"; g.lineWidth = Math.max(2, s * 0.3);
+  if (face === "side") {
+    g.beginPath(); g.moveTo(-s * 0.1, s * 0.55); g.lineTo(-s * 0.1 + stride * s * 0.55 * fx, s * 1.05 - Math.max(0, -stride) * s * 0.15);
+    g.moveTo(s * 0.1, s * 0.55); g.lineTo(s * 0.1 - stride * s * 0.55 * fx, s * 1.05 - Math.max(0, stride) * s * 0.15); g.stroke();
+  } else {
+    g.beginPath(); g.moveTo(-s * 0.25, s * 0.55); g.lineTo(-s * 0.25, s * (1.05 - Math.max(0, stride) * 0.3));
+    g.moveTo(s * 0.25, s * 0.55); g.lineTo(s * 0.25, s * (1.05 - Math.max(0, -stride) * 0.3)); g.stroke();
+  }
+  g.fillStyle = "#121522";  // boots
+  for (const [bx, by] of face === "side" ? [[-s * 0.1 + stride * s * 0.55 * fx, s * 1.05], [s * 0.1 - stride * s * 0.55 * fx, s * 1.05]] : [[-s * 0.25, s * (1.05 - Math.max(0, stride) * 0.3)], [s * 0.25, s * (1.05 - Math.max(0, -stride) * 0.3)]]) { g.beginPath(); g.ellipse(bx + (face === "side" ? fx * s * 0.08 : 0), by, s * 0.17, s * 0.1, 0, 0, 7); g.fill(); }
+  // coat tails swing on their spring
+  g.fillStyle = "#93392a";
+  g.beginPath(); g.moveTo(-s * 0.62, s * 0.2); g.quadraticCurveTo(-s * 0.7 + T.x * 0.6, s * 0.75 + T.y * 0.4, -s * 0.4 + T.x, s * 0.85 + T.y * 0.5); g.lineTo(s * 0.4 + T.x, s * 0.85 + T.y * 0.5); g.quadraticCurveTo(s * 0.7 + T.x * 0.6, s * 0.75 + T.y * 0.4, s * 0.62, s * 0.2); g.fill();
+  // satchel on the hip, letters peeking out
+  const bagX = face === "side" ? -fx * s * 0.55 : s * 0.55;
+  g.fillStyle = "#6b4a2f"; rr(bagX - s * 0.24, s * 0.05, s * 0.48, s * 0.42, s * 0.08); g.fill();
+  g.fillStyle = PAL.cream; g.fillRect(bagX - s * 0.16, -s * 0.02, s * 0.14, s * 0.1); g.fillRect(bagX + s * 0.02, -s * 0.05, s * 0.14, s * 0.12);
+  // body
+  const coat = g.createLinearGradient(-s, 0, s, 0); coat.addColorStop(0, "#a8432f"); coat.addColorStop(1, "#dc6a4e");
+  g.fillStyle = coat; rr(-s * 0.62, -s * 0.45, s * 1.24, s * 1.0, s * 0.42); g.fill();
+  g.fillStyle = "rgba(255,255,255,.12)"; rr(-s * 0.5, -s * 0.38, s * 0.3, s * 0.7, s * 0.15); g.fill();
+  if (face !== "back") { g.fillStyle = "#f2c86a"; for (const by of [-0.15, 0.15]) { g.beginPath(); g.arc(face === "side" ? fx * s * 0.22 : 0, by * s, s * 0.06, 0, 7); g.fill(); } }
+  // arms: the lantern hand swings on its spring, the other throws or pumps
+  const shoulderL = [-s * 0.5, -s * 0.25], shoulderR = [s * 0.5, -s * 0.25];
+  const lampSide = face === "side" ? (fx > 0 ? shoulderL : shoulderR) : shoulderL, throwSide = lampSide === shoulderL ? shoulderR : shoulderL;
+  g.strokeStyle = "#b04a35"; g.lineWidth = Math.max(2, s * 0.26);
+  let hand;
+  if (pose === "throw") { const k = clamp(p.throwT / 0.22); hand = [throwSide[0] + (p.dir[0] || 0) * s * (0.4 + k * 0.6) + (throwSide[0] > 0 ? s * 0.2 : -s * 0.2), throwSide[1] + (p.dir[1] || 0) * s * 0.6 - s * 0.35 * (1 - k)]; }
+  else if (pose === "cheer") hand = [throwSide[0] * 1.3, -s * 1.35];
+  else hand = [throwSide[0] + armSw * s * 0.35 * (face === "side" ? fx : 0), throwSide[1] + s * 0.55 - Math.abs(armSw) * s * 0.1];
+  g.beginPath(); g.moveTo(...throwSide); g.lineTo(...hand); g.stroke();
+  g.fillStyle = "#e8c9a0"; g.beginPath(); g.arc(hand[0], hand[1], s * 0.12, 0, 7); g.fill();
+  if (pose === "throw" && p.throwT < 0.06) { g.fillStyle = PAL.cream; g.fillRect(hand[0] - s * 0.15, hand[1] - s * 0.1, s * 0.3, s * 0.2); }
+  const la = (pose === "cheer" ? 0 : L.a) - armSw * 0.25 * (face === "side" ? fx : 1), lampHand = pose === "cheer" ? [lampSide[0] * 1.3, -s * 1.35] : [lampSide[0] + Math.sin(la) * s * 0.15, lampSide[1] + s * 0.5];
+  g.beginPath(); g.moveTo(...lampSide); g.lineTo(...lampHand); g.stroke();
+  // the lantern hangs from the hand on its own pendulum
+  const lx = lampHand[0] + Math.sin(la) * s * 0.35, ly = lampHand[1] + Math.cos(la) * s * 0.35;
+  g.strokeStyle = "#2b2f45"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(...lampHand); g.lineTo(lx, ly - s * 0.12); g.stroke();
+  g.fillStyle = "#2b2f45"; rr(lx - s * 0.13, ly - s * 0.14, s * 0.26, s * 0.3, s * 0.05); g.fill();
+  g.fillStyle = p.battery > 0 ? "#dbe9ff" : "#ffd27a"; rr(lx - s * 0.08, ly - s * 0.08, s * 0.16, s * 0.18, s * 0.04); g.fill();
+  // head
+  const hy = -s * 0.82 + (pose === "cheer" ? -s * 0.06 : 0);
+  g.fillStyle = "#e8c9a0"; g.beginPath(); g.arc(0, hy, s * 0.42, 0, 7); g.fill();
+  if (face === "front" || face === "side") {  // eyes and a little mouth
+    const ex = face === "side" ? fx * s * 0.16 : 0, blink = Math.sin(time * 1.7) > 0.985;
+    g.fillStyle = "#1d2136";
+    if (face === "front") for (const e of [-0.14, 0.14]) { g.fillRect(e * s - s * 0.04, hy - s * 0.04, s * 0.08, blink ? s * 0.02 : s * 0.1); }
+    else g.fillRect(ex + fx * s * 0.08 - s * 0.04, hy - s * 0.05, s * 0.08, blink ? s * 0.02 : s * 0.1);
+    if (pose === "cheer") { g.beginPath(); g.arc(face === "side" ? ex + fx * s * 0.1 : 0, hy + s * 0.14, s * 0.1, 0, Math.PI); g.fill(); }
+    g.fillStyle = "rgba(230,120,110,.45)"; g.beginPath(); g.arc(face === "side" ? ex + fx * s * 0.2 : s * 0.24, hy + s * 0.08, s * 0.07, 0, 7); g.fill();
+  }
+  // cap with a brim that points where you look
+  g.fillStyle = "#2b2f45"; g.beginPath(); g.arc(0, hy - s * 0.1, s * 0.44, Math.PI, 0); g.fill();
+  g.fillStyle = "#e2453a"; g.fillRect(-s * 0.44, hy - s * 0.16, s * 0.88, s * 0.07);
+  g.fillStyle = "#20243a";
+  if (face === "side") { g.beginPath(); g.ellipse(fx * s * 0.4, hy - s * 0.1, s * 0.26, s * 0.07, 0, 0, 7); g.fill(); }
+  else if (face === "front") { g.beginPath(); g.ellipse(0, hy - s * 0.06, s * 0.36, s * 0.08, 0, 0, Math.PI); g.fill(); }
 }
 
 // line of sight for lights: a light only falls on its own street cell and the straight street runs open from it,
@@ -839,7 +1048,7 @@ function lights(c, lay, time, p) {
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   };
   // the static darkness: lamps, kiosk, neon and station cut their holes once per city (cached)
-  const darkBase = cached(c, "dark", lay, `${cell}|${base}|${c.lit.size}`, (L, ctx) => {
+  const darkBase = cached(c, "dark", lay, `${cell}|${base}|${c.lit.size}|${c.station}`, (L, ctx) => {
     const hole = holeIn(ctx);
     ctx.fillStyle = `rgba(3,5,14,${base})`; ctx.fillRect(-SPAD, -SPAD, 1e5, 1e5);
     ctx.globalCompositeOperation = "destination-out";
@@ -870,8 +1079,7 @@ function lights(c, lay, time, p) {
     clipped(dg, carSight(c, lay, car), () => hole(x + car.dir[0] * cell * 0.45, y + car.dir[1] * cell * 0.45, cell * 0.55, 0.7));
   }
   if (c.shift) {
-    if (p) for (const l of p.letters) { const [lx, ly] = cellXY(l.q, lay); hole(lx, ly, cell * 0.6, 0.7 + Math.sin(time * 3) * 0.1); }
-    c.boxes.forEach((b, i) => { const [bx, by] = cellXY(b, lay), t = p && p.carry && p.carry.box === i; hole(bx, by, cell * (t ? 1.1 : 0.5), t ? 0.95 : 0.45); });
+    c.boxes.forEach((b, i) => { const [bx, by] = cellXY(b, lay), t = p && p.flags.some((f) => f.box === i); hole(bx, by, cell * (t ? 0.9 : 0.4), t ? 0.9 : 0.35); });
   } else {
     const [mx, my] = cellXY(c.mailbox, lay); hole(mx, my, cell * 0.6, 0.5);
     if (!p || p.letter === "lost") { const [lx, ly] = cellXY(c.letter, lay); hole(lx, ly, cell * 0.55, 0.5 + Math.sin(time * 3) * 0.15); }
@@ -885,8 +1093,7 @@ function lights(c, lay, time, p) {
   const glow = (x, y, r, rgb, a) => { if (a <= 0.01) return; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
   if (c.kiosk) { const [kx, ky] = cellXY(c.kiosk, lay); glow(kx, ky - cell * 0.22, cell * 0.6, p && p.kioskT > 0 ? "120,90,110" : "255,120,200", 0.35 + Math.sin(time * 5) * 0.05); }
   if (c.shift && p) {
-    for (const l of p.letters) { const [lx, ly] = cellXY(l.q, lay); glow(lx, ly, cell * 0.7, BAND_RGB[l.band], 0.22 + Math.sin(time * 3 + l.band) * 0.06); }
-    if (p.carry) { const [bx, by] = cellXY(c.boxes[p.carry.box], lay); glow(bx, by, cell * 1.6, "255,80,70", 0.25 + Math.sin(time * 4) * 0.08); }
+    for (const f of p.flags) { const [bx, by] = cellXY(c.boxes[f.box], lay); glow(bx, by, cell * 1.1, BAND_RGB[f.band], 0.22 + Math.sin(time * 3 + f.band) * 0.06); }
   }
   for (const car of S.cars) {
     const [x, y] = FX.carXY(car, lay), ang = Math.atan2(car.dir[1], car.dir[0]);
@@ -910,7 +1117,7 @@ function lights(c, lay, time, p) {
       g.globalCompositeOperation = "source-over";
     }
     breathRing(p, lay, time);
-    if (c.shift) fastRing(p, lay, time);
+    if (c.shift) { drawCoins(p, lay, time); throwPrompt(p, lay, time); drawShots(p, lay, time); }
     pickupTwinkles(p, lay, time);
     if (c.shift) jobLabels(p, lay, time);
     speedStreaks(p, lay, time);
@@ -942,9 +1149,9 @@ function lights(c, lay, time, p) {
 }
 
 function jobLabels(p, lay, time) {
-  if (p.carry) return;  // carrying: only the target matters
-  for (const l of p.letters) {
-    const [x, y] = cellXY(l.q, lay), secs = C.reward(l.d, p.level);
+  for (const l of p.flags) {
+    if (l.thrown) continue;
+    const [x, y] = cellXY(S.city.boxes[l.box], lay), secs = C.reward(l.d, p.level);
     if (x < 0 || x > W || y < HUD || y > H) continue;
     g.font = "800 13px Bricolage, sans-serif"; const tw = g.measureText(`+${secs.toFixed(0)}s`).width + 12;
     rr(x - tw / 2, y - lay.cell * 0.62 - 9, tw, 18, 9); g.fillStyle = "rgba(8,10,20,.82)"; g.fill();
@@ -952,27 +1159,117 @@ function jobLabels(p, lay, time) {
     text(`+${secs.toFixed(0)}s`, x, y - lay.cell * 0.62 + 1, { size: 13, font: "Bricolage", weight: 800, color: `rgb(${BAND_RGB[l.band]})`, align: "center", base: "middle" });
   }
 }
+// route lengths to the live flags, recomputed only when the courier enters a new cell or a flag changes
+function routeInfo(p) {
+  const c = S.city, at = p.to || p.pos, key = String(at) + "|" + p.flags.map((f) => f.box + (f.thrown ? "x" : "")).join(",") + "|" + (p.lastCall ? c.station : "");
+  if (p.routeKey !== key) {
+    p.routeKey = key;
+    p.routeSteps = new Map(p.flags.filter((f) => !f.thrown).map((f) => [f.box, Math.max(0, C.route(c, at, c.boxes[f.box]).length - 1)]));
+    p.compass = C.compass(c, at, p.flags);
+    if (p.lastCall) {  // last call: the needle points the way to the train
+      const r = C.route(c, at, c.station), steps = Math.max(0, r.length - 1);
+      p.compass = { box: -1, band: 3, steps, dir: steps ? [r[1][0] - r[0][0], r[1][1] - r[0][1]] : [0, 0] };
+    }
+  }
+  return p;
+}
+// the compass (owner playtest 2026-12-07): a needle orbiting the courier, pointing along the street route to the nearest flag
+function drawCompass(p, lay, time) {
+  if (!S.city.shift || p.over) return;
+  if (p.lastCall) {  // the waiting train calls: teal rings and LAST CALL over the station
+    const [sx, sy] = cellXY(S.city.station, lay), cell = lay.cell;
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) { const k = (time * 0.9 + i / 3) % 1; g.strokeStyle = `rgba(95,211,198,${0.7 * (1 - k)})`; g.lineWidth = 3 * (1 - k) + 1; g.beginPath(); g.arc(sx, sy, cell * (0.45 + k * 1.3), 0, 7); g.stroke(); }
+    g.restore();
+    text("LAST CALL", sx, sy - cell * 0.85 + Math.sin(time * 4) * 2, { size: 14, font: "Bricolage", weight: 800, color: PAL.teal, align: "center", base: "middle" });
+  }
+  if (p.stun > 0) return;
+  const k = routeInfo(p).compass;
+  if (!k || k.steps === 0) { p.needleA = null; return; }
+  const want = Math.atan2(k.dir[1], k.dir[0]);
+  if (p.needleA == null) p.needleA = want;
+  let d = want - p.needleA; d = Math.atan2(Math.sin(d), Math.cos(d)); p.needleA += d * Math.min(1, (S.fdt || 0.016) * 12);
+  const [px, py] = playerXY(p, lay), rgb = BAND_RGB[k.band], R = lay.cell * 0.82, a = p.needleA;
+  const pulse = 1 + Math.sin(time * 5) * 0.08, nx = px + Math.cos(a) * R, ny = py + Math.sin(a) * R;
+  g.save();
+  g.strokeStyle = `rgba(${rgb},.22)`; g.lineWidth = 1.5; g.setLineDash([3, 6]);
+  g.beginPath(); g.arc(px, py, R, 0, 7); g.stroke(); g.setLineDash([]);
+  g.translate(nx, ny); g.rotate(a); g.scale(pulse, pulse);
+  g.shadowColor = `rgba(${rgb},.9)`; g.shadowBlur = 14;
+  g.fillStyle = `rgba(${rgb},.97)`; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -8); g.lineTo(-3, 0); g.lineTo(-7, 8); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = "rgba(10,12,24,.7)"; g.lineWidth = 1.2; g.stroke();
+  g.restore();
+  const tx = px + Math.cos(a) * (R + 18), ty = py + Math.sin(a) * (R + 18);
+  g.font = "800 12px Bricolage, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineWidth = 3; g.strokeStyle = "rgba(8,10,20,.85)"; g.strokeText(String(k.steps), tx, ty);
+  g.fillStyle = `rgb(${rgb})`; g.fillText(String(k.steps), tx, ty);
+  g.textAlign = "left"; g.textBaseline = "alphabetic";
+}
 function edgeArrows(p, lay, time) {
-  const c = S.city, marks = p.carry ? [[c.boxes[p.carry.box], "255,90,79", true]] : p.letters.map((l) => [l.q, BAND_RGB[l.band], false]);
+  const c = S.city, steps = routeInfo(p).routeSteps, marks = p.flags.filter((f) => !f.thrown).map((f) => [c.boxes[f.box], BAND_RGB[f.band], f.band === 2, steps.get(f.box)]);
   const cx = W / 2, cy = HUD + (H - HUD) / 2, m = 26;
-  for (const [q, rgb, big] of marks) {
+  if (p.lastCall && p.compass) marks.push([c.station, BAND_RGB[3], true, p.compass.steps]);
+  for (const [q, rgb, big, n] of marks) {
     const [x, y] = cellXY(q, lay);
     if (x > m && x < W - m && y > HUD + m && y < H - m) continue;
     const dx = x - cx, dy = y - cy, sx = (W / 2 - m) / Math.abs(dx || 1e-6), sy = ((H - HUD) / 2 - m) / Math.abs(dy || 1e-6), k = Math.min(sx, sy);
-    const ax = cx + dx * k, ay = cy + dy * k, ang = Math.atan2(dy, dx), r = big ? 14 + Math.sin(time * 6) * 2 : 10;
+    const ax = cx + dx * k, ay = cy + dy * k, ang = Math.atan2(dy, dx), r = (big ? 19 : 16) + Math.sin(time * 6) * 2;
     g.save(); g.translate(ax, ay); g.rotate(ang);
     g.shadowColor = `rgba(${rgb},.8)`; g.shadowBlur = 12;
     g.fillStyle = `rgba(${rgb},.95)`; g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, -r * 0.75); g.lineTo(-r * 0.35, 0); g.lineTo(-r * 0.7, r * 0.75); g.fill();
     g.restore();
+    if (n != null) {  // the street distance, set inward from the arrow
+      const lx = ax - Math.cos(ang) * (r + 14), ly = ay - Math.sin(ang) * (r + 14);
+      g.font = "800 13px Bricolage, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.lineWidth = 3; g.strokeStyle = "rgba(8,10,20,.85)"; g.strokeText(String(n), lx, ly);
+      g.fillStyle = `rgb(${rgb})`; g.fillText(String(n), lx, ly); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    }
   }
 }
-function fastRing(p, lay, time) {  // the FAST window counts down around the courier
-  if (!p.carry) return;
-  const left = C.par(p.carry.d) - p.carryT, [x, y] = playerXY(p, lay), r = lay.cell * 0.48;
-  if (left <= 0) return;
-  const f = clamp(left / C.par(p.carry.d));
-  g.lineWidth = 2; g.strokeStyle = `rgba(95,211,198,${0.5 + 0.4 * (f < 0.3 ? Math.abs(Math.sin(time * 14)) : 1)})`;
-  g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke();
+function drawCoins(p, lay, time) {  // brass coins, spinning; they shine through the dark so the trail reads
+  const cell = lay.cell, r = cell * 0.14;
+  for (const co of p.coins) {
+    const [x0, y0] = cellXY([co.x, co.y], lay);
+    if (x0 < -cell || x0 > W + cell || y0 < HUD - cell || y0 > H + cell) continue;
+    const born = clamp((S.t - co.t0) * 4), gone = co.taken ? clamp((S.t - co.taken) / 0.35) : 0;
+    if (born <= 0) continue;
+    const y = y0 + Math.sin(time * 4 + co.x * 2 + co.y) * 1.5 - gone * cell * 0.6, w = Math.abs(Math.cos(time * 5 + co.x * 3)) * r;
+    g.globalAlpha = born * (1 - gone);
+    g.globalCompositeOperation = "lighter";
+    const gr = g.createRadialGradient(x0, y, 0, x0, y, r * 2.4); gr.addColorStop(0, "rgba(255,200,90,.35)"); gr.addColorStop(1, "rgba(255,200,90,0)"); g.fillStyle = gr; g.beginPath(); g.arc(x0, y, r * 2.4, 0, 7); g.fill();
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = "#b8862e"; g.beginPath(); g.ellipse(x0, y, Math.max(1, w), r, 0, 0, 7); g.fill();
+    g.fillStyle = "#ffd36e"; g.beginPath(); g.ellipse(x0, y, Math.max(0.6, w * 0.72), r * 0.72, 0, 0, 7); g.fill();
+    if (co.pull) { g.strokeStyle = "rgba(255,220,140,.4)"; g.lineWidth = 1; const [px, py] = playerXY(p, lay); g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + (px - x0) * 0.3, y + (py - y) * 0.3); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+}
+function throwPrompt(p, lay, time) {  // a flagged box in reach: a ring and SPACE, gold when a throw now would be perfect
+  if (p.stun > 0 || p.over) return;
+  if (!p.to && !p.moving) {  // standing: chevrons show the open ways
+    const [x, y] = playerXY(p, lay), cell = lay.cell, bob = Math.sin(time * 5) * cell * 0.04;
+    g.fillStyle = "rgba(243,234,216,.75)";
+    for (const e of C.exits(S.city, p.pos)) {
+      const d = [e[0] - p.pos[0], e[1] - p.pos[1]], cx = x + d[0] * (cell * 0.62 + bob), cy = y + d[1] * (cell * 0.62 + bob), k = cell * 0.1;
+      g.beginPath(); g.moveTo(cx + d[0] * k, cy + d[1] * k); g.lineTo(cx - d[0] * k + d[1] * k, cy - d[1] * k + d[0] * k); g.lineTo(cx - d[0] * k - d[1] * k, cy - d[1] * k - d[0] * k); g.fill();
+    }
+  }
+  const c = S.city, live = p.flags.filter((f) => !f.thrown), r = C.throwAt(c, live, playerCell(p));
+  if (r.quality === "miss") return;
+  const [bx, by] = cellXY(c.boxes[live[r.i].box], lay), perfect = r.quality === "perfect", k = (time * 3) % 1;
+  g.strokeStyle = perfect ? `rgba(255,214,110,${0.9 - k * 0.6})` : `rgba(243,234,216,${0.7 - k * 0.5})`; g.lineWidth = perfect ? 3 : 2;
+  g.beginPath(); g.arc(bx, by, lay.cell * (0.42 + k * 0.2), 0, 7); g.stroke();
+  text(perfect ? "SPACE!" : p.throws ? "space" : "SPACE: throw", bx, by - lay.cell * 0.72, { size: perfect ? 15 : 12, font: "Bricolage", weight: 800, color: perfect ? PAL.amber : PAL.cream, align: "center", base: "middle" });
+}
+function drawShots(p, lay, time) {  // letters in flight: an arc with a spin and a paper trail
+  for (const sh of p.shots) {
+    const k = clamp(sh.t / C.RUN3.flight), x = sh.x0 + (sh.x1 - sh.x0) * k, y = sh.y0 + (sh.y1 - sh.y0) * k - Math.sin(k * Math.PI) * lay.cell * 0.55;
+    g.save(); g.translate(x, y); g.rotate(k * 8);
+    g.fillStyle = PAL.cream; g.fillRect(-lay.cell * 0.12, -lay.cell * 0.08, lay.cell * 0.24, lay.cell * 0.16);
+    g.strokeStyle = "#b9a98a"; g.lineWidth = 1; g.beginPath(); g.moveTo(-lay.cell * 0.12, -lay.cell * 0.08); g.lineTo(0, 0); g.lineTo(lay.cell * 0.12, -lay.cell * 0.08); g.stroke();
+    g.restore();
+    if (Math.random() < 0.6) S.P.add({ x, y, kind: "spark", rgb: sh.quality === "perfect" ? "255,214,110" : "243,234,216", size: 1.6, life: 0.3, layer: "top" });
+  }
 }
 function breathRing(p, lay, time) {
   const b = p.breath; if (!b) return;
@@ -1001,7 +1298,7 @@ function hud(p) {
   g.fillStyle = rail; g.fillRect(0, HUD - 3, W * frac, 3);
   // score and level
   text(fmt(p.shown), 20, 34, { size: 26, font: "Bricolage", weight: 800, color: PAL.cream });
-  text(`LEVEL ${p.level}  ·  ${p.delivered} delivered`, 20, 49, { size: 11, weight: 700, color: "#5b6488" });
+  text(`STOP ${p.stop} · ${stopName(p.stop).toUpperCase()}  ·  ${p.lastCall ? "LAST CALL" : `${3 - p.flags.length}/3 letters`}`, 20, 49, { size: 11, weight: 700, color: p.lastCall ? (Math.floor(S.t * 3) % 2 ? PAL.teal : "#8be8dc") : "#5b6488" });
   // the clock: 23:59 minus the time left; flashes teal when time is bought
   const blink = urgent && Math.floor(S.t * 4) % 2, bought = p.gainT < 0.5;
   if (bought) { g.save(); g.shadowColor = "rgba(95,211,198,.9)"; g.shadowBlur = 22 * (1 - p.gainT * 2); }
@@ -1010,21 +1307,18 @@ function hud(p) {
   text("23:59 LEAVES IN", W / 2 + 46, 22, { size: 10, weight: 700, color: "#5b6488" });
   text(`${Math.ceil(left)}s`, W / 2 + 46, 45, { size: 22, font: "Bricolage", weight: 800, color: bought ? PAL.teal : urgent ? (blink ? "#ff8a80" : PAL.red) : PAL.cream });
   // combo
-  const cx = W / 2 + 175, pulse = p.combo > 1 ? 1 + Math.max(0, 0.25 - p.gainT) * 1.6 : 1;
+  const cx = W / 2 + 175, pulse = 1 + Math.max(0, 0.3 - (S.t - (S.multFlash ?? -9))) * 2;
   g.save(); g.translate(cx, 32); g.scale(pulse, pulse);
   text(`×${p.combo}`, 0, 6, { size: 26, font: "Bricolage", weight: 800, color: p.combo > 1 ? PAL.amber : "#4a5378", align: "center" });
   g.restore();
   text("COMBO", cx, 49, { size: 10, weight: 700, color: "#5b6488", align: "center" });
-  // the job: FAST timer while carrying
-  const jx = W - 20;
-  if (p.carry) {
-    const fl = C.par(p.carry.d) - p.carryT;
-    text(fl > 0 ? `FAST ${fl.toFixed(1)}s` : "deliver it", jx, 33, { size: 17, font: "Bricolage", weight: 800, color: fl > 0 ? PAL.teal : PAL.dim, align: "right" });
-    text(`letter: ${BAND_NAME[p.carry.band]} · follow the red arrow`, jx, 49, { size: 11, weight: 700, color: "#5b6488", align: "right" });
-  } else {
-    text("pick up a letter", jx, 33, { size: 17, font: "Bricolage", weight: 800, color: PAL.amberSoft, align: "right" });
-    text("red ones are far and pay most", jx, 49, { size: 11, weight: 700, color: "#5b6488", align: "right" });
-  }
+  // the chain: coins, deliveries and dodges keep it alive; its timer drains
+  const jx = W - 20, bw = 150, bx = jx - bw, frac2 = p.chainK.chain ? clamp(p.chainK.t / C.RUN3.comboT) : 0;
+  text(p.chainK.chain ? `chain ${Math.round(p.chainShown)}` : p.delivered ? "chain: grab coins" : "SPACE throws a letter", jx, 30, { size: 15, font: "Bricolage", weight: 800, color: p.chainK.chain ? PAL.amberSoft : "#8a93b8", align: "right" });
+  g.fillStyle = "#1c2238"; rr(bx, 38, bw, 7, 3.5); g.fill();
+  if (frac2 > 0) { g.fillStyle = frac2 < 0.3 ? (Math.floor(S.t * 8) % 2 ? PAL.red : PAL.amber) : PAL.amber; rr(bx, 38, bw * frac2, 7, 3.5); g.fill(); }
+  const nextAt = (p.combo) * C.RUN3.chainPer, into = p.combo >= C.RUN3.maxMult ? 1 : (p.chainK.chain - (p.combo - 1) * C.RUN3.chainPer) / C.RUN3.chainPer;
+  for (let i = 0; i < C.RUN3.chainPer; i++) { g.fillStyle = i < Math.round(into * C.RUN3.chainPer) ? PAL.teal : "#2a3150"; g.fillRect(bx + i * (bw / C.RUN3.chainPer) + 1, 48, bw / C.RUN3.chainPer - 2, 3); }
   // biscuits, battery under the HUD, top left of the city
   let ix = 22;
   if (p.biscuits > 0) { drawPickup({ q: [0, 0], kind: "biscuit" }, { ox: ix - 20, oy: HUD - 8, cell: 40 }, 0); if (p.biscuits > 1) text(`×${p.biscuits}`, ix + 10, HUD + 18, { size: 13, weight: 700, color: PAL.cream }); ix += 34; }
@@ -1041,13 +1335,34 @@ function gains(p) {
   }
 }
 
+// the ride between stops: the train pulls out, lit windows slide past, the next stop is called
+function ride(r) {
+  const t = r.t, a = Math.min(1, t * 4, (RIDE_T - t) * 4), y0 = HUD + (H - HUD) / 2 - 70;
+  g.globalAlpha = Math.max(0, a);
+  g.fillStyle = "rgba(5,7,15,.82)"; g.fillRect(0, HUD, W, H - HUD);
+  // the carriage: a dark band with warm windows rushing left, faster and faster
+  const off = (t * t * 520) % 120;
+  g.fillStyle = "#151b33"; g.fillRect(0, y0, W, 92);
+  g.fillStyle = "#273056"; g.fillRect(0, y0 + 84, W, 8);
+  for (let x = -off; x < W + 120; x += 120) {
+    const i = Math.round((x + off) / 120) + Math.floor(t * t * 520 / 120);
+    const gl = g.createLinearGradient(0, y0 + 14, 0, y0 + 66); gl.addColorStop(0, "#ffd58a"); gl.addColorStop(1, "#e59a3c");
+    g.fillStyle = gl; rr(x + 14, y0 + 14, 84, 52, 6); g.fill();
+    if (hash(i * 7.3) > 0.45) { g.fillStyle = "rgba(40,30,30,.55)"; g.beginPath(); g.arc(x + 40 + hash(i) * 30, y0 + 50, 11, Math.PI, 0); g.fill(); g.beginPath(); g.arc(x + 40 + hash(i) * 30, y0 + 34, 7, 0, 7); g.fill(); }
+  }
+  for (let i = 0; i < 18; i++) { const sx = (W - ((t * 900 + i * 97) % (W + 80))), sy = y0 + 100 + (i % 5) * 12; g.fillStyle = "rgba(255,213,138,.25)"; g.fillRect(sx, sy, 40 + (i % 3) * 20, 2); }
+  text("Caught the 23:59!", W / 2, y0 - 34, { size: 30, font: "Bricolage", weight: 800, color: PAL.teal, align: "center", base: "middle" });
+  text(`next stop: ${r.to}`, W / 2, y0 + 146, { size: 20, weight: 700, color: PAL.cream, align: "center", base: "middle" });
+  text(`+${fmt(r.bonus)} points for ${Math.floor(r.left)} s to spare  ·  the train waits ${C.stopTime(S.play.stop + 1).toFixed(1).replace(/\.0$/, "")} s more at the next stop`, W / 2, y0 + 176, { size: 13, weight: 700, color: "#8a93b8", align: "center", base: "middle" });
+  g.globalAlpha = 1;
+}
 // level banner: a split-flap row and the new rule
 function banner() {
   const b = S.banner; if (!b) return;
-  const a = Math.min(1, b.t * 4, (3.4 - b.t) * 2), y = HUD + 40, str = `LEVEL ${b.lv}`, cw = 30, w = str.length * (cw + 4) - 4;
+  const a = Math.min(1, b.t * 4, (3.4 - b.t) * 2), y = HUD + 40, str = (b.title || `LEVEL ${b.lv}`).replace(/[^ A-Z0-9:·]/g, ""), cw = Math.min(30, Math.floor(540 / str.length) - 4), w = str.length * (cw + 4) - 4;
   g.globalAlpha = Math.max(0, a);
   g.fillStyle = "rgba(5,7,15,.7)"; rr(W / 2 - 280, y - 12, 560, 104, 12); g.fill();
-  flaps("banner", str, W / 2 - w / 2, y, cw, 46, b.t * 1.6, { seed: b.lv, color: PAL.amber });
+  flaps("banner", str, W / 2 - w / 2, y, cw, 46, b.t * 1.6, { seed: b.lv, color: b.title === "LAST CALL" ? PAL.teal : PAL.amber });
   text(b.text, W / 2, y + 74, { size: 16, weight: 700, color: PAL.cream, align: "center" });
   g.globalAlpha = 1;
 }
@@ -1107,11 +1422,11 @@ function help() {
   g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 30; rr(170, 30, 620, 540, 16); g.fillStyle = PAL.cream; g.fill(); g.restore();
   text("How to play", 210, 80, { size: 30, font: "Bricolage", weight: 800, color: PAL.ink });
   const lines = [
-    "The last train leaves at 23:59, and the clock is nearly out. Every letter you deliver holds the train a few seconds longer.",
-    "Walk with the arrow keys or WASD. Hold Shift to run: it costs breath, and lamplight gives it back fast. On a phone: swipe, and hold RUN.",
-    "Three letters lie in the streets: green ones are near, red ones far and worth more. Pick one up and follow the red arrow to its mailbox.",
-    "Beat the FAST timer for more time and a combo. Combos multiply your points; getting knocked down loses them.",
-    "Every three letters the city gets meaner: dogs in the dark, puddles, cars, rain, fog. Dogs never step into lamplight.",
+    "You ride the last train, the 23:59. At every stop you jump off with 3 letters. Deliver them all, then get back to the station before the train leaves. Every letter holds it a few seconds longer.",
+    "You never stop running. Arrow keys or WASD turn at the next corner (press early, it waits for you); the opposite key turns at once. Shift sprints: it costs breath, lamplight gives it back. On a phone: swipe to turn, tap to throw, hold RUN.",
+    "The 3 mailboxes with a flag want your letters: green near, red far and worth more. Run past and press Space to throw. Right beside it is PERFECT: more time, more points. The needle around you points the way.",
+    "Coins, deliveries and dodges build a chain; every 6 raise your multiplier (up to ×8). A miss or a knock-down ends it.",
+    "Every stop the city gets meaner. Dogs growl and crouch before they lunge: turn away or sprint past. Cars honk first. Puddles make you slide.",
     "Brass tokens buy kit that stays with you. Letters from M. unlock as you deliver. A new daily city every day.",
     "P pauses, M mutes, R retries on the end screen. Headphones recommended.",
   ];
@@ -1132,8 +1447,8 @@ function card() {
   text(S.mode === "daily" ? `DAILY RUN · ${C.DAYS[C.dailyNight(today()) - 1].toUpperCase()} · THE SAME CITY ALL DAY` : "TONIGHT'S SHIFT", W / 2, 158, { size: 13, weight: 700, color: "#6a7397", align: "center" });
   const t1 = "NIGHT POST";
   flaps("cardt", t1, W / 2 - (t1.length * 38 - 4) / 2, 174, 34, 52, S.t * 1.4, { seed: 11 });
-  const lines = [["Deliver letters before the 23:59 leaves.", PAL.cream], ["Every letter holds the train a few seconds longer.", PAL.cream],
-    ["Green: near, a little time. Red: far, a lot.", PAL.amberSoft], ["Run them home inside the FAST timer for a combo.", PAL.teal]];
+  const lines = [["You never stop running. Turn at the corners.", PAL.cream], ["Space throws a letter at a flagged mailbox you pass.", PAL.cream],
+    ["Right beside it: PERFECT. Every letter holds the train.", PAL.amberSoft], ["Coins keep your chain alive. ×8 is the goal.", PAL.teal]];
   lines.forEach(([l, col], i) => text(l, W / 2, 268 + i * 26, { size: 17, color: col, align: "center", weight: i > 1 ? 700 : 400 }));
   g.restore();
   button("Go", W / 2 - 80, 392, 160, 42, confirm, { hot: true });
@@ -1145,7 +1460,7 @@ function endCard() {
   g.fillStyle = "rgba(5,7,15,.74)"; g.fillRect(0, 0, W, H);
   const top = e.story ? 40 : 86, pop = 1 + (1 - clamp(S.t * 4)) * 0.2;
   const mm = Math.floor(e.el / 60), ss = String(Math.floor(e.el % 60)).padStart(2, "0");
-  text(e.daily ? `Daily run · ${e.streak > 1 ? `${e.streak}-day streak` : "a new city tomorrow"}` : "The 23:59 has left.", W / 2, top, { size: 15, weight: 700, color: e.daily ? PAL.teal : PAL.dim, align: "center" });
+  text(e.daily ? `Daily run · ${e.streak > 1 ? `${e.streak}-day streak` : "a new city tomorrow"}` : `The 23:59 left you at ${e.stopName} · ${e.caught} train${e.caught === 1 ? "" : "s"} caught`, W / 2, top, { size: 15, weight: 700, color: e.daily ? PAL.teal : PAL.dim, align: "center" });
   // score count-up
   const k = clamp((S.t - 0.2) / 1.2), shown = Math.round(e.score * (1 - (1 - k) ** 3));
   g.save(); g.translate(W / 2, top + 58); g.scale(pop, pop);
@@ -1155,7 +1470,7 @@ function endCard() {
   if (k >= 1 && !e.sang) { e.sang = true; if (e.newBest) sfx.best(); }
   text(e.newBest ? "New best!" : `best ${fmt(Math.max(e.best, e.score))}`, W / 2, top + 104, { size: e.newBest ? 20 : 15, weight: 800, color: e.newBest ? PAL.teal : "#6a7397", align: "center" });
   // stats
-  const stats = [[`${e.delivered}`, "letters"], [`×${e.bestCombo}`, "best combo"], [`${e.closeCalls}`, "close calls"], [`${mm}:${ss}`, "the train waited"]];
+  const stats = [[`${e.delivered}`, `letters · ${e.perfects || 0} perfect`], [`×${e.bestCombo}`, "best multiplier"], [`${e.coins || 0}`, "coins"], [`${mm}:${ss}`, "the train waited"]];
   stats.forEach(([v, lab], i) => {
     const x = W / 2 - 270 + i * 180, a = clamp((S.t - 0.6 - i * 0.12) * 4);
     g.globalAlpha = a;
@@ -1254,8 +1569,8 @@ function draw() {
   else if (S.screen === "play") {
     const p = S.play;
     const sh = S.shake * 9; g.save(); if (sh) g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
-    drawCity(S.city, S.lay, S.t, p); drawPlayer(p, S.lay, S.t); lights(S.city, S.lay, S.t, p); g.restore();
-    edgeArrows(p, S.lay, S.t); hud(p); gains(p); banner(); runButton();
+    drawCity(S.city, S.lay, S.t, p); drawPlayer(p, S.lay, S.t); lights(S.city, S.lay, S.t, p); drawCompass(p, S.lay, S.t); g.restore();
+    edgeArrows(p, S.lay, S.t); hud(p); gains(p); banner(); runButton(); if (S.ride) ride(S.ride);
     if (p.time <= 6 && !p.over) { g.fillStyle = `rgba(255,60,50,${(0.06 + 0.05 * Math.sin(S.t * 8)) * (1 - p.time / 6)})`; g.fillRect(0, HUD, W, H - HUD); }  // the last seconds pulse red
     if (p.over) {
       g.fillStyle = `rgba(5,7,15,${Math.min(0.6, p.overT)})`; g.fillRect(0, HUD, W, H - HUD);
@@ -1281,7 +1596,7 @@ function draw() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  update(dt); draw();
+  S.fdt = dt; update(dt); draw();
   requestAnimationFrame(frame);
 }
 document.fonts.load('800 20px "Bricolage"').finally(() => requestAnimationFrame(frame));

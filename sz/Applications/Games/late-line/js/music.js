@@ -119,8 +119,21 @@ function createAudio() {
       const walk = [ch.root, ch.root + 7, ch.root + 12, ch.root + (bar === 3 ? 4 : 10)][s / 4];
       voice(music, t, { freq: mtof(walk), type: "triangle", a: 0.01, peak: 0.16, hold: s16 * 2, rel: 0.25, filter: 700 });
     }
+    // 3.0 layers with the multiplier: ×2 brushed kit, ×4 vibraphone lead, ×6 double-time hats
+    const L = playing ? st.layers || 1 : 1;
+    if (L >= 2) {
+      if (s === 0 || s === 10) voice(music, t, { freq: 58, type: "sine", a: 0.002, peak: 0.22, rel: 0.18, slide: 0.5 });
+      if (s === 4 || s === 12) noiseHit(music, t, { dur: 0.16, vol: 0.06, type: "bandpass", freq: 2600, q: 0.7, send: 0.15 });
+      if (s % 4 === 2) noiseHit(music, t, { dur: 0.03, vol: 0.035, type: "highpass", freq: 8000 });
+    }
+    if (L >= 4 && (s === 0 || s === 6 || s === 10 || (s === 14 && bar % 2))) {
+      const scale = [0, 3, 5, 7, 10, 12, 15], m = ch.root + 24 + scale[(step * 7 + bar * 3 + (s >> 1)) % scale.length];
+      voice(music, t, { freq: mtof(m), type: "sine", a: 0.004, peak: 0.07, hold: s16 * 0.5, rel: 0.9, send: 0.5 });
+      voice(music, t, { freq: mtof(m) * 4, type: "sine", a: 0.002, peak: 0.012, rel: 0.25 });
+    }
+    if (L >= 6 && s % 2 === 1) noiseHit(music, t, { dur: 0.02, vol: 0.025, type: "highpass", freq: 9000 });
     // brushed hats once the clock gets tight
-    if (playing && st.tension > 0.6) {
+    if (playing && st.tension > 0.6 && L < 2) {
       if (s % 4 === 2) noiseHit(music, t, { dur: 0.04, vol: 0.05, type: "highpass", freq: 7500 });
       if (s === 4 || s === 12) noiseHit(music, t, { dur: 0.22, vol: 0.05, type: "bandpass", freq: 3200, q: 0.6, send: 0.2 });
     }
@@ -162,8 +175,8 @@ function createAudio() {
     init,
     get on() { return st.on; },
     setOn(v) { st.on = v; if (master) master.gain.setTargetAtTime(v ? 0.9 : 0, ctx.currentTime, 0.05); },
-    scene({ mode, tension = 0, weather = "clear", urgent = false }) {
-      st.mode = mode; st.tension = tension; st.urgent = urgent;
+    scene({ mode, tension = 0, weather = "clear", urgent = false, layers = 1 }) {
+      st.mode = mode; st.tension = tension; st.urgent = urgent; st.layers = layers;
       if (!ctx) return;
       if (weather !== st.weather || mode !== st.lastMode) {
         st.weather = weather; st.lastMode = mode;
@@ -218,12 +231,34 @@ function createAudio() {
         [60, 64, 67].forEach((m, i) => epiano(t + i * 0.09, m, 0.07, 1.6));
         voice(sfx, t + 0.25, { freq: 196, type: "sawtooth", a: 0.08, peak: 0.03, hold: 0.5, rel: 0.5, filter: 1000 });
       },
-      best() { if (!ctx) return; const t = ctx.currentTime; [72, 76, 79, 84, 88, 91].forEach((m, i) => musicBox(t + i * 0.08, m, 0.09)); },
-      post() {
+      whistle() {  // last call: a two-tone steam whistle
         if (!ctx) return; const t = ctx.currentTime;
-        noiseHit(sfx, t, { dur: 0.08, vol: 0.08, freq: 600, q: 1 });
-        [...MOTIF.slice(3), 72 + 12].forEach((m, i) => musicBox(t + 0.1 + i * 0.15, m, 0.08));
+        for (const [f, d] of [[587, 0], [698, 0], [587, 0.55], [698, 0.55]]) voice(sfx, t + d, { freq: f, type: "sawtooth", a: 0.04, peak: 0.028, hold: 0.38, rel: 0.12, filter: 1800 });
+        noiseHit(sfx, t, { dur: 1.0, vol: 0.05, freq: 2600, q: 0.5 });
       },
+      board() {  // caught it: doors, a rising chime, the train pulling out
+        if (!ctx) return; const t = ctx.currentTime;
+        [67, 72, 76, 79].forEach((m, i) => epiano(t + i * 0.08, m, 0.07, 1.4));
+        for (let i = 0; i < 8; i++) noiseHit(sfx, t + 0.35 + i * (0.22 - i * 0.015), { dur: 0.08, vol: 0.07, type: "lowpass", freq: 400, q: 1 });
+      },
+      best() { if (!ctx) return; const t = ctx.currentTime; [72, 76, 79, 84, 88, 91].forEach((m, i) => musicBox(t + i * 0.08, m, 0.09)); },
+      post() {  // 3.0: the mail slot claps, two bright notes
+        if (!ctx) return; const t = ctx.currentTime;
+        noiseHit(sfx, t, { dur: 0.06, vol: 0.1, type: "lowpass", freq: 700, q: 1.2 });
+        noiseHit(sfx, t + 0.03, { dur: 0.03, vol: 0.06, freq: 2400, q: 2 });
+        [79, 84].forEach((m, i) => musicBox(t + 0.05 + i * 0.07, m, 0.08));
+      },
+      // 3.0 Run & throw
+      whoosh() { if (!ctx) return; const t = ctx.currentTime; noiseHit(sfx, t, { dur: 0.16, vol: 0.05, type: "bandpass", freq: 1800, q: 0.7 }); voice(sfx, t, { freq: 900, type: "sine", a: 0.01, peak: 0.02, rel: 0.12, slide: 1.6 }); },
+      perfect() { if (!ctx) return; const t = ctx.currentTime; [88, 95].forEach((m, i) => { voice(sfx, t + i * 0.05, { freq: mtof(m), type: "sine", a: 0.002, peak: 0.06, rel: 0.8, send: 0.5 }); voice(sfx, t + i * 0.05, { freq: mtof(m) * 2.76, type: "sine", a: 0.002, peak: 0.015, rel: 0.4 }); }); },
+      coin(n = 1) { if (!ctx) return; const t = ctx.currentTime, sc = [0, 2, 4, 7, 9], k = Math.min(24, n - 1), m = 76 + sc[k % 5] + 12 * Math.floor(k / 5) * 0.5; voice(sfx, t, { freq: mtof(Math.min(100, m)), type: "square", a: 0.002, peak: 0.025, rel: 0.09, filter: 5000 }); voice(sfx, t + 0.04, { freq: mtof(Math.min(105, m + 7)), type: "square", a: 0.002, peak: 0.02, rel: 0.12, filter: 5000 }); },
+      growl(pan = 0) {
+        if (!ctx) return;
+        const t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(sfx);
+        voice(p, t, { freq: 92, type: "sawtooth", a: 0.08, peak: 0.08, hold: 0.45, rel: 0.15, filter: 520, detune: 12 });
+        noiseHit(p, t, { dur: 0.6, vol: 0.04, type: "lowpass", freq: 300, q: 2 });
+      },
+      drop() { if (!ctx) return; const t = ctx.currentTime; [67, 63, 58].forEach((m, i) => voice(sfx, t + i * 0.06, { freq: mtof(m), type: "triangle", peak: 0.04, rel: 0.15 })); },
       caught() {
         if (!ctx) return; const t = ctx.currentTime;
         [48, 55, 59, 62, 64, 71].forEach((m, i) => epiano(t + i * 0.07, m + 12, 0.06, 2.2));

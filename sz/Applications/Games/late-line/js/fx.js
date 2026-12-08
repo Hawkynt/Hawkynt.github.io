@@ -177,7 +177,8 @@ function post(g, W, H, time) {
 let postFrames = null;
 function postLayer(ctx, time) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
-  if (!postFrames || postFrames.w !== w || postFrames.h !== h) {
+  if (!w || !h) return;  // a canvas not laid out yet (reload): nothing to grain
+  if (!postFrames || postFrames.w !== w || postFrames.h !== h || postFrames.list.length < 4) {
     postFrames = { w, h, list: [] };
     for (let f = 0; f < 4; f++) {
       const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -192,7 +193,7 @@ function postLayer(ctx, time) {
       x.putImageData(img, 0, 0); postFrames.list.push(c);
     }
   }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(postFrames.list[Math.floor(time * 12) % 4], 0, 0); ctx.restore();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(postFrames.list[((Math.floor(time * 12) % 4) + 4) % 4], 0, 0); ctx.restore();
 }
 
   const LL = root.LateLine || (root.LateLine = {});

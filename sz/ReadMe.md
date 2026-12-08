@@ -225,7 +225,7 @@ sz/
     asteroids/                  Asteroids Enhanced -- 7 rock types, 6 enemy types, bosses, allies, zones, powerups, 4 modes, resizable field (Games)
     pacman/                     Pac-Man with 4-ghost AI and maze chase (Games)
     space-combat/               Space Combat with 9 weapons, 7 persistent upgrades, 11 enemy types, boss fights every 5 waves (Games)
-    late-line/                  Late Line -- seven nights to catch the last train through a dark city, letters that arrived years late (Games)
+    late-line/                  Late Line -- ride the last train; deliver letters at every stop and catch it before it leaves (Games)
     card-games/                 Card Games Suite — card games with AI opponents (Games)
     function-plotter/           Mathematical function plotter with analysis (Office)
     readme-generator/           Template-based README.md builder (Development)
