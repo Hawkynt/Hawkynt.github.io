@@ -42,6 +42,15 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can press Backspace to delete the last digit
 - [x] As a user, I can see "Error" displayed for invalid operations (division by zero, sqrt of negative)
 
+#### Exact integer arithmetic
+
+- Standard and Scientific arithmetic must parse whole-number entries directly as integers without passing through binary64. Addition, subtraction, multiplication and divisible integer division retain the exact integer result; non-integral division and floating-point/scientific functions retain their existing approximate semantics.
+- Given a cleared calculator, when entering `99999999 × 99999999 =`, then the display shows `9999999800000001`. Negative products and operands above the safe-integer limit behave identically.
+- Given an exact integer result, when chaining arithmetic, negating it, storing/recalling it from memory or switching between Standard and Scientific, then the exact value remains available.
+- Integer results with up to 16 magnitude digits display in full; longer results display correctly rounded scientific notation within the display budget, without replacing the underlying integer. Editing or clearing starts a new entry.
+- Programmer mode retains its existing word-size and base semantics. Mixed fractional calculations continue using binary64.
+- Reference: [ECMAScript BigInt arithmetic](https://tc39.es/ecma262/2025/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-bigint-type).
+
 ### Memory Operations
 
 - [x] As a user, I can store the current value in memory (MS)
