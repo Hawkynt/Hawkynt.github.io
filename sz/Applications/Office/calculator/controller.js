@@ -17,7 +17,7 @@
   let accumulator = null;
   let pendingOp = null;
   let resetOnNextDigit = false;
-  let memory = 0;
+  let memory = 0n;
   let hasError = false;
 
   // Scientific state
@@ -77,7 +77,8 @@
     if (text === undefined || text === null)
       text = currentValue;
 
-    display.textContent = text;
+    display.textContent = currentMode !== 'programmer' && resetOnNextDigit && /^-?\d+$/.test(text)
+      ? formatIntegerDisplay(text) : text;
 
     const container = document.getElementById('display-container');
     const maxWidth = container.clientWidth - 8;
@@ -149,7 +150,32 @@
     updateDisplay();
   }
 
+  // Format the display without rounding the integer held in currentValue.
+  function formatIntegerDisplay(text) {
+    const sign = text[0] === '-' ? '-' : '';
+    const digits = sign ? text.slice(1) : text;
+    if (digits.length <= MAX_DIGITS)
+      return text;
+
+    const exponent = digits.length - 1;
+    const suffix = 'e+' + exponent;
+    const precision = MAX_DIGITS - sign.length - suffix.length - 1;
+    const rounded = BigInt(digits.slice(0, precision)) +
+      (digits[precision] >= '5' ? 1n : 0n);
+    const leading = rounded.toString();
+    if (leading.length > precision)
+      return sign + '1e+' + (exponent + 1);
+    const fraction = leading.slice(1).replace(/0+$/, '');
+    return sign + leading[0] + (fraction ? '.' + fraction : '') + suffix;
+  }
+
+  function isValidResult(num) {
+    return typeof num === 'bigint' || Number.isFinite(num);
+  }
+
   function formatNumber(num) {
+    if (typeof num === 'bigint')
+      return num.toString();
     if (!isFinite(num))
       return 'Error';
 
@@ -190,6 +216,23 @@
   // Standard operations
   // -----------------------------------------------------------------------
   function performOperation(op, a, b) {
+    // Only whole-number operations use exact integer arithmetic. Non-integral
+    // division and mixed operands use the existing floating-point path.
+    if (typeof a === 'bigint' && typeof b === 'bigint') {
+      switch (op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/':
+          if (b === 0n) return NaN;
+          if (a % b === 0n) return a / b;
+          break;
+        case 'mod': return b === 0n ? NaN : a % b;
+      }
+    }
+    a = Number(a);
+    b = Number(b);
+
     // Bitwise binary operations (programmer mode)
     const bitwiseOps = ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'LSH', 'RSH', 'ROL', 'ROR'];
     if (bitwiseOps.includes(op))
@@ -319,6 +362,8 @@
   function parseCurrentValue() {
     if (currentMode === 'programmer')
       return getCurrentIntValue();
+    if (/^-?\d+(?:\.0*)?$/.test(currentValue))
+      return BigInt(currentValue.split('.')[0]);
     return parseFloat(currentValue);
   }
 
@@ -338,7 +383,7 @@
 
     if (accumulator !== null && pendingOp && !resetOnNextDigit) {
       const result = performOperation(pendingOp, accumulator, current);
-      if (!isFinite(result)) {
+      if (!isValidResult(result)) {
         currentValue = 'Error';
         hasError = true;
         accumulator = null;
@@ -349,6 +394,7 @@
       }
       accumulator = (currentMode === 'programmer') ? bigIntToSigned(clampToWordSize(result)) : result;
       currentValue = formatResult(accumulator);
+      resetOnNextDigit = true;
       updateDisplay();
     } else
       accumulator = current;
@@ -365,7 +411,7 @@
 
     if (accumulator !== null && pendingOp) {
       const result = performOperation(pendingOp, accumulator, current);
-      if (!isFinite(result)) {
+      if (!isValidResult(result)) {
         currentValue = 'Error';
         hasError = true;
         accumulator = null;
@@ -443,9 +489,9 @@
     if (hasError || currentMode === 'programmer')
       return;
 
-    const current = parseFloat(currentValue);
+    const current = Number(parseCurrentValue());
     if (accumulator !== null && pendingOp)
-      currentValue = formatNumber(accumulator * current / 100);
+      currentValue = formatNumber(Number(accumulator) * current / 100);
     else
       currentValue = formatNumber(current / 100);
 
@@ -457,7 +503,7 @@
     if (hasError)
       return;
 
-    const current = parseCurrentValue();
+    const current = Number(parseCurrentValue());
     if (current < 0) {
       currentValue = 'Error';
       hasError = true;
@@ -475,7 +521,7 @@
     if (hasError)
       return;
 
-    const current = parseCurrentValue();
+    const current = Number(parseCurrentValue());
     if (current === 0) {
       currentValue = 'Error';
       hasError = true;
@@ -489,7 +535,7 @@
     updateDisplay();
   }
 
-  function handleMemoryClear() { memory = 0; }
+  function handleMemoryClear() { memory = 0n; }
 
   function handleMemoryRecall() {
     if (hasError) {
@@ -509,12 +555,12 @@
 
   function handleMemoryAdd() {
     if (hasError) return;
-    memory += parseCurrentValue();
+    memory = performOperation('+', memory, parseCurrentValue());
   }
 
   function handleMemorySubtract() {
     if (hasError) return;
-    memory -= parseCurrentValue();
+    memory = performOperation('-', memory, parseCurrentValue());
   }
 
   // -----------------------------------------------------------------------
@@ -530,7 +576,8 @@
 
   function handleScientific(action) {
     if (hasError) return;
-    const current = parseFloat(currentValue);
+    const operand = parseCurrentValue();
+    const current = Number(operand);
     let result;
 
     switch (action) {
@@ -556,10 +603,10 @@
         break;
       case 'exp': result = Math.exp(current); break;
       case '10x': result = Math.pow(10, current); break;
-      case 'x2': result = current * current; break;
-      case 'x3': result = current * current * current; break;
+      case 'x2': result = operand * operand; break;
+      case 'x3': result = operand * operand * operand; break;
       case 'cbrt': result = Math.cbrt(current); break;
-      case 'abs': result = Math.abs(current); break;
+      case 'abs': result = operand < 0 ? -operand : operand; break;
       case 'factorial':
         if (current < 0 || current !== Math.floor(current) || current > 170) { setError(); return; }
         result = factorial(current);
@@ -584,10 +631,10 @@
         if (parenStack.length === 0) return;
         handleEquals();
         const frame = parenStack.pop();
-        const val = parseFloat(currentValue);
+        const val = parseCurrentValue();
         if (frame.pendingOp) {
           const r = performOperation(frame.pendingOp, frame.accumulator, val);
-          if (!isFinite(r)) { setError(); return; }
+          if (!isValidResult(r)) { setError(); return; }
           currentValue = formatNumber(r);
           accumulator = null;
           pendingOp = null;
@@ -601,7 +648,7 @@
       default: return;
     }
 
-    if (result === undefined || !isFinite(result)) {
+    if (result === undefined || !isValidResult(result)) {
       setError();
       return;
     }
@@ -705,8 +752,8 @@
     if (currentMode === 'programmer') {
       preservedValue = getCurrentIntValue();
     } else {
-      preservedValue = parseFloat(currentValue);
-      if (isNaN(preservedValue)) preservedValue = 0;
+      preservedValue = parseCurrentValue();
+      if (!isValidResult(preservedValue)) preservedValue = 0;
     }
 
     currentMode = mode;
@@ -729,7 +776,7 @@
       currentBase = 10;
       const radio = document.querySelector('input[name="base"][value="10"]');
       if (radio) radio.checked = true;
-      const intVal = Math.trunc(preservedValue);
+      const intVal = Math.trunc(Number(preservedValue));
       currentValue = formatIntForBase(bigIntToSigned(clampToWordSize(intVal)), currentBase);
     } else {
       currentValue = formatNumber(preservedValue);
