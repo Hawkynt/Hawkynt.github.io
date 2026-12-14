@@ -58,6 +58,9 @@ jobs:
       - name: Stamp the desktop's scripts and stylesheets
         run: node .github/scripts/stamp-assets.js
 
+      - name: Test calculator integer precision
+        run: node --test sz/Applications/Office/calculator/tests/integer-precision.test.js
+
       # Advisory: the site deliberately serves legacy markup (IE5/Lynx-era
       # fallbacks), which modern validators flag — never block on it.
       - name: Validate HTML
