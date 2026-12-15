@@ -98,6 +98,21 @@ test('malformed new syntax is rejected, ordinary expressions remain valid', () =
   assert.deepEqual(Array.from(trySymbolicPolynomial('x**2').poly), [0, 0, 1]);
 });
 
+test('signed multiplicative operands retain symbolic polynomial analysis', () => {
+  for (const [expression, expected] of [
+    ['x * -2', [0, -2]],
+    ['x / -2', [0, -0.5]],
+    ['x * +2', [0, 2]],
+    ['x * -2^2', [0, -4]],
+    ['x / -2^2', [0, -0.25]]
+  ]) {
+    const symbolic = trySymbolicPolynomial(expression);
+    assert.ok(symbolic, expression);
+    assert.deepEqual(Array.from(symbolic.poly), expected);
+    near(evaluate(expression, 3), expected[1] * 3);
+  }
+});
+
 test('the real analysis worker processes the compiled notation', () => {
   let response;
   worker.postMessage = value => { response = value; };
