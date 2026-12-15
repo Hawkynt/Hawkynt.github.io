@@ -66,7 +66,8 @@ jobs:
 
   # Exercise real browser geometry, not only JavaScript syntax.
   function-plotter-layout:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
