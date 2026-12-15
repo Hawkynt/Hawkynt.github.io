@@ -45,6 +45,32 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 ### Completeness and Validation
 - [x] As a user, I can see a completeness score with warnings for missing fields (name, email, phone, summary length, experience/education/skills) so that I know what to improve
 
+#### Contact and link format validation (#203)
+
+Validation is advisory and applies to Personal Information (Email, Website, LinkedIn,
+GitHub), Certifications (URL), Projects (URL), and References (Email). Wizard and form
+mode use the same rules.
+
+- Given an empty email or link field, when it is displayed or cleared, then no format
+  error is shown; the existing completeness checks for missing contact details still apply.
+- Given a non-empty email, when it is displayed or edited, then a single address with
+  a valid HTML email-style local part and domain is accepted; malformed addresses or
+  address lists show an inline example of the expected format.
+- Given a non-empty link, when it is displayed or edited, then an absolute HTTP or
+  HTTPS URL with a host is accepted; missing schemes, malformed URLs and other schemes
+  show an inline example of the expected format. A link is not fetched to check it.
+- Given an invalid field, when it is corrected, then its invalid state and associated
+  hint disappear immediately. Invalid fields have a visible border, text hint and
+  accessible invalid state; re-rendering an existing value (including import, mode
+  changes and history navigation) recalculates its state.
+- Given an invalid draft, when the user navigates, saves or exports, then validation
+  does not prevent the existing operation or silently replace the value. Non-contact
+  text fields retain their existing behavior.
+
+References: [HTML input states](https://html.spec.whatwg.org/multipage/input.html),
+[ARIA21: invalid field indication](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21.html).
+Format validation does not establish that an address is deliverable or a link exists.
+
 ### File Operations
 - [x] As a user, I can create a new resume (Ctrl+N) so that I start fresh
 - [x] As a user, I can open an existing resume file (Ctrl+O) so that I can continue editing
