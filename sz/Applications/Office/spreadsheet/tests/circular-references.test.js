@@ -60,7 +60,7 @@ test('direct reference reports a circular error and retains its dependency', () 
 });
 
 test('ranges, lookup arrays, dynamic references and error handlers cannot hide a circular read', () => {
-  for (const raw of ['=SUM(B8:B10)', '=INDEX(B8:B10,2)', '=OFFSET(B8,1,0)', '=INDIRECT("B9")', '=IFERROR(B9,0)', '=$B$9+1']) {
+  for (const raw of ['=SUM(B8:B10)', '=SUM($B$8:$B$10)', '=INDEX(B8:B10,2)', '=INDEX($B$8:$B$10,2)', '=OFFSET(B8,1,0)', '=INDIRECT("B9")', '=IFERROR(B9,0)', '=$B$9+1']) {
     const w = workbook();
     circular(w.set('B9', raw));
   }
@@ -89,6 +89,8 @@ test('a shared precedent and a quoted address do not form a cycle', () => {
   assert.equal(result.value, 7);
   assert.equal(result.error, false);
   assert.equal(w.set('E1', '="E1"').value, 'E1');
+  assert.equal(w.set('E1', '="SUM(E1)"').value, 'SUM(E1)');
+  assert.equal(w.set('E1', '=LEN("SUM(E1)")').value, 7);
   assert.equal(w.set('F1', '=ROW(F1)').value, 1);
 });
 
