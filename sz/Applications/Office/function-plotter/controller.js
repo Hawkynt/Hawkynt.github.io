@@ -46,6 +46,7 @@ const FUNCTION_METADATA = {
   sqrt: ['Square root', 'x >= 0'],
   cbrt: ['Cube root', 'all real x'],
   log: ['Natural log', 'x > 0'],
+  ln: ['Natural log', 'x > 0'],
   log10: ['Base-10 log', 'x > 0'],
   log2: ['Base-2 log', 'x > 0'],
   logn: ['Log base N', 'x > 0, b > 0, b != 1'],
@@ -98,6 +99,49 @@ function roundWithMode(x, decimals, mode) {
   return Math.round(z) / scale;
 }
 
+function modulo(a, b) {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0)
+    return NaN;
+  const r = a % b;
+  return r === 0 ? 0 : (r < 0) !== (b < 0) ? (r + b) % b : r;
+}
+
+// DLMF 5.5.1 and 5.11.1: shift into the Stirling expansion's
+// accurate region, using the recurrence and Bernoulli coefficients.
+function logGammaPositive(z) {
+  let shift = 0;
+  while (z < 12) {
+    shift += Math.log(z);
+    ++z;
+  }
+  const inv = 1 / z;
+  const sq = inv * inv;
+  const correction = inv * (1 / 12 + sq * (-1 / 360 + sq * (1 / 1260 + sq * (-1 / 1680 + sq * (1 / 1188 - sq * 691 / 360360)))));
+  return (z - 0.5) * Math.log(z) - z + 0.5 * Math.log(2 * Math.PI) + correction - shift;
+}
+
+function factorial(x) {
+  if (!Number.isFinite(x))
+    return NaN;
+  if (Number.isInteger(x)) {
+    if (x < 0) return NaN;
+    if (x > 170) return Infinity;
+    let product = 1;
+    for (let n = 2; n <= x; ++n)
+      product *= n;
+    return product;
+  }
+  const z = x + 1;
+  if (z > 0)
+    return Math.exp(logGammaPositive(z));
+
+  // DLMF 5.5.3: reflect negative arguments in log space, reducing
+  // the sine argument to avoid loss of precision near integer poles.
+  const n = Math.round(z);
+  const sine = Math.sin(Math.PI * (z - n)) * (n % 2 === 0 ? 1 : -1);
+  return Math.sign(sine) * Math.exp(Math.log(Math.PI) - Math.log(Math.abs(sine)) - logGammaPositive(1 - z));
+}
+
 const MATH_LIBRARY = Object.freeze({
   sin: Math.sin,
   cos: Math.cos,
@@ -134,6 +178,9 @@ const MATH_LIBRARY = Object.freeze({
   sqrt: Math.sqrt,
   cbrt: Math.cbrt,
   log: Math.log,
+  ln: Math.log,
+  modulo,
+  factorial,
   log10: Math.log10,
   log2: Math.log2,
   logn: (x, b) => Math.log(x) / Math.log(b),
@@ -172,8 +219,8 @@ function tokenize(expression) {
       continue;
     }
 
-    if ('+-*/^(),'.includes(char)) {
-      const type = char === '(' ? 'o' : char === ')' ? 'c' : char === ',' ? 'm' : 'op';
+    if ('+-*/^(),|!'.includes(char)) {
+      const type = char === '(' ? 'o' : char === ')' ? 'c' : char === ',' ? 'm' : char === '|' ? 'bar' : char === '!' ? 'f' : 'op';
       tokens.push({ t: type, v: char, p: position });
       ++position;
       continue;
@@ -190,7 +237,7 @@ function tokenize(expression) {
 
     if (/[A-Za-z_]/.test(char)) {
       const match = source.slice(position).match(/^[A-Za-z_][A-Za-z0-9_]*/);
-      tokens.push({ t: 'id', v: match[0], p: position });
+      tokens.push({ t: match[0].toLowerCase() === 'mod' ? 'op' : 'id', v: match[0], p: position });
       position += match[0].length;
       continue;
     }
@@ -201,28 +248,45 @@ function tokenize(expression) {
   return { tokens };
 }
 
+function isValueEnd(token) {
+  return token && ['n', 'id', 'c', 'b', 'f'].includes(token.t);
+}
+
 function needsImplicitMultiply(left, right) {
-  if (!left || !right)
+  if (!isValueEnd(left) || !right || !['n', 'id', 'o', 'a'].includes(right.t))
     return false;
 
-  const isLeftValue = left.t === 'n' || left.t === 'id' || left.t === 'c';
-  const isRightValue = right.t === 'n' || right.t === 'id' || right.t === 'o';
-
-  if (!isLeftValue || !isRightValue)
-    return false;
-
-  if (left.t === 'id' && right.t === 'o' && FUNCTION_NAMES.includes(left.v.toLowerCase()))
+  if (left.t === 'id' && right.t === 'o' && FUNCTION_NAMES.includes(FUNCTION_ALIASES[left.v.toLowerCase()] || left.v.toLowerCase()))
     return false;
 
   return true;
 }
 
 function normalizeTokens(tokens) {
+  const groups = [];
+  const classified = [];
+  for (const token of tokens) {
+    let type = token.t;
+    if (type === 'bar') {
+      if (groups[groups.length - 1] === 'a' && isValueEnd(classified[classified.length - 1])) {
+        type = 'b';
+        groups.pop();
+      } else {
+        type = 'a';
+        groups.push(type);
+      }
+    } else if (type === 'o')
+      groups.push(type);
+    else if (type === 'c' && groups[groups.length - 1] === 'o')
+      groups.pop();
+    classified.push({ ...token, t: type });
+  }
+
   const output = [];
-  for (let i = 0; i < tokens.length; ++i) {
-    const token = tokens[i];
+  for (let i = 0; i < classified.length; ++i) {
+    const token = classified[i];
     output.push(token);
-    if (needsImplicitMultiply(token, tokens[i + 1]))
+    if (needsImplicitMultiply(token, classified[i + 1]))
       output.push({ t: 'op', v: '*', p: token.p + String(token.v).length });
   }
   return output;
@@ -237,70 +301,113 @@ function compile(expression) {
   if (!tokenResult.tokens)
     return { error: tokenResult.error, position: tokenResult.position };
 
-  const normalized = normalizeTokens(tokenResult.tokens);
-  let parenDepth = 0;
+  const tokens = normalizeTokens(tokenResult.tokens);
+  let index = 0;
   let hasParameter = false;
-  const jsParts = [];
+  const peek = () => tokens[index];
+  const eat = () => tokens[index++];
+  const isOperator = (...operators) => peek() && peek().t === 'op' && operators.includes(peek().v.toLowerCase());
 
-  for (const token of normalized) {
-    if (token.t === 'o') {
-      ++parenDepth;
-      jsParts.push('(');
-      continue;
-    }
-
-    if (token.t === 'c') {
-      --parenDepth;
-      if (parenDepth < 0)
-        return { error: 'Unexpected ")"', position: token.p };
-      jsParts.push(')');
-      continue;
-    }
-
-    if (token.t === 'm') {
-      jsParts.push(',');
-      continue;
-    }
-
-    if (token.t === 'n') {
-      jsParts.push(token.v);
-      continue;
-    }
-
-    if (token.t === 'op') {
-      if (token.v === '^')
-        jsParts.push('**');
-      else if (['+', '-', '*', '/', '**'].includes(token.v))
-        jsParts.push(token.v);
-      else
-        return { error: `Unsupported operator ${token.v}`, position: token.p };
-      continue;
-    }
-
-    if (token.t === 'id') {
-      const rawId = token.v.toLowerCase();
-      const resolvedId = FUNCTION_ALIASES[rawId] || rawId;
-
-      if (rawId === 'x') { jsParts.push('x'); continue; }
-      if (rawId === 't') { hasParameter = true; jsParts.push('t'); continue; }
-      if (rawId === 'pi') { jsParts.push('Math.PI'); continue; }
-      if (rawId === 'e') { jsParts.push('Math.E'); continue; }
-      if (FUNCTION_NAMES.includes(resolvedId) || FUNCTION_ALIASES[rawId]) { jsParts.push(`MX.${resolvedId}`); continue; }
-
-      return { error: `Unknown symbol "${token.v}"`, position: token.p };
-    }
+  function fail(message, token = peek()) {
+    const error = new Error(message);
+    error.position = token ? token.p : input.length - 1;
+    throw error;
   }
 
-  if (parenDepth !== 0)
-    return { error: 'Missing closing parenthesis', position: input.length - 1 };
+  function close(type, message) {
+    if (!peek() || peek().t !== type)
+      fail(message);
+    eat();
+  }
 
-  const jsCode = jsParts.join(' ');
+  function primary() {
+    const token = eat();
+    if (!token)
+      fail('Expected expression');
+    if (token.t === 'n')
+      return String(Number(token.v));
+    if (token.t === 'o' || token.t === 'a') {
+      const inner = addition();
+      close(token.t === 'o' ? 'c' : 'b', token.t === 'o' ? 'Missing closing parenthesis' : 'Missing closing absolute-value bar');
+      return token.t === 'o' ? '(' + inner + ')' : 'MX.abs(' + inner + ')';
+    }
+    if (token.t === 'id') {
+      const id = token.v.toLowerCase();
+      if (id === 'x') return 'x';
+      if (id === 't') { hasParameter = true; return 't'; }
+      if (id === 'pi') return 'Math.PI';
+      if (id === 'e') return 'Math.E';
+      const name = FUNCTION_ALIASES[id] || id;
+      if (!FUNCTION_NAMES.includes(name))
+        fail('Unknown symbol "' + token.v + '"', token);
+      if (!peek() || peek().t !== 'o')
+        fail('Expected function arguments');
+      eat();
+      const args = [];
+      if (peek() && peek().t !== 'c') {
+        args.push(addition());
+        while (peek() && peek().t === 'm') {
+          eat();
+          args.push(addition());
+        }
+      }
+      close('c', 'Missing closing parenthesis');
+      return 'MX.' + name + '(' + args.join(', ') + ')';
+    }
+    fail('Expected expression', token);
+  }
+
+  function postfix() {
+    let value = primary();
+    while (peek() && peek().t === 'f') {
+      eat();
+      value = 'MX.factorial(' + value + ')';
+    }
+    return value;
+  }
+
+  function power() {
+    const left = postfix();
+    if (!isOperator('^', '**'))
+      return left;
+    eat();
+    return '(' + left + ' ** ' + unary() + ')';
+  }
+
+  function unary() {
+    if (isOperator('+', '-'))
+      return '(' + eat().v + unary() + ')';
+    return power();
+  }
+
+  function multiplication() {
+    let left = unary();
+    while (isOperator('*', '/', 'mod')) {
+      const op = eat().v.toLowerCase();
+      const right = unary();
+      left = op === 'mod' ? 'MX.modulo(' + left + ', ' + right + ')' : '(' + left + ' ' + op + ' ' + right + ')';
+    }
+    return left;
+  }
+
+  function addition() {
+    let left = multiplication();
+    while (isOperator('+', '-')) {
+      const op = eat().v;
+      left = '(' + left + ' ' + op + ' ' + multiplication() + ')';
+    }
+    return left;
+  }
+
   try {
-    const fn = new Function('x', 't', 'MX', `"use strict";return (${jsCode});`);
+    const jsCode = addition();
+    if (peek())
+      fail('Unexpected "' + peek().v + '"');
+    const fn = new Function('x', 't', 'MX', '"use strict";return (' + jsCode + ');');
     fn(0, 0, MATH_LIBRARY);
     return { ok: 1, jsCode, fn, hasParameter };
   } catch (err) {
-    return { error: `Parse error: ${err.message}`, position: 0 };
+    return { error: 'Parse error: ' + err.message, position: err.position ?? 0 };
   }
 }
 
@@ -680,6 +787,9 @@ function syntaxHighlight(expression, errorPosition) {
 
 function createAnalysisWorker() {
   const workerCode = `
+${modulo.toString()}
+${logGammaPositive.toString()}
+${factorial.toString()}
 const MathFunctions = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan,
   cot: x => 1 / Math.tan(x), csc: x => 1 / Math.sin(x), sec: x => 1 / Math.cos(x),
@@ -701,7 +811,8 @@ const MathFunctions = {
   },
   abs: Math.abs, sign: Math.sign, pow: Math.pow,
   sqrt: Math.sqrt, cbrt: Math.cbrt,
-  log: Math.log, log10: Math.log10, log2: Math.log2,
+  log: Math.log, ln: Math.log, log10: Math.log10, log2: Math.log2,
+  modulo, factorial,
   logn: (x, b) => Math.log(x) / Math.log(b),
   exp: Math.exp, hypot: Math.hypot,
   ceiling: Math.ceil, truncate: Math.trunc,
