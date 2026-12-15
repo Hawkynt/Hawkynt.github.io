@@ -49,6 +49,9 @@ jobs:
       # The desktop's app versions (sz/Applications/versions.js) are generated
       # from the history; main regenerates them after every push (see
       # publish-versions), so here it only has to run cleanly.
+      - name: Test spreadsheet General number formatting
+        run: node --test sz/Applications/Office/spreadsheet/tests/general-format.test.js
+
       - name: Generate the desktop app versions
         run: bash sz/update-versions.sh
 
