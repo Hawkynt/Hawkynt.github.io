@@ -3,7 +3,7 @@
   const SS = window.SpreadsheetApp || (window.SpreadsheetApp = {});
 
   let _S, _cellKey, _parseKey, _colName, _colIndex, _getCellRaw, _getCellValue;
-  let _getSheets, _getActiveSheetIdx, _setActiveSheetIdx;
+  let _getSheets, _getActiveSheetIdx;
 
   function init(ctx) {
     _S = ctx.S;
@@ -15,7 +15,6 @@
     _getCellValue = ctx.getCellValue;
     _getSheets = ctx.getSheets;
     _getActiveSheetIdx = ctx.getActiveSheetIdx;
-    _setActiveSheetIdx = ctx.setActiveSheetIdx;
   }
 
   // ── Formula engine ─────────────────────────────────────────────────
@@ -28,7 +27,52 @@
       result.value = '#ERROR!';
       result.error = true;
     }
+    if (_hasCircularReference(deps, selfKey)) {
+      result.value = '#CIRC!';
+      result.error = true;
+    }
     return result;
+  }
+
+  // Follow the current formula's edges, not its previous cached dependencies.
+  // A repeated node is circular only while it is on the current DFS path.
+  function _hasCircularReference(deps, selfKey) {
+    if (!selfKey) return false;
+    const sheets = _getSheets();
+    const sheetIdx = _getActiveSheetIdx();
+    const root = sheetIdx + ':' + selfKey;
+    const visiting = new Set([root]), done = new Set();
+    const stack = [{ id: root, sheetIdx, deps, next: 0 }];
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      if (frame.next >= frame.deps.length) {
+        visiting.delete(frame.id);
+        done.add(frame.id);
+        stack.pop();
+        continue;
+      }
+      const ref = frame.deps[frame.next++];
+      const bang = ref.lastIndexOf('!');
+      const si = bang < 0 ? frame.sheetIdx : sheets.findIndex(s => s.name.toLowerCase() === ref.slice(0, bang).toLowerCase());
+      if (si < 0) continue;
+      const key = bang < 0 ? ref : ref.slice(bang + 1);
+      const id = si + ':' + key;
+      if (visiting.has(id)) return true;
+      if (done.has(id)) continue;
+      const data = sheets[si].cellData[key];
+      if (!data || typeof data.raw !== 'string' || !data.raw.startsWith('=')) continue;
+      visiting.add(id);
+      stack.push({ id, sheetIdx: si, deps: data.deps || [], next: 0 });
+    }
+    return false;
+  }
+
+  function _readCell(col, row, deps, sheetIdx = _getActiveSheetIdx()) {
+    const key = _cellKey(col, row);
+    const sheets = _getSheets();
+    const local = sheetIdx === _getActiveSheetIdx();
+    deps.push(local ? key : sheets[sheetIdx].name + '!' + key);
+    return local ? _getCellValue(col, row) : (sheets[sheetIdx].cellData[key]?.value ?? '');
   }
 
   function _evalExpression(expr, deps, selfKey) {
@@ -44,25 +88,14 @@
     for (const [name, range] of Object.entries(nr))
       processed = processed.replace(new RegExp('\\b' + name + '\\b', 'gi'), range);
 
-    // Sheet references like Sheet1!A1
-    processed = processed.replace(/([A-Za-z0-9_]+)!([A-Z]+\d+(?::[A-Z]+\d+)?)/gi, (match, sheetName, ref) => {
-      const sheets = _getSheets();
-      const si = sheets.findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase());
+    // Resolve each reference once; quoted text is not a cell reference.
+    processed = processed.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])(?:([A-Za-z0-9_]+)!)?(\$?[A-Z]+\$?\d+)(?![\w$])/gi, (match, sheetName, ref) => {
+      if (!ref) return match;
+      const si = sheetName
+        ? _getSheets().findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase())
+        : _getActiveSheetIdx();
       if (si < 0) return '0';
-      const saved = _getActiveSheetIdx();
-      _setActiveSheetIdx(si);
-      const val = _resolveRef(ref, deps, selfKey);
-      _setActiveSheetIdx(saved);
-      return val;
-    });
-
-    processed = processed.replace(/\b([A-Z]+)(\d+)\b/gi, (match, col, row) => {
-      const key = col.toUpperCase() + row;
-      if (key === selfKey) return '0';
-      deps.push(key);
-      const parsed = _parseKey(key);
-      if (!parsed) return '0';
-      return _cellValueToJS(_getCellValue(parsed.col, parsed.row));
+      return _resolveRef(ref, deps, si);
     });
 
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
@@ -71,16 +104,10 @@
     return fn();
   }
 
-  function _resolveRef(ref, deps, selfKey) {
-    const rm = ref.match(/^([A-Z]+)(\d+)$/i);
-    if (rm) {
-      const key = rm[1].toUpperCase() + rm[2];
-      deps.push(key);
-      const p = _parseKey(key);
-      if (!p) return '0';
-      return _cellValueToJS(_getCellValue(p.col, p.row));
-    }
-    return '0';
+  function _resolveRef(ref, deps, sheetIdx = _getActiveSheetIdx()) {
+    const p = _parseKey(ref.toUpperCase());
+    if (!p) return '0';
+    return _cellValueToJS(_readCell(p.col, p.row, deps, sheetIdx));
   }
 
   function _cellValueToJS(val) {
@@ -150,9 +177,7 @@
         const r2 = parseInt(rangeMatch[4], 10) - 1;
         for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r)
           for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-            const key = _cellKey(c, r);
-            if (key !== selfKey) deps.push(key);
-            values.push(_getCellValue(c, r));
+            values.push(_readCell(c, r, deps));
           }
       } else {
         const val = _evalSub(trimmed, deps, selfKey);
@@ -182,9 +207,7 @@
     for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r) {
       const row = [];
       for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-        const key = _cellKey(c, r);
-        if (key !== selfKey) deps.push(key);
-        row.push(_getCellValue(c, r));
+        row.push(_readCell(c, r, deps));
       }
       rows.push(row);
     }
@@ -397,9 +420,7 @@
         if (newCol < 0 || newRow < 0) return '"#REF!"';
 
         if (h === 1 && w === 1) {
-          const key = _cellKey(newCol, newRow);
-          if (key !== selfKey) deps.push(key);
-          return _cellValueToJS(_getCellValue(newCol, newRow));
+          return _cellValueToJS(_readCell(newCol, newRow, deps));
         }
 
         // Multi-cell range -- build ref and resolve like SUM would
@@ -409,7 +430,7 @@
         const rangeVals = _collectRangeNumericValues(rangeRef, deps, selfKey);
         return String(rangeVals.reduce((s, v) => s + v, 0));
       }
-      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); const p = _parseKey(ref); if (!p) return '0'; deps.push(ref); return _cellValueToJS(_getCellValue(p.col, p.row)); }
+      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); return _resolveRef(ref, deps); }
       case 'CHOOSE': { const p = a(); const idx = _evalSubNum(p[0], deps, selfKey); return (idx >= 1 && idx < p.length) ? _cellValueToJS(_evalSub(p[idx], deps, selfKey)) : '0'; }
       case 'ROW': { if (!args.trim()) return String(_parseKey(selfKey)?.row + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.row + 1 : 0); }
       case 'COLUMN': { if (!args.trim()) return String(_parseKey(selfKey)?.col + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.col + 1 : 0); }
