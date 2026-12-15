@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 function workbook() {
-  const sheets = ['Sheet1', 'Sheet2'].map(name => ({ name, cellData: {}, namedRanges: {} }));
+  const sheets = ['Sheet1', 'Sheet2'].map(name => ({ name, cellData: {}, namedRanges: {}, depGraph: {} }));
   let active = 0;
   const colIndex = name => [...name].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   const colName = col => String.fromCharCode(65 + col);
@@ -27,14 +27,23 @@ function workbook() {
   });
   function set(key, raw, sheet = 0) {
     active = sheet;
+    const { cellData, depGraph } = sheets[sheet];
+    for (const dep of cellData[key]?.deps || []) depGraph[dep]?.delete(key);
     const result = typeof raw === 'string' && raw.startsWith('=')
       ? engine.evaluateFormula(raw.slice(1), key)
       : { value: raw, error: false, deps: [] };
-    sheets[sheet].cellData[key] = { raw, ...result };
+    cellData[key] = { raw, ...result };
+    for (const dep of result.deps) (depGraph[dep] ||= new Set()).add(key);
     return result;
   }
   function recalc(key, sheet = 0) { return set(key, sheets[sheet].cellData[key].raw, sheet); }
-  return { set, recalc, sheets, active: () => active };
+  function edit(key, raw, sheet = 0) {
+    const result = set(key, raw, sheet);
+    for (const dep of engine.getRecalculationOrder(sheet, key)) recalc(dep.key, dep.sheetIdx);
+    active = sheet;
+    return result;
+  }
+  return { set, recalc, edit, sheets, active: () => active };
 }
 
 function circular(result) {
@@ -92,4 +101,40 @@ test('sheet identity distinguishes equal addresses and detects a cross-sheet loo
   circular(w.recalc('A1', 0));
   w.set('A1', 8, 1);
   assert.equal(w.recalc('A1', 0).value, 9);
+});
+
+test('recalculation updates all cycle members and restores them after an edit', () => {
+  const w = workbook();
+  w.edit('A1', '=B1+1');
+  w.edit('B1', '=C1+1');
+  w.edit('D1', '=A1+B1');
+  w.edit('C1', '=A1+1');
+  for (const key of ['A1', 'B1', 'C1', 'D1']) circular(w.sheets[0].cellData[key]);
+  w.edit('C1', 4);
+  for (const [key, expected] of [['A1', 6], ['B1', 5], ['D1', 11]]) {
+    assert.equal(w.sheets[0].cellData[key].value, expected);
+    assert.equal(w.sheets[0].cellData[key].error, false);
+  }
+});
+
+test('unequal paths to a shared dependent recalculate in dependency order', () => {
+  const w = workbook();
+  w.edit('A1', 2);
+  w.edit('B1', '=A1+1');
+  w.edit('C1', '=B1+1');
+  w.edit('D1', '=A1+C1');
+  w.edit('A1', 10);
+  assert.equal(w.sheets[0].cellData.D1.value, 22);
+  assert.equal(w.sheets[0].cellData.D1.error, false);
+});
+
+test('editing a cross-sheet loop updates both sheets and clears the error', () => {
+  const w = workbook();
+  w.edit('A1', '=Sheet2!A1+1');
+  w.edit('A1', '=Sheet1!A1+1', 1);
+  circular(w.sheets[0].cellData.A1);
+  circular(w.sheets[1].cellData.A1);
+  w.edit('A1', 7, 1);
+  assert.equal(w.sheets[0].cellData.A1.value, 8);
+  assert.equal(w.sheets[0].cellData.A1.error, false);
 });
