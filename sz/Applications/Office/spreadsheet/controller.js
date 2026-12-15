@@ -1103,7 +1103,7 @@
               return abCol + newC + abRow + newR;
             });
             const evalExpr = adjusted.startsWith('=') ? adjusted.substring(1) : adjusted;
-            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row));
+            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row), false);
             if (result.value === true || result.value === 1 || result.value === 'TRUE') {
               if (rule.fmtBgColor) td.style.backgroundColor = rule.fmtBgColor;
               if (rule.fmtTextColor) td.style.color = rule.fmtTextColor;

@@ -18,7 +18,7 @@
   }
 
   // ── Formula engine ─────────────────────────────────────────────────
-  function evaluateFormula(expr, selfKey) {
+  function evaluateFormula(expr, selfKey, checkCircular = true) {
     const deps = [];
     const result = { value: '', error: false, deps };
     try {
@@ -27,7 +27,7 @@
       result.value = '#ERROR!';
       result.error = true;
     }
-    if (_hasCircularReference(deps, selfKey)) {
+    if (checkCircular && _hasCircularReference(deps, selfKey)) {
       result.value = '#CIRC!';
       result.error = true;
     }
