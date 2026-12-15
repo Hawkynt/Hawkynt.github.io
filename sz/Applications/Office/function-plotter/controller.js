@@ -525,14 +525,6 @@ function trySymbolicPolynomial(expression) {
     if (!token)
       return null;
 
-    if (token.t === 'op' && (token.v === '+' || token.v === '-')) {
-      eat();
-      const operand = parsePrimary();
-      if (!operand)
-        return null;
-      return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
-    }
-
     if (token.t === 'n') { eat(); return [Number(token.v)]; }
     if (token.t === 'id') {
       const id = token.v.toLowerCase();
@@ -561,9 +553,9 @@ function trySymbolicPolynomial(expression) {
     let left = parsePrimary();
     if (!left)
       return null;
-    while (peek() && peek().t === 'op' && peek().v === '^') {
+    if (peek() && peek().t === 'op' && ['^', '**'].includes(peek().v)) {
       eat();
-      const right = parsePower();
+      const right = parseUnary();
       if (!right || right.length !== 1)
         return null;
       const result = polynomialPower(left, right[0]);
@@ -574,8 +566,20 @@ function trySymbolicPolynomial(expression) {
     return left;
   }
 
+  function parseUnary() {
+    const token = peek();
+    if (token && token.t === 'op' && (token.v === '+' || token.v === '-')) {
+      eat();
+      const operand = parseUnary();
+      if (!operand)
+        return null;
+      return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
+    }
+    return parsePower();
+  }
+
   function parseMultiplication() {
-    let left = parsePower();
+    let left = parseUnary();
     if (!left)
       return null;
     while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/')) {
