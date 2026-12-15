@@ -35,7 +35,6 @@
     let processed = expr;
     processed = _resolveAllFunctions(processed, deps, selfKey);
     processed = processed.replace(/&/g, '+');
-    processed = processed.replace(/\^/g, '**');
     processed = processed.replace(/<>/g, '!==');
     processed = processed.replace(/(?<![<>=!])=(?!=)/g, '===');
 
@@ -67,8 +66,52 @@
 
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
 
+    processed = _translatePowers(processed);
+
     const fn = new Function('"use strict"; return (' + processed + ');');
     return fn();
+  }
+
+  // Spreadsheet unary signs bind more tightly than exponentiation. JavaScript
+  // requires explicit parentheses around a signed base; keep binary operators,
+  // exponent chains and explicit grouping in their original order.
+  function _translatePowers(expr) {
+    if (!expr.includes('^') && !expr.includes('**')) return expr;
+
+    // Work on resolved operands, keeping strings and scientific notation intact.
+    const tokens = Array.from(expr.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|\*\*|\S/g));
+    if (!tokens.some(t => t[0] === '^' || t[0] === '**')) return expr;
+
+    const parts = expr.split('');
+    const groups = new Map(), stack = [];
+    for (let i = 0; i < tokens.length; ++i) {
+      const t = tokens[i][0];
+      if (t === '(') stack.push(i);
+      else if (t === ')' && stack.length) groups.set(stack.pop(), i);
+      else if (t === '^') parts[tokens[i].index] = '**';
+    }
+
+    const isSign = t => t === '+' || t === '-';
+    const isAtom = t => /^(?:\d|\.\d|[A-Za-z_$"'])/.test(t);
+    const endsOperand = t => isAtom(t) || t === ')' || t === ']';
+
+    for (let i = 0; i < tokens.length; ++i) {
+      if (!isSign(tokens[i][0]) || (i > 0 && endsOperand(tokens[i - 1][0]))) continue;
+      const start = i;
+      while (i + 1 < tokens.length && isSign(tokens[i + 1][0])) ++i;
+      const operand = i + 1;
+      if (operand >= tokens.length) continue;
+      const end = tokens[operand][0] === '(' ? groups.get(operand) : isAtom(tokens[operand][0]) ? operand : undefined;
+      if (end === undefined) continue;
+
+      parts[tokens[start].index] = '(' + parts[tokens[start].index];
+      // Adjacent unary signs must not become JavaScript ++ or -- operators.
+      for (let j = start + 1; j <= i; ++j)
+        parts[tokens[j].index] = ' ' + parts[tokens[j].index];
+      const last = tokens[end].index + tokens[end][0].length - 1;
+      parts[last] += ')';
+    }
+    return parts.join('');
   }
 
   function _resolveRef(ref, deps, selfKey) {
