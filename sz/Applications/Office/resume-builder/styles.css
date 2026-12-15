@@ -310,6 +310,8 @@ body {
 
 /* ---- Field editors ---- */
 .field-editor input[type="text"],
+.field-editor input[type="email"],
+.field-editor input[type="url"],
 .field-editor input[type="month"],
 .field-editor input[type="date"],
 .field-editor textarea,
@@ -326,6 +328,23 @@ body {
 .field-editor textarea {
   resize: vertical;
   min-height: 50px;
+}
+
+.field-editor .contact-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-editor .contact-field input[aria-invalid="true"] {
+  border-color: #c00;
+  outline: 1px solid #c00;
+}
+
+.field-editor .contact-format-hint {
+  font-size: 10px;
+  color: var(--sz-color-window-text);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 /* Personal info editor */
