@@ -49,6 +49,12 @@ jobs:
       # The desktop's app versions (sz/Applications/versions.js) are generated
       # from the history; main regenerates them after every push (see
       # publish-versions), so here it only has to run cleanly.
+      - name: Test spreadsheet date serials
+        run: |
+          TZ=UTC node --test sz/Applications/Office/spreadsheet/tests/date-serial.test.js
+          TZ=Europe/Berlin node --test sz/Applications/Office/spreadsheet/tests/date-serial.test.js
+          TZ=America/Los_Angeles node --test sz/Applications/Office/spreadsheet/tests/date-serial.test.js
+
       - name: Generate the desktop app versions
         run: bash sz/update-versions.sh
 
