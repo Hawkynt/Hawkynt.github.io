@@ -18,6 +18,8 @@
     _setActiveSheetIdx = ctx.setActiveSheetIdx;
   }
 
+  const CIRCULAR_RANGE = Symbol('circular range');
+
   // ── Formula engine ─────────────────────────────────────────────────
   function evaluateFormula(expr, selfKey) {
     const deps = [];
@@ -25,7 +27,7 @@
     try {
       result.value = _evalExpression(expr, deps, selfKey);
     } catch (e) {
-      result.value = '#ERROR!';
+      result.value = e === CIRCULAR_RANGE ? '#CIRC!' : '#ERROR!';
       result.error = true;
     }
     return result;
@@ -136,24 +138,73 @@
     return isNaN(n) ? 0 : n;
   }
 
+  function _parseRange(rangeStr) {
+    const trimmed = rangeStr.trim();
+    const cells = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+    if (cells) {
+      const c1 = _colIndex(cells[1].toUpperCase()), c2 = _colIndex(cells[3].toUpperCase());
+      const r1 = parseInt(cells[2], 10) - 1, r2 = parseInt(cells[4], 10) - 1;
+      return { c1: Math.min(c1, c2), c2: Math.max(c1, c2), r1: Math.min(r1, r2), r2: Math.max(r1, r2), wholeColumn: false };
+    }
+
+    const columns = trimmed.match(/^\$?([A-Z]+):\$?([A-Z]+)$/i);
+    if (!columns) return null;
+    const first = _colIndex(columns[1].toUpperCase()), last = _colIndex(columns[2].toUpperCase());
+    const c1 = Math.min(first, last), c2 = Math.max(first, last);
+    let r2 = -1;
+    const data = _S().cellData;
+    for (const key of Object.keys(data)) {
+      if (data[key].raw === '') continue;
+      const cell = _parseKey(key);
+      if (cell && cell.col >= c1 && cell.col <= c2) r2 = Math.max(r2, cell.row);
+    }
+    return { c1, c2, r1: 0, r2, wholeColumn: true };
+  }
+
+  function* _rangeRows(range, deps, selfKey) {
+    const { c1, c2, r1, r2, wholeColumn } = range;
+    if (wholeColumn) {
+      const self = selfKey && _parseKey(selfKey);
+      if (self && self.col >= c1 && self.col <= c2) throw CIRCULAR_RANGE;
+      // Column dependencies also cover cells that do not exist yet.
+      for (let c = c1; c <= c2; ++c) {
+        const name = _colName(c);
+        deps.push(name + ':' + name);
+      }
+    }
+    for (let r = r1; r <= r2; ++r) {
+      const row = [];
+      for (let c = c1; c <= c2; ++c) {
+        const key = _cellKey(c, r);
+        if (key !== selfKey) deps.push(key);
+        row.push(_getCellValue(c, r));
+      }
+      yield row;
+    }
+  }
+
+  function getDependents(depGraph, key) {
+    const dependents = new Set(depGraph[key]);
+    const cell = _parseKey(key);
+    if (cell) {
+      const col = _colName(cell.col);
+      const columnDependents = depGraph[col + ':' + col];
+      if (columnDependents)
+        for (const dep of columnDependents) dependents.add(dep);
+    }
+    return dependents;
+  }
+
   function _collectRangeValues(argsStr, deps, selfKey) {
     const values = [];
     const parts = _splitArgs(argsStr);
     for (const part of parts) {
       const trimmed = part.trim();
       if (!trimmed) continue;
-      const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-      if (rangeMatch) {
-        const c1 = _colIndex(rangeMatch[1].toUpperCase());
-        const r1 = parseInt(rangeMatch[2], 10) - 1;
-        const c2 = _colIndex(rangeMatch[3].toUpperCase());
-        const r2 = parseInt(rangeMatch[4], 10) - 1;
-        for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r)
-          for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-            const key = _cellKey(c, r);
-            if (key !== selfKey) deps.push(key);
-            values.push(_getCellValue(c, r));
-          }
+      const range = _parseRange(trimmed);
+      if (range) {
+        for (const row of _rangeRows(range, deps, selfKey))
+          for (const value of row) values.push(value);
       } else {
         const val = _evalSub(trimmed, deps, selfKey);
         values.push(typeof val === 'number' ? val : (typeof val === 'string' && val !== '' ? (isNaN(Number(val)) ? val : Number(val)) : val));
@@ -171,24 +222,8 @@
   }
 
   function _getRangeArray(rangeStr, deps, selfKey) {
-    const trimmed = rangeStr.trim();
-    const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-    if (!rangeMatch) return [];
-    const c1 = _colIndex(rangeMatch[1].toUpperCase());
-    const r1 = parseInt(rangeMatch[2], 10) - 1;
-    const c2 = _colIndex(rangeMatch[3].toUpperCase());
-    const r2 = parseInt(rangeMatch[4], 10) - 1;
-    const rows = [];
-    for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r) {
-      const row = [];
-      for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-        const key = _cellKey(c, r);
-        if (key !== selfKey) deps.push(key);
-        row.push(_getCellValue(c, r));
-      }
-      rows.push(row);
-    }
-    return rows;
+    const range = _parseRange(rangeStr);
+    return range ? Array.from(_rangeRows(range, deps, selfKey)) : [];
   }
 
   function _conditionMatch(criteria, value) {
@@ -652,9 +687,11 @@
         const textParts = [];
         for (let i = 2; i < p.length; ++i) {
           const trimmed = p[i].trim();
-          const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-          if (rangeMatch) {
-            const rangeVals = _collectRangeValues(trimmed, deps, selfKey);
+          const range = _parseRange(trimmed);
+          if (range) {
+            const rangeVals = [];
+            for (const row of _rangeRows(range, deps, selfKey))
+              for (const value of row) rangeVals.push(value);
             for (const v of rangeVals) {
               const sv = String(v === null || v === undefined ? '' : v);
               if (skip && sv === '') continue;
@@ -1189,5 +1226,5 @@
     return result;
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom };
+  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom, getDependents };
 })();
