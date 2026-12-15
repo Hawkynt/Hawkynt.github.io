@@ -39,6 +39,14 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 
 ### Expression Language
 - [x] As a user, I can use standard arithmetic operators (+, -, *, /, ^, **)
+- [x] As a user, I can negate a power without adding parentheses and get the same result in the plot and symbolic analysis.
+
+  **Power and unary sign precedence:** `^` and `**` are equivalent, right-associative power operators. Power binds more tightly than a leading unary `+` or `-`, but a signed exponent is allowed. Parentheses override this precedence. Multiplication (including implicit multiplication) and division bind less tightly than unary signs.
+
+  - Given `-x^2`, `-2^x`, or `-sin(x)^2`, when the expression is entered, then it plots as `-(x^2)`, `-(2^x)`, or `-(sin(x)^2)` respectively, without a parse error.
+  - Given `(-x)^2`, when the expression is entered, then the explicitly negative base is squared instead.
+  - Given `2^-x`, `-2^2^3`, or `2*-x^2`, when evaluated at x = 2, then the results are 0.25, -256, and -8 respectively.
+  - Given a polynomial such as `-x^2` or `-x**2`, when symbolic analysis is requested, then its coefficients and derivative agree with the plotted function (`-x²` and `-2x`).
 - [x] As a user, I can use trigonometric functions (sin, cos, tan, cot, csc, sec)
 - [x] As a user, I can use inverse trigonometric functions (asin, acos, atan, atan2, acot, acsc, asec)
 - [x] As a user, I can use hyperbolic functions (sinh, cosh, tanh, coth, csch, sech)
