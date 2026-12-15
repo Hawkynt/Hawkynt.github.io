@@ -66,6 +66,14 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can run error checking on formulas
 - [x] As a user, I can insert a function from a categorized dialog with search and descriptions
 
+#### Unknown function names
+
+- Given a formula calling an unrecognized function (for example `=NOTAFUNC(1)`), when evaluated, the cell displays `#NAME?` and is marked as a formula error, rather than evaluating to zero.
+- Given an unknown call inside arithmetic or another ordinary function, when evaluated, the name error is preserved instead of being coerced to a number. Existing error handlers (`IFERROR`, `ISERROR`, `ERROR.TYPE`) can handle or identify it; `IFNA` does not handle it.
+- Given a recognized function in any supported letter case, or function-like text inside a quoted string, when evaluated, the normal result is preserved. Correcting a misspelled function clears the error.
+
+Reference: [Excel: How to correct a #NAME? error](https://support.microsoft.com/en-gb/excel/how-to-correct-a-name-error).
+
 ### Formatting
 - [x] As a user, I can change the font family of selected cells
 - [x] As a user, I can change the font size of selected cells
