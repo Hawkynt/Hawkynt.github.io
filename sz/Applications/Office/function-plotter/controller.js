@@ -584,7 +584,7 @@ function trySymbolicPolynomial(expression) {
       return null;
     while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/')) {
       const op = eat().v;
-      const right = parsePower();
+      const right = parseUnary();
       if (!right)
         return null;
       if (op === '*')
