@@ -67,6 +67,49 @@
     return false;
   }
 
+  // Snapshot the affected dependency graph before any formula changes its edges.
+  // Recalculate shared dependents after their affected precedents, once each.
+  function getRecalculationOrder(sheetIdx, key) {
+    const sheets = _getSheets();
+    const root = { sheetIdx, key, outgoing: [], incoming: 0 };
+    const id = (si, ref) => si + ':' + ref;
+    const nodes = new Map([[id(sheetIdx, key), root]]);
+    const queue = [root];
+    for (let i = 0; i < queue.length; ++i) {
+      const node = queue[i];
+      for (let si = 0; si < sheets.length; ++si) {
+        const ref = si === node.sheetIdx ? node.key : sheets[node.sheetIdx].name + '!' + node.key;
+        for (const dep of sheets[si].depGraph[ref] || []) {
+          const depId = id(si, dep);
+          let target = nodes.get(depId);
+          if (!target) {
+            target = { sheetIdx: si, key: dep, outgoing: [], incoming: 0 };
+            nodes.set(depId, target);
+            queue.push(target);
+          }
+          if (target === root) continue; // the edited cell has already been evaluated
+          node.outgoing.push(target);
+          ++target.incoming;
+        }
+      }
+    }
+
+    const ready = [root], order = [], processed = new Set([root]);
+    for (let i = 0; i < ready.length; ++i) {
+      for (const target of ready[i].outgoing)
+        if (--target.incoming === 0) {
+          ready.push(target);
+          processed.add(target);
+          order.push(target);
+        }
+    }
+    // Cycles and their downstream cells cannot be topologically sorted.
+    // Evaluate them once as well; evaluateFormula diagnoses the actual cycle.
+    for (const node of queue)
+      if (!processed.has(node)) order.push(node);
+    return order.map(({ sheetIdx, key }) => ({ sheetIdx, key }));
+  }
+
   function _readCell(col, row, deps, sheetIdx = _getActiveSheetIdx()) {
     const key = _cellKey(col, row);
     const sheets = _getSheets();
@@ -1210,5 +1253,5 @@
     return result;
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom };
+  SS.FormulaEngine = { init, evaluateFormula, getRecalculationOrder, formatNumberCustom };
 })();
