@@ -47,6 +47,7 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 
 ### Formula Engine
 - [x] As a user, I can use mathematical operators (+, -, *, /, ^, %) in formulas
+- [x] Given a signed operand, when a formula uses exponentiation (`^`), unary signs bind before exponentiation, so `=-2^2` is `4`, `=-A2^2` is `9` for A2 = 3, and `=-(2^2)` is `-4`. Parenthesized operands, signed exponents, function results and binary subtraction retain their meaning. Existing exponent-chain associativity is unchanged. See [Excel operator precedence](https://support.microsoft.com/en-us/excel/calculation-operators-and-precedence-in-excel).
 - [x] As a user, I can reference other cells (e.g., =A1+B2) in formulas
 - [x] As a user, I can use cell ranges (e.g., =SUM(A1:A10)) in formulas
 - [x] As a user, I can use math functions (SUM, AVERAGE, MIN, MAX, COUNT, ABS, ROUND, SQRT, etc.)
