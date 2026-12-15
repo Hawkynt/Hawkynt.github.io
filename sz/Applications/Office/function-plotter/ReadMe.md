@@ -65,6 +65,12 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 - [x] As a user, I can see syntax-highlighted expressions in the function list
 - [x] As a user, I can see parse error positions highlighted in the expression
 
+#### Autocomplete popup placement (#197)
+- Given a visible expression input, when typing a prefix with suggestions (such as `e` for `exp`), then the popup opens immediately below that input, left-aligned to the input with a small inset, independently of the graph's position.
+- Given the desktop's default stacked layout or a wider side-by-side layout, when suggestions open for any expression input, then the popup is visible above the surrounding panels and its items can be selected with the mouse or keyboard.
+- Given an open suggestion popup, when the containing panels scroll or the app window is resized, then dismiss the popup rather than leave it detached from its input; typing again reopens it at the current input position.
+- Given an open suggestion popup, when Escape is pressed or a different control is clicked, then the popup closes.
+
 ### Curve Analysis (Kurvendiskussion)
 - [x] As a user, I can see automatically computed roots (zeros) of the function
 - [x] As a user, I can see the y-intercept value
