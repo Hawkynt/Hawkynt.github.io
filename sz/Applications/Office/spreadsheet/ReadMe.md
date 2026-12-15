@@ -66,6 +66,17 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can run error checking on formulas
 - [x] As a user, I can insert a function from a categorized dialog with search and descriptions
 
+### Date and Time Serial Values
+
+- Given an unformatted cell containing `=TODAY()` or `=DATE(2026,12,13)`, when evaluated, then it displays a locale-formatted calendar date while retaining a numeric serial value (not a timestamp).
+- Given `=YEAR(DATE(2026,12,13))`, `=MONTH(DATE(2026,12,13))` or `=DAY(DATE(2026,12,13))`, when evaluated, then the results are 2026, 12 and 13 as ordinary numbers.
+- Given two dates, when subtracted, then the result is the number of calendar days; crossing a daylight-saving boundary does not change that result.
+- Dates use the Excel 1900 serial system (1900-01-01 = 1, 1970-01-01 = 25569), reserving serial 60 for the historical fictitious leap day, which is not rendered as a real calendar date. Time is a fraction of a day. TODAY and NOW use the local civil clock; serial conversion and date arithmetic are timezone-independent.
+- Standalone date-returning functions default to Date, and standalone time-returning functions to Time (NOW to Date and Time), unless the cell has an explicit number or custom format. Numeric expressions and date-part functions do not acquire a date format just because they contain a date function.
+- Existing date/time consumers, date/time custom formats, and the calendar picker interpret numeric dates consistently as serial values. No migration of manually stored legacy millisecond numbers is inferred.
+
+Reference behavior: [DATE](https://support.microsoft.com/en-us/excel/functions/date-function), [TODAY](https://support.microsoft.com/en-us/excel/functions/today-function), [NOW](https://support.microsoft.com/en-us/excel/functions/now-function), and the [1900 leap-year compatibility exception](https://learn.microsoft.com/en-us/office/troubleshoot/excel/wrongly-assumes-1900-is-leap-year).
+
 ### Formatting
 - [x] As a user, I can change the font family of selected cells
 - [x] As a user, I can change the font size of selected cells
