@@ -61,6 +61,11 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can define named ranges and use them in formulas
 - [x] As a user, I can see cell dependencies automatically recalculated when source values change
 - [x] As a user, I can see formula errors displayed (e.g., #ERROR!, #REF!, #DIV/0!)
+- Given a numeric function with an invalid numeric domain (e.g., `=SQRT(-1)` or `=POWER(-1,0.5)`), when evaluated, the cell displays `#NUM!` and is marked as a formula error.
+- Given non-numeric text where a number is required (e.g., `=A2*"abc"` with numeric A2, or `=SQRT("abc")`), when evaluated, the cell displays `#VALUE!` and is marked as a formula error.
+- Given a valid calculation or the literal text `"NaN"`, when evaluated, its result is unchanged and is not marked as an error. Numeric text and blank cells retain their existing coercion behavior.
+- Given either invalid-math error, when inspected by `ISERROR` or handled by `IFERROR`, the error is recognized and the fallback can be returned.
+- Reference: [Excel numeric errors](https://support.microsoft.com/en-us/excel/how-to-correct-a-num-error) and [calculation operators and coercion](https://support.microsoft.com/en-us/excel/calculation-operators-and-precedence-in-excel).
 - [x] As a user, I can toggle "Show Formulas" mode to see raw formulas instead of values
 - [x] As a user, I can trace precedents and dependents of a formula cell
 - [x] As a user, I can run error checking on formulas
