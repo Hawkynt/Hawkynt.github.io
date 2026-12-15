@@ -357,6 +357,57 @@ function shiftCity(seed) {
   return c;
 }
 
+// 3.1 "First shift": the training round (spec: Late Line 3.1)
+function tutorialCity() {
+  for (let seed = 1; ; seed++) {
+    const w = 11, h = 7, rnd = mulberry32(seed * 7919 + 13);
+    const c = { night: 1, w, h, open: carve(w, h, rnd), shift: true, tutorial: true };
+    braid(c, rnd);
+    for (let i = 0; i < w * h * 0.12; i++) {
+      const q = [Math.floor(rnd() * w), Math.floor(rnd() * h)], ns = around(q).filter((n) => inside(c, n) && !canMove(c, q, n));
+      if (ns.length) c.open.add(edge(q, ns[Math.floor(rnd() * ns.length)]));
+    }
+    c.station = [5, 3]; c.start = c.station;
+    const d = steps0(c, c.station), all = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) all.push([x, y]);
+    const opts = all.filter((q) => d.get(String(q)) >= 3 && d.get(String(q)) <= 8);
+    c.boxes = [];
+    for (let tries = 0; tries < 400 && c.boxes.length < 3 && opts.length; tries++) {
+      const q = opts[Math.floor(rnd() * opts.length)];
+      if (c.boxes.every((b) => steps0(c, b).get(String(q)) >= 3)) c.boxes.push(q);
+    }
+    if (c.boxes.length < 3) continue;
+    c.boxDist = c.boxes.map((b) => steps0(c, b));
+    c.lamps = all.filter(() => rnd() < 0.14);
+    c.windows = Array.from({ length: (w + 1) * (h + 1) }, () => Math.floor(rnd() * 1e9));
+    c.kiosk = null; c.lit = litCells(c);
+    c.puddlePool = []; c.puddles = new Set(); c.dogs = []; c.pickups = [];
+    c.letter = c.station; c.mailbox = c.boxes[0];
+    return c;
+  }
+}
+const TUTORIAL = {
+  steer: "Arrow keys (or swipe): turn at the next corner.",
+  throw: "Follow the compass to the flag. When the ring glows, press SPACE (tap) to throw.",
+  perfect: "Throw closer to the box for a PERFECT: more time and points.",
+  car: "Headlights and a horn: a car is coming. Stay out of its street until it passes.",
+  lastcall: "All delivered: run back to the station before the 23:59 leaves!",
+  done: "That's the job. The real shift starts now.",
+};
+const TUTORIAL_STEPS = [["steer", "turn", 2], ["throw", "deliver", 1], ["perfect", "deliver", 2], ["car", "carPassed", 1], ["lastcall", "caught", 1], ["done", null, 0]];
+function tutorialStep(t, event) {  // pure: the next training state; only the current step's own event counts
+  if (!t) return { step: "steer", n: 0 };
+  const i = TUTORIAL_STEPS.findIndex(([k]) => k === t.step), [, ev, need] = TUTORIAL_STEPS[i];
+  if (!ev || event !== ev) return t;
+  return t.n + 1 >= need ? { step: TUTORIAL_STEPS[i + 1][0], n: 0 } : { step: t.step, n: t.n + 1 };
+}
+function objective({ flags, lastCall, training }) {
+  if (training) return TUTORIAL[training.step];
+  if (lastCall) return "LAST CALL: back to the station!";
+  if (flags >= 3) return "Deliver 3 letters, then catch the train";
+  return `${flags} letter${flags === 1 ? "" : "s"} left, then catch the train`;
+}
+
 // a new letter of a band: a street cell ≥ 5 from the walker, not on a box/station/other letter, with a mailbox in range
 function spawnLetter(c, rnd, band, taken, you) {
   const [lo, hi] = BANDS[band], fromYou = steps0(c, you);
@@ -538,5 +589,6 @@ function dogStep3(c, d, you, youLit, dt) {
     SHIFT, BANDS, STORY, TUNE, STAR_SCORES, levelFor, ruleNight, reward, fastBonus, par, points, storyUnlocked, nextStory, shiftStars, shiftTokens, shiftCity, spawnLetter, spawnSpot,
     lightCells, litCells, breathe, newBreath, newDog, dogStep, dogXY, dogChase, scare, traffic, steps0,
     RUN3, STOPS, stopTime, catchBonus, nextStation, STOP_NAMES, compass, speedFor, nextDir, throwAt, raiseFlag, coinTrail, newCombo, comboAdd, comboTick, multiplier, newDog3, dogStep3, dogSees,
+    tutorialCity, TUTORIAL, tutorialStep, objective,
   };
 })(typeof window !== "undefined" ? window : globalThis);
