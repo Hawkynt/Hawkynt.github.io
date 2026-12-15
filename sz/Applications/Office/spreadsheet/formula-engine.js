@@ -69,32 +69,37 @@
 
   // Snapshot the affected dependency graph before any formula changes its edges.
   // Recalculate shared dependents after their affected precedents, once each.
-  function getRecalculationOrder(sheetIdx, key) {
+  function getRecalculationOrder(sheetIdx, key, additional = [], includeRoot = false) {
     const sheets = _getSheets();
-    const root = { sheetIdx, key, outgoing: [], incoming: 0 };
-    const id = (si, ref) => si + ':' + ref;
-    const nodes = new Map([[id(sheetIdx, key), root]]);
-    const queue = [root];
+    const nodes = new Map(), queue = [];
+    function addNode(si, ref) {
+      const id = si + ':' + ref;
+      let node = nodes.get(id);
+      if (!node) {
+        node = { sheetIdx: si, key: ref, outgoing: [], incoming: 0 };
+        nodes.set(id, node);
+        queue.push(node);
+      }
+      return node;
+    }
+    const root = addNode(sheetIdx, key);
+    for (const dep of additional) addNode(dep.sheetIdx, dep.key);
     for (let i = 0; i < queue.length; ++i) {
       const node = queue[i];
       for (let si = 0; si < sheets.length; ++si) {
         const ref = si === node.sheetIdx ? node.key : sheets[node.sheetIdx].name + '!' + node.key;
         for (const dep of sheets[si].depGraph[ref] || []) {
-          const depId = id(si, dep);
-          let target = nodes.get(depId);
-          if (!target) {
-            target = { sheetIdx: si, key: dep, outgoing: [], incoming: 0 };
-            nodes.set(depId, target);
-            queue.push(target);
-          }
-          if (target === root) continue; // the edited cell has already been evaluated
+          const target = addNode(si, dep);
+          if (target === root && !includeRoot) continue; // the edited cell has already been evaluated
           node.outgoing.push(target);
           ++target.incoming;
         }
       }
     }
 
-    const ready = [root], order = [], processed = new Set([root]);
+    const ready = queue.filter(node => node.incoming === 0);
+    const order = ready.filter(node => node !== root || includeRoot);
+    const processed = new Set(ready);
     for (let i = 0; i < ready.length; ++i) {
       for (const target of ready[i].outgoing)
         if (--target.incoming === 0) {
@@ -108,6 +113,28 @@
     for (const node of queue)
       if (!processed.has(node)) order.push(node);
     return order.map(({ sheetIdx, key }) => ({ sheetIdx, key }));
+  }
+
+  // A conditional or dynamic reference can change the graph during evaluation.
+  // Repeat only when edges change, using the new order and all previously affected
+  // cells. Bound retries by the number of affected cells, not by numeric convergence.
+  function recalculateDependents(sheetIdx, key, recalculate) {
+    const sheets = _getSheets(), affected = new Map();
+    let order = getRecalculationOrder(sheetIdx, key);
+    for (let pass = 0; order.length && pass <= Math.max(1, affected.size); ++pass) {
+      let changed = false;
+      for (const dep of order) {
+        affected.set(dep.sheetIdx + ':' + dep.key, dep);
+        const sheet = sheets[dep.sheetIdx];
+        const before = sheet.cellData[dep.key]?.deps || [];
+        recalculate(dep);
+        const after = sheet.cellData[dep.key]?.deps || [];
+        if (before.length !== after.length || before.some((ref, i) => ref !== after[i])) changed = true;
+      }
+      if (!changed) break;
+      order = getRecalculationOrder(sheetIdx, key, [...affected.values()], true);
+    }
+    return [...affected.values()];
   }
 
   function _readCell(col, row, deps, sheetIdx = _getActiveSheetIdx()) {
@@ -1254,5 +1281,5 @@
     return result;
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, getRecalculationOrder, formatNumberCustom };
+  SS.FormulaEngine = { init, evaluateFormula, recalculateDependents, formatNumberCustom };
 })();

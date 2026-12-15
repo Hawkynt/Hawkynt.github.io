@@ -593,12 +593,12 @@
 
   function recalcDependents(key) {
     const saved = activeSheetIdx;
-    const order = FormulaEngine.getRecalculationOrder(saved, key);
+    let order;
     try {
-      for (const dep of order) {
+      order = FormulaEngine.recalculateDependents(saved, key, dep => {
         activeSheetIdx = dep.sheetIdx;
         recalcFormulaCell(dep.key);
-      }
+      });
     } finally {
       activeSheetIdx = saved;
     }
