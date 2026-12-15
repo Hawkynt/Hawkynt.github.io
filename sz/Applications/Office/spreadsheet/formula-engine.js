@@ -19,13 +19,15 @@
   }
 
   // ── Formula engine ─────────────────────────────────────────────────
+  const NAME_ERROR = new Error('#NAME?');
+
   function evaluateFormula(expr, selfKey) {
     const deps = [];
     const result = { value: '', error: false, deps };
     try {
       result.value = _evalExpression(expr, deps, selfKey);
     } catch (e) {
-      result.value = '#ERROR!';
+      result.value = e === NAME_ERROR ? NAME_ERROR.message : '#ERROR!';
       result.error = true;
     }
     return result;
@@ -34,6 +36,7 @@
   function _evalExpression(expr, deps, selfKey) {
     let processed = expr;
     processed = _resolveAllFunctions(processed, deps, selfKey);
+    if (_containsNameError(processed)) throw NAME_ERROR;
     processed = processed.replace(/&/g, '+');
     processed = processed.replace(/\^/g, '**');
     processed = processed.replace(/<>/g, '!==');
@@ -93,13 +96,32 @@
     return '0';
   }
 
+  function _containsNameError(expr) {
+    return expr.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '').includes(NAME_ERROR.message);
+  }
+
   function _resolveAllFunctions(expr, deps, selfKey) {
+    // Match innermost calls without treating function-like text as a call.
+    const calls = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|([A-Z_][A-Z0-9_.]*)\s*\(((?:[^()"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*)\)/gi;
     for (let iter = 0; iter < 80; ++iter) {
-      const match = expr.match(/([A-Z_][A-Z0-9_.]*)\s*\(([^()]*)\)/i);
+      calls.lastIndex = 0;
+      let match;
+      while ((match = calls.exec(expr)) && !match[1]) {}
       if (!match) break;
       const fn = match[1].toUpperCase();
       const args = match[2];
-      const replacement = _evalFunction(fn, args, deps, selfKey);
+      let replacement;
+      // Keep the error token unquoted until it reaches the evaluator or an
+      // error handler; ordinary functions must not coerce it to zero.
+      if (_containsNameError(args) && !['IFERROR', 'IFNA', 'ISERROR', 'ERROR.TYPE', 'ERRORTYPE', 'IF', 'IFS', 'SWITCH'].includes(fn))
+        replacement = NAME_ERROR.message;
+      else {
+        try { replacement = _evalFunction(fn, args, deps, selfKey); }
+        catch (e) {
+          if (e !== NAME_ERROR) throw e;
+          replacement = NAME_ERROR.message;
+        }
+      }
       expr = expr.substring(0, match.index) + replacement + expr.substring(match.index + match[0].length);
     }
     return expr;
@@ -122,7 +144,7 @@
 
   function _evalSub(expr, deps, selfKey) {
     try { return _evalExpression(expr.trim(), deps, selfKey); }
-    catch { return 0; }
+    catch (e) { if (e === NAME_ERROR) throw e; return 0; }
   }
 
   function _evalSubStr(expr, deps, selfKey) {
@@ -362,7 +384,7 @@
       case 'TRUE': return 'true';
       case 'FALSE': return 'false';
       case 'IFERROR': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (typeof v === 'string' && v.startsWith('#')) return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
-      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
+      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch (e) { if (e === NAME_ERROR) throw e; return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
       case 'IFS': { const p = a(); for (let i = 0; i < p.length - 1; i += 2) { const c = _evalSub(p[i], deps, selfKey); if (c && c !== 0 && c !== '0' && c !== false) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); } return '"#N/A"'; }
       case 'SWITCH': { const p = a(); const v = _evalSub(p[0], deps, selfKey); for (let i = 1; i < p.length - 1; i += 2) if (_evalSub(p[i], deps, selfKey) == v) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); return p.length % 2 === 0 ? _cellValueToJS(_evalSub(p[p.length - 1], deps, selfKey)) : '"#N/A"'; }
 
@@ -474,7 +496,7 @@
       case 'ISLOGICAL': { const v = _evalSub(args, deps, selfKey); return String(v === true || v === false); }
       case 'TYPE': { const v = _evalSub(args, deps, selfKey); if (typeof v === 'number') return '1'; if (typeof v === 'string') return '2'; if (typeof v === 'boolean') return '4'; return '0'; }
       case 'NA': return '"#N/A"';
-      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch { return '1'; } }
+      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch (e) { return e === NAME_ERROR ? '5' : '1'; } }
 
       // ── Dynamic Array / Lookup ──
       case 'XLOOKUP': {
@@ -868,7 +890,7 @@
         return String(_binomPMF(successes, trials, prob));
       }
 
-      default: return '0';
+      default: return NAME_ERROR.message;
     }
   }
 
