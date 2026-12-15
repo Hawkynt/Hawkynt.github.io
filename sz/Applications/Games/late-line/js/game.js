@@ -61,7 +61,8 @@ function layout(c) {
   return { cell, ox: Math.floor((W - cell * c.w) / 2), oy: HUD + Math.floor((H - HUD - cell * c.h) / 2) + 4 };
 }
 
-const RIDE_T = 2.2;  // stops: the ride between stations, seconds
+const RIDE_T = 2.2;
+const CAR_COLS = ["#3a5aa8", "#a8323f", "#2f7a5e", "#c98a2a", "#7a4aa8"];  // stops: the ride between stations, seconds
 const CAM_CELL = 58;  // 3.0: closer camera so the courier, coins and dogs read; the camera follows the runner
 function dress(c) {  // per-city ambience: traffic, neon, steaming manholes
   S.city = c; S.lay = c.shift ? { cell: CAM_CELL, ox: 0, oy: 0 } : layout(c); S.cityT = 0; S.P = new FX.Particles();
@@ -71,10 +72,15 @@ function dress(c) {  // per-city ambience: traffic, neon, steaming manholes
   for (let i = 0; i < 3; i++) S.manholes.push([Math.floor(hash(c.windows[5 + i]) * c.w), Math.floor(hash(c.windows[9 + i]) * c.h)]);
 }
 
+const LOOK = 0.6, LOOK_RATE = 2.5;
 // camera: smooth, a little ahead of the walking direction, never past the city's edge; particles move with the city
 function camera(dt, snap) {
-  const p = S.play, lay = S.lay, cell = lay.cell, [fx, fy] = playerCell(p), look = p.to ? 1.4 : 0.4;
-  const tx = W / 2 - (fx + 0.5 + p.dir[0] * look) * cell, ty = HUD + (H - HUD) / 2 - (fy + 0.5 + p.dir[1] * look) * cell;
+  const p = S.play, lay = S.lay, cell = lay.cell, [fx, fy] = playerCell(p), look = p.to ? LOOK : 0;
+  // 3.1: a small look-ahead eased on its own, so a corner no longer swings the whole map (spec: Late Line 3.1, Camera)
+  const want = [p.dir[0] * look, p.dir[1] * look];
+  if (snap || !S.look) S.look = want;
+  else { const kl = 1 - Math.exp(-dt * LOOK_RATE); S.look = [S.look[0] + (want[0] - S.look[0]) * kl, S.look[1] + (want[1] - S.look[1]) * kl]; }
+  const tx = W / 2 - (fx + 0.5 + S.look[0]) * cell, ty = HUD + (H - HUD) / 2 - (fy + 0.5 + S.look[1]) * cell;
   const x = clamp(tx, W - S.city.w * cell - 24, 24), y = clamp(ty, H - S.city.h * cell - 24, HUD + 24);
   if (snap || !S.cam) S.cam = { x, y };
   const k = 1 - Math.exp(-dt * 5);
@@ -89,13 +95,13 @@ function takenCells() {
   return new Set([...p.pickups.map((u) => String(u.q)), String(c.kiosk), ...c.boxes.map(String)]);
 }
 
-function startShift(daily, skipCard) {
+function startShift(daily, skipCard, training = false) {
   S.fx = C.kitEffects(S.kit.owned);
   const d = today();
-  S.mode = daily ? "daily" : "shift";
+  S.mode = training ? "training" : daily ? "daily" : "shift";
   S.seed = daily ? C.dailySeed(d) : Math.floor(Math.random() * 1e6);
   S.daily = daily ? C.ymd(d) : null;
-  const c = C.shiftCity(S.seed);
+  const c = training ? C.tutorialCity() : C.shiftCity(S.seed);
   if (S.fx.lampReach !== C.LAMP_REACH) c.lit = C.litCells(c, S.fx.lampReach);
   dress(c);
   S.cars = FX.makeCars(c, 5, c.windows[0] % 997);
@@ -111,18 +117,41 @@ function startShift(daily, skipCard) {
   const p = S.play;
   for (const b of [0, 1, 2]) { const f = C.raiseFlag(c, p.rnd, b, p.flags, c.station); f.t0 = -1; p.flags.push(f); }
   for (let i = 0; i < C.RUN3.trails; i++) addTrail(p, c);
-  for (let i = 0; i < C.SHIFT.tokens; i++) { const q = C.spawnSpot(c, p.rnd, takenCells(), c.station); if (q) p.pickups.push({ q, kind: "token" }); }
-  S.pops = []; S.shake = 0; S.banner = null; toast = null; S.ride = null;
+  if (!training) for (let i = 0; i < C.SHIFT.tokens; i++) { const q = C.spawnSpot(c, p.rnd, takenCells(), c.station); if (q) p.pickups.push({ q, kind: "token" }); }
+  S.pops = []; S.shake = 0; S.banner = null; toast = null; S.ride = null; S.look = null;
+  if (training) { p.training = C.tutorialStep(null); p.time = TRAIN_CLOCK; p.demo = null; p.trainEnd = 0; }
   camera(0, true);
-  flash("Arrow keys: turn at the next corner. Deliver the 3 letters, then catch the train.");
-  setScreen(skipCard ? "play" : "card");
+  if (!training) flash("Arrow keys: turn at the next corner. Deliver the 3 letters, then catch the train.");
+  setScreen(skipCard || training ? "play" : "card");
   if (skipCard) S.wipe = -1;
 }
 function addTrail(p, c) {
   const id = (p.trailId = (p.trailId || 0) + 1);
   for (const [x, y] of C.coinTrail(c, p.rnd, p.pos)) p.coins.push({ x, y, trail: id, taken: false, t0: S.t + Math.random() * 0.3 });
 }
-function retryShift() { held.length = 0; startShift(S.mode === "daily", true); }
+function retryShift() { held.length = 0; startShift(S.mode === "daily", true, S.mode === "training"); }
+// 3.1 training round (spec: Late Line 3.1): the step machine lives in core; here its events and what each new step does
+const TRAIN_CLOCK = 20;
+function trainEv(ev) {
+  const p = S.play; if (!p || !p.training) return;
+  const before = p.training.step; p.training = C.tutorialStep(p.training, ev);
+  if (p.training.step === before) return;
+  sfx.flap();
+  if (p.training.step === "car") { p.flags = []; startDemoCar(); }
+  if (p.training.step === "lastcall") { p.time = TRAIN_CLOCK; lastCall(); }
+  if (p.training.step === "done") p.trainEnd = S.t + 2.2;
+}
+function startDemoCar() {  // one scripted car comes down the courier's streets towards them; it cannot hit in training
+  const p = S.play, c = S.city, d = C.steps0(c, p.to || p.pos), far = [];
+  for (const [k, n] of d) if (n >= 5 && n <= 7) far.push(k.split(",").map(Number));
+  const from = far[Math.floor(p.rnd() * far.length)] || c.boxes[0], path = C.route(c, from, p.to || p.pos).slice(1);
+  const car = { at: from, to: null, k: 0, dir: [1, 0], speed: 2.6, hue: 4, seed: 77, steps: 0, path, demo: true };
+  S.cars.push(car); p.demo = { car, near: false, t: 0 };
+}
+function endTraining() {
+  S.kit = { ...S.kit, trained: true }; saveKit();
+  held.length = 0; startShift(false);
+}
 function openKit(back) { S.kitBack = back; setScreen("kit"); }
 
 function finishShift() {
@@ -178,6 +207,7 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyM") toggleSound();
   if (e.code === "F2") { e.preventDefault(); toTitle(); return; }
+  if (e.code === "Escape" && S.screen === "play" && S.play && S.play.training) { endTraining(); return; }
   if ((e.code === "KeyP" || e.code === "Escape") && S.screen === "play" && !S.play.over) { S.paused = !S.paused; return; }
   if (e.code === "KeyR" && S.screen === "end" && S.t > 0.6) { retryShift(); return; }
   if (e.code === "Escape" && S.help) { S.help = false; return; }
@@ -188,7 +218,7 @@ addEventListener("keydown", (e) => {
 function steer(d) {
   const p = S.play; if (!p || p.over) return;
   p.want = d; p.wantT = C.RUN3.buffer; p.auto = null;
-  if (p.to && d[0] === -p.dir[0] && d[1] === -p.dir[1] && p.slide <= 0) { const f = p.from; p.from = p.to; p.to = f; p.k = 1 - p.k; p.dir = d; p.turnT = 0; }
+  if (p.to && d[0] === -p.dir[0] && d[1] === -p.dir[1] && p.slide <= 0) { const f = p.from; p.from = p.to; p.to = f; p.k = 1 - p.k; p.dir = d; p.turnT = 0; trainEv("turn"); }
 }
 addEventListener("keyup", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") S.runKey = false; const i = held.indexOf(e.code); if (i >= 0) held.splice(i, 1); });
 const RUNBTN = { x: W - 78, y: H - 78, r: 50 };  // touch: hold to run (spec: Controls)
@@ -228,14 +258,15 @@ function showHelp() { if (S.screen === "play" && S.play && !S.play.over) S.pause
 
 function menuItems() {
   const d = today(), st = C.streak(S.kit.daily.played, C.ymd(d)), done = S.kit.daily.best[C.ymd(d)];
-  return [{ id: "start", label: "Start the shift" },
+  return [{ id: "start", label: "Start the shift" }, { id: "training", label: S.kit.trained ? "Training" : "Training · first time" },
     { id: "daily", label: `Daily run${done && done.score ? ` · best ${fmt(done.score)}` : ""}${st > 1 ? ` · ${st}-day streak` : ""}` },
     { id: "kit", label: `Kit · ${S.kit.tokens} token${S.kit.tokens === 1 ? "" : "s"}` },
     { id: "help", label: "How to play" }, { id: "sound", label: `Sound: ${A.on ? "on" : "off"}` }];
 }
 
 function choose(id) {
-  if (id === "start") startShift(false);
+  if (id === "start") startShift(false, false, !S.kit.trained);
+  if (id === "training") startShift(false, true, true);
   if (id === "daily") startShift(true);
   if (id === "kit") openKit("title");
   if (id === "help") S.help = true;
@@ -301,11 +332,14 @@ function update(dt) {
   if (p.over) { p.overT += dt; if (p.overT > 2.2) finishShift(); return; }
   // the clock: every delivery buys time; at 0 the 23:59 leaves (spec: Late Line 2.0)
   const sec = Math.ceil(p.time);
-  p.time -= dt; p.el += dt; p.gainT += dt; p.throwCD -= dt; p.throwT += dt; p.cheerT += dt; p.turnT += dt;
+  if (!p.training || p.training.step === "lastcall") p.time -= dt;
+  p.el += dt; p.gainT += dt; p.throwCD -= dt; p.throwT += dt; p.cheerT += dt; p.turnT += dt;
   { const before = p.chainK.chain; p.chainK = C.comboTick(p.chainK, dt); if (before >= C.RUN3.chainPer && !p.chainK.chain) { pop(`combo ×${p.combo} ended`, playerCell(p), "#ff9c94"); sfx.drop(); } p.combo = C.multiplier(p.chainK); }
   p.chainShown += (p.chainK.chain - p.chainShown) * Math.min(1, dt * 10);
   updateShots(dt);
   if (Math.ceil(p.time) !== sec && p.time > 0 && p.time <= 6) sfx.tick();
+  if (p.time <= 0 && p.training) { p.time = TRAIN_CLOCK; flash("In training the train waits. Run to the station!"); }
+  if (p.training && p.training.step === "done" && S.t >= p.trainEnd) { endTraining(); return; }
   if (p.time <= 0) { p.time = 0; p.over = "missed"; p.overT = 0; sfx.missed(); return; }
   if (S.banner) { S.banner.t += dt; if (S.banner.t > 3.4) S.banner = null; }
   for (const q of p.gain) q.t += dt; p.gain = p.gain.filter((q) => q.t < 1.1);
@@ -346,9 +380,15 @@ function update(dt) {
     }
   }
   // traffic from Thursday (spec: Traffic)
-  if (C.traffic(c.night)) for (const car of S.cars) {
+  if (p.demo) {  // training: the demo car has passed once it came close and is away again (or after 9 s)
+    const [cx, cy] = FX.carXY(p.demo.car, lay), [px, py] = playerXY(p, lay), dist = Math.hypot(cx - px, cy - py) / cell;
+    p.demo.t += dt; if (dist < 2.4) p.demo.near = true;
+    if ((p.demo.near && dist > 2.6) || p.demo.t > 9) { p.demo = null; trainEv("carPassed"); }
+  }
+  if (C.traffic(c.night) || p.training) for (const car of S.cars) {
+    if (p.training && !car.demo) continue;
     const [cx, cy] = FX.carXY(car, lay), [px, py] = playerXY(p, lay), dist = Math.hypot(cx - px, cy - py) / cell;
-    if (dist < 0.4 && p.stun <= 0 && p.carCool <= 0) knock("car");
+    if (dist < 0.4 && p.stun <= 0 && p.carCool <= 0 && !p.training) knock("car");
     else if (dist < 0.8 && p.stun <= 0 && (car.cc || 0) <= S.t && ((px - cx) * car.dir[0] + (py - cy) * car.dir[1]) < 0) {
       car.cc = S.t + 3; p.closeCalls++; p.time += C.SHIFT.closeCall; p.chainK = C.comboAdd(p.chainK, "close"); bumpMult(); p.score += 50 * p.combo; sfx.flap(); pop(`Close call! +${C.SHIFT.closeCall}s`, f, PAL.amberSoft);
     }
@@ -386,7 +426,7 @@ function startStep(heldDir, extra) {
   const d = C.nextDir(c, p.pos, p.moving ? p.dir : null, want);
   if (!d) { p.slide = 0; if (p.moving) { p.moving = false; sfx.step(false); } return; }
   p.slide = 0;
-  if (p.moving && (d[0] !== p.dir[0] || d[1] !== p.dir[1])) p.turnT = 0;
+  if (p.moving && (d[0] !== p.dir[0] || d[1] !== p.dir[1])) { p.turnT = 0; trainEv("turn"); }
   p.moving = true; p.from = p.pos; p.to = [p.pos[0] + d[0], p.pos[1] + d[1]]; p.dir = d; p.k = Math.min(0.9, extra);
   if (want && d[0] === want[0] && d[1] === want[1]) p.wantT = 0;
 }
@@ -463,7 +503,10 @@ function deliverFlag(fl, quality, x, y) {
   S.P.add({ x, y, kind: "puff", rgb: perfect ? "95,211,198" : "255,200,120", size: cell * 0.3, grow: cell * 3.2, life: 0.6, a: 0.5 });
   const i = p.flags.indexOf(fl); p.flags.splice(i, 1);
   if (!S.toldThrow) { S.toldThrow = true; flash("Delivered! Pass closer for a PERFECT throw."); }
-  if (!p.flags.length) lastCall();
+  trainEv("deliver");
+  if (p.training) {  // training: deliveries before their step re-raise the flags, so the round can't get stuck
+    if (!p.flags.length && ["steer", "throw", "perfect"].includes(p.training.step)) for (const b of [0, 1, 2]) { const f = C.raiseFlag(c, p.rnd, b, p.flags, c.station); f.t0 = S.t; p.flags.push(f); }
+  } else if (!p.flags.length) lastCall();
 }
 // stops (spec: Late Line 3.0, Stops): the bag is empty, back to the station before the train leaves
 function lastCall() {
@@ -473,6 +516,7 @@ function lastCall() {
 }
 const stopName = (n) => C.STOP_NAMES[(n - 1) % C.STOP_NAMES.length];
 function catchTrain() {
+  if (S.play.training) { const p = S.play; p.lastCall = false; p.moving = false; p.to = null; p.k = 0; p.want = null; p.cheerT = 0; sfx.board(); pop("Caught it!", S.city.station, PAL.teal); trainEv("caught"); return; }
   const p = S.play, bonus = C.catchBonus(p.time, p.stop);
   p.score += bonus; p.caught++; p.lastCall = false; p.moving = false; p.to = null; p.k = 0; p.want = null;
   sfx.board(); p.cheerT = 0;
@@ -731,10 +775,21 @@ function drawCity(c, lay, time, p) {
     const [x, y] = FX.carXY(car, lay), ang = Math.atan2(car.dir[1], car.dir[0]);
     if (!onScreen(x, y, cell)) continue;
     g.save(); g.translate(x, y); g.rotate(ang);
-    g.fillStyle = ["#2c3a6a", "#5a2a3a", "#2f4a44"][car.hue]; rr(-cell * 0.16, -cell * 0.08, cell * 0.32, cell * 0.16, 3); g.fill();
-    g.fillStyle = "rgba(160,190,255,.25)"; g.fillRect(cell * 0.02, -cell * 0.06, cell * 0.07, cell * 0.12);
-    g.fillStyle = "#ff3b3b"; g.fillRect(-cell * 0.16, -cell * 0.07, 2, 3); g.fillRect(-cell * 0.16, cell * 0.07 - 3, 2, 3);
+    // 3.1: a body that reads as a car (spec: Late Line 3.1, Cars that read as cars)
+    const L = cell * 0.44, B = cell * 0.22, col = CAR_COLS[car.hue % CAR_COLS.length];
+    g.fillStyle = "rgba(0,0,0,.35)"; rr(-L / 2 + 2, -B / 2 + 3, L, B, 5); g.fill();
+    g.fillStyle = col; rr(-L / 2, -B / 2, L, B, 5); g.fill();
+    g.fillStyle = "rgba(255,255,255,.14)"; rr(-L / 2 + 2, -B / 2 + 1, L - 4, B * 0.3, 3); g.fill();
+    g.fillStyle = "rgba(10,14,28,.75)"; rr(-L * 0.12, -B * 0.36, L * 0.36, B * 0.72, 3); g.fill();
+    g.fillStyle = "rgba(170,200,255,.45)"; rr(L * 0.12, -B * 0.34, L * 0.1, B * 0.68, 2); g.fill();
+    g.fillStyle = "#fff2c0"; g.fillRect(L / 2 - 3, -B / 2 + 2, 3, 4); g.fillRect(L / 2 - 3, B / 2 - 6, 3, 4);
+    g.fillStyle = "#ff3b3b"; g.fillRect(-L / 2, -B / 2 + 2, 3, 4); g.fillRect(-L / 2, B / 2 - 6, 3, 4);
     g.restore();
+    if ((car.honk || 0) > S.t && car.to) {  // the crossing it is about to pass
+      const [mx, my] = cellXY(car.to, lay), pulse = 0.6 + 0.4 * Math.sin(S.t * 14);
+      g.fillStyle = `rgba(255,90,80,${0.85 * pulse})`; g.beginPath(); g.arc(mx, my - cell * 0.42, cell * 0.16, 0, 7); g.fill();
+      text("!", mx, my - cell * 0.42 + 6, { size: 17, weight: 800, color: "#fff", align: "center" });
+    }
   }
   // lamp decorations (posts and bulbs are in the cached city)
   if (SEASON !== "none") c.lamps.forEach(([x, y], i) => {
@@ -1289,6 +1344,16 @@ function runButton() {
   text("RUN", x, y + 1, { size: 18, font: "Bricolage", weight: 800, color: on ? PAL.teal : PAL.cream, align: "center", base: "middle" });
 }
 
+// 3.1: one line under the HUD always says what to do now (spec: Late Line 3.1, Goal line)
+function goalLine(p) {
+  const msg = C.objective({ flags: p.flags.length, lastCall: p.lastCall, training: p.training });
+  g.font = "700 14px Atkinson, sans-serif";
+  const tw = g.measureText(msg).width + 36, y = HUD + 8, urgent = p.lastCall, a = urgent ? 0.75 + 0.25 * Math.sin(S.t * 8) : 1;
+  rr(W / 2 - tw / 2, y, tw, 28, 14); g.fillStyle = urgent ? `rgba(120,24,30,${0.9 * a})` : p.training ? "rgba(20,40,52,.92)" : "rgba(11,13,22,.85)"; g.fill();
+  g.strokeStyle = urgent ? "rgba(255,120,110,.7)" : p.training ? "rgba(95,211,198,.6)" : "rgba(255,213,138,.3)"; g.lineWidth = 1; g.stroke();
+  text(msg, W / 2, y + 19, { size: 14, weight: 700, color: urgent ? "#ffe0dc" : p.training ? PAL.teal : PAL.amberSoft, align: "center" });
+  if (p.training && !p.over) button("Skip training (Esc)", W - 196, HUD + 8, 180, 28, endTraining);
+}
 function hud(p) {
   const hg = g.createLinearGradient(0, 0, 0, HUD); hg.addColorStop(0, "#0e1222"); hg.addColorStop(1, "#090c18");
   g.fillStyle = hg; g.fillRect(0, 0, W, HUD);
@@ -1411,7 +1476,7 @@ function title() {
   if (COVER) return;  // store cover: board and tagline only
   const items = menuItems();
   S.menu = Math.min(S.menu, items.length - 1);
-  const gap = items.length > 4 ? 37 : 52, bh2 = items.length > 4 ? 32 : 42, y0 = items.length > 4 ? 346 : 350;
+  const gap = items.length > 5 ? 34 : items.length > 4 ? 37 : 52, bh2 = items.length > 4 ? 30 : 42, y0 = items.length > 5 ? 340 : items.length > 4 ? 346 : 350;
   items.forEach((it, i) => button(it.label, W / 2 - 170, y0 + i * gap, 340, bh2, () => choose(it.id), { hot: i === S.menu, menu: i }));
   text(`Arrows / WASD or swipe  ·  Enter to choose${S.kit.best ? `  ·  best ${fmt(S.kit.best)}` : ""}`, W / 2, H - 20, { size: 13, color: "#6a7397", align: "center" });
   text("tinkerloom", W - 18, H - 20, { size: 13, weight: 700, color: "#6a7397", align: "right" });
@@ -1570,7 +1635,7 @@ function draw() {
     const p = S.play;
     const sh = S.shake * 9; g.save(); if (sh) g.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
     drawCity(S.city, S.lay, S.t, p); drawPlayer(p, S.lay, S.t); lights(S.city, S.lay, S.t, p); drawCompass(p, S.lay, S.t); g.restore();
-    edgeArrows(p, S.lay, S.t); hud(p); gains(p); banner(); runButton(); if (S.ride) ride(S.ride);
+    edgeArrows(p, S.lay, S.t); hud(p); goalLine(p); gains(p); banner(); runButton(); if (S.ride) ride(S.ride);
     if (p.time <= 6 && !p.over) { g.fillStyle = `rgba(255,60,50,${(0.06 + 0.05 * Math.sin(S.t * 8)) * (1 - p.time / 6)})`; g.fillRect(0, HUD, W, H - HUD); }  // the last seconds pulse red
     if (p.over) {
       g.fillStyle = `rgba(5,7,15,${Math.min(0.6, p.overT)})`; g.fillRect(0, HUD, W, H - HUD);

@@ -1,6 +1,6 @@
 # Late Line
 
-A short night-city arcade game for the SynthelicZ Desktop. You ride the last train, the 23:59. At every stop you jump off with three letters that arrived years late: the courier runs on their own, you turn at corners and flick each letter into its flagged mailbox (right beside it is PERFECT), then catch the train before it leaves. Every letter holds the train a few seconds longer; coins and perfect throws build a multiplier. Every stop the city gets meaner (stray dogs that warn before they lunge, puddles, traffic, rain, fog). A run takes a few minutes; your best score, kit upgrades, seven story letters and a daily city stay.
+A short night-city arcade game for the SynthelicZ Desktop. You ride the last train, the 23:59. At every stop you jump off with three letters that arrived years late: the courier runs on their own, you turn at corners and flick each letter into its flagged mailbox (right beside it is PERFECT), then catch the train before it leaves. Every letter holds the train a few seconds longer; coins and perfect throws build a multiplier. Every stop the city gets meaner (stray dogs that warn before they lunge, puddles, traffic, rain, fog). A run takes a few minutes; your best score, kit upgrades, seven story letters and a daily city stay. The first time you start, a short training round on a small map teaches steering, throwing, last call and traffic; it can be skipped and replayed from the title.
 
 ## How It Works
 
@@ -12,7 +12,7 @@ The music is played live through Web Audio: a night-jazz band (pad, FM electric 
 
 The game is the same four classic scripts as its standalone build (tinkerloom's itch.io and Game Jolt pages), loaded in order and published on `window.LateLine`:
 
-- **`js/core.js`** -- Pure rules: seeded shift city, routes, flags by distance band, throws, stops and stations, rewards, combo, compass, levels, breath, dogs, weather and light, kit, daily run, story letters
+- **`js/core.js`** -- Pure rules: seeded shift city, the training map and its steps, the goal line, routes, flags by distance band, throws, stops and stations, rewards, combo, compass, levels, breath, dogs, weather and light, kit, daily run, story letters
 - **`js/fx.js`** -- Particles, ambient traffic, roofs and windows, neon signs, moths, post-processing
 - **`js/music.js`** -- The procedural night-jazz band and sound effects
 - **`js/game.js`** -- Screens (split-flap title board, shift card, play with camera, the animated courier, last call and the ride between stops, end card, kit, help, pause), lights and drawing, input; fits the canvas to its frame

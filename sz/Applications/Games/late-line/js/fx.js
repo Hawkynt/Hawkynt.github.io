@@ -49,7 +49,7 @@ function makeCars(c, n, seed) {
   for (let i = 0; i < n; i++) {
     const r = hash(seed * 13 + i * 101);
     const at = [Math.floor(r * c.w), Math.floor(hash(seed + i * 7) * c.h)];
-    cars.push({ at, to: null, k: 0, dir: [1, 0], speed: 2.4 + hash(i + seed) * 1.2, hue: i % 3, seed: seed + i * 31, steps: 0 });
+    cars.push({ at, to: null, k: 0, dir: [1, 0], speed: 2.4 + hash(i + seed) * 1.2, hue: i % 5, seed: seed + i * 31, steps: 0 });
   }
   return cars;
 }
@@ -59,7 +59,8 @@ function updateCars(c, cars, dt, onPass) {
       const ex = C.exits(c, car.at), back = [car.at[0] - car.dir[0], car.at[1] - car.dir[1]];
       const fwd = ex.filter((e) => e[0] !== back[0] || e[1] !== back[1]);
       const opts = fwd.length ? fwd : ex;
-      const pick = opts[Math.floor(hash(car.seed + car.steps++ * 17) * opts.length)];
+      // a scripted path first (3.1 training demo car), then the usual wandering
+      const pick = car.path && car.path.length ? car.path.shift() : opts[Math.floor(hash(car.seed + car.steps++ * 17) * opts.length)];
       car.to = pick; car.dir = [pick[0] - car.at[0], pick[1] - car.at[1]]; car.k = 0;
     }
     car.k += dt * car.speed;
