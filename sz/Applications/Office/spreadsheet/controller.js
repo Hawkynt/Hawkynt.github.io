@@ -671,7 +671,7 @@
       catch { return String(val); }
     }
 
-    if (nfmt === 'general') return String(val);
+    if (nfmt === 'general') return FormulaEngine.formatNumberCustom(val, 'General');
 
     const num = typeof val === 'number' ? val : parseFloat(val);
     if (isNaN(num) && nfmt !== 'text') return String(val);
