@@ -108,7 +108,8 @@ test('signed multiplicative operands retain symbolic polynomial analysis', () =>
   ]) {
     const symbolic = trySymbolicPolynomial(expression);
     assert.ok(symbolic, expression);
-    assert.deepEqual(Array.from(symbolic.poly), expected);
+    // IEEE-754 signed zeros represent the same polynomial coefficient.
+    assert.deepEqual(Array.from(symbolic.poly, value => value === 0 ? 0 : value), expected);
     near(evaluate(expression, 3), expected[1] * 3);
   }
 });
