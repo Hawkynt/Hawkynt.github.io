@@ -61,6 +61,8 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can define named ranges and use them in formulas
 - [x] As a user, I can see cell dependencies automatically recalculated when source values change
 - [x] As a user, I can see formula errors displayed (e.g., #ERROR!, #REF!, #DIV/0!)
+- [x] Given a formula divides by a zero-valued divisor (including a blank cell, negative zero or a calculated zero), when evaluated, then the cell displays `#DIV/0!` as a formula error, even if subsequent arithmetic would mask the invalid division.
+- [x] Given a cell has a division-by-zero error, when a dependent formula uses its value, then the same error propagates through references and numeric range calculations; correcting the source allows dependents to recalculate normally. `IFERROR` can recover from the error and `ISERROR` detects it. Ordinary nonzero division and quoted text containing `/` retain their existing behavior.
 - [x] As a user, I can toggle "Show Formulas" mode to see raw formulas instead of values
 - [x] As a user, I can trace precedents and dependents of a formula cell
 - [x] As a user, I can run error checking on formulas
