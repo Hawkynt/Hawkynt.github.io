@@ -47,6 +47,35 @@ A split-pane interface with a form panel on the left (personal info, contact det
 - Icons loaded from Simple Icons CDN with configurable color
 - Toggle social icon visibility from View tab
 
+### Link destinations
+
+Given a signature with contact or social fields, when any of the four templates is rendered, copied as HTML, or exported as HTML, then its web links use absolute HTTP(S) destinations. Copy Text uses the same destinations. The form values are not rewritten.
+
+- Given LinkedIn `janedoe` and Twitter/X `@jane`, then the links are `https://www.linkedin.com/in/janedoe` and `https://x.com/jane`.
+- Given a valid full HTTP(S) URL (including a custom path, query or fragment), then the trimmed URL is kept unchanged; HTML attribute escaping still applies.
+- Given a website such as `example.com`, then its destination is `https://example.com` and its HTML label stays as entered. Explicit host/path social URLs and protocol-relative URLs without a scheme acquire HTTPS too.
+- Given a simple handle, optionally prefixed by one `@`, then the supported platforms use these profile URL prefixes:
+
+  | Platform | Prefix |
+  | --- | --- |
+  | LinkedIn | `https://www.linkedin.com/in/` |
+  | Twitter/X | `https://x.com/` |
+  | GitHub | `https://github.com/` |
+  | Instagram | `https://instagram.com/` |
+  | Facebook | `https://facebook.com/` |
+  | YouTube | `https://youtube.com/@` |
+  | Dribbble | `https://dribbble.com/` |
+  | Behance | `https://behance.net/` |
+  | Medium | `https://medium.com/@` |
+  | Twitch | `https://twitch.tv/` |
+  | TikTok | `https://tiktok.com/@` |
+
+- Stack Overflow accepts a numeric user ID (`https://stackoverflow.com/users/123`) or a profile URL. Mastodon and Discord require an explicit URL: an account address may not identify the actual Mastodon web host, and a Discord username is not an invite or profile URL.
+- Given empty input, an unsupported scheme, or input that cannot be interpreted as a web URL or supported handle, then no web link or plain-text URL is emitted for that field. This is syntax normalization, not an online check that a profile exists.
+- Given social icons are hidden, then HTML omits the social links as before; Copy Text still includes the normalized social destinations.
+
+Reference: [LinkedIn public profile URLs](https://www.linkedin.com/help/linkedin/answer/a522735), [X usernames](https://help.x.com/en/managing-your-account/change-x-handle), [YouTube handles](https://support.google.com/youtubecreatorstudio/answer/11585688), [Mastodon WebFinger](https://docs.joinmastodon.org/spec/webfinger/), [URL constructor](https://developer.mozilla.org/en-US/docs/Web/API/URL/URL).
+
 ### Accent Color
 - Color picker integrated with SZ Desktop color-picker app
 - Manual hex input with validation
