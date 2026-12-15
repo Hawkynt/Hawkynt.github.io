@@ -86,6 +86,13 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can click individual bits in the bit display to toggle them
 - [x] As a user, I can see the decimal point and percent buttons disabled in Programmer mode
 
+#### Keypad acceptance criteria
+
+- Given Programmer mode, when the keypad is displayed, then every visible button has a non-empty label and a calculator action. Unused grid cells are invisible, non-interactive spacers, not buttons or focus targets.
+- Given any of HEX, DEC, OCT or BIN, when that base is selected, then digit keys unavailable in that base remain visibly disabled and labelled; decimal point and percent remain disabled in all four bases.
+- Given the existing eight-column programmer layout, when unused cells are hidden, then the bitwise keys, digits and arithmetic keys retain their grid positions, including the double-width zero key.
+- Given a switch to Standard or Scientific and back to Programmer, then the keypad is rebuilt without blank programmer buttons and enabled controls still perform their existing actions.
+
 ### Mode Switching
 
 - [x] As a user, I can switch modes via the View menu (Standard, Scientific, Programmer)
