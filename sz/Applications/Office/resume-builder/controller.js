@@ -640,6 +640,24 @@
   // -----------------------------------------------------------------------
   // Preview rendering
   // -----------------------------------------------------------------------
+  function renderPreviewLink(url, label = url) {
+    const text = escapeHtml(label);
+    const href = String(url).trim();
+    // Require an explicit allowed scheme before parsing; never resolve relative URLs.
+    if (!/^(?:https?|mailto):/i.test(href) || /[\u0000-\u001f\u007f]/.test(href))
+      return text;
+
+    try {
+      const protocol = new URL(href).protocol;
+      if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'mailto:')
+        return text;
+    } catch (_) {
+      return text;
+    }
+
+    return '<a href="' + escapeHtml(href) + '">' + text + '</a>';
+  }
+
   function renderPreviewHtml() {
     if (!currentTemplate) return '';
     const layout = currentTemplate.previewLayout || 'single-column';
@@ -655,12 +673,12 @@
     if (pi.name) parts.push('<h1>' + escapeHtml(pi.name) + '</h1>');
     if (pi.title) parts.push('<p style="font-size:13px;margin-bottom:4px;"><strong>' + escapeHtml(pi.title) + '</strong></p>');
     const contactItems = [];
-    if (pi.email) contactItems.push('<a href="mailto:' + escapeHtml(pi.email) + '">' + escapeHtml(pi.email) + '</a>');
+    if (pi.email) contactItems.push(renderPreviewLink('mailto:' + pi.email, pi.email));
     if (pi.phone) contactItems.push(escapeHtml(pi.phone));
     if (pi.location) contactItems.push(escapeHtml(pi.location));
-    if (pi.website) contactItems.push('<a href="' + escapeHtml(pi.website) + '">' + escapeHtml(pi.website) + '</a>');
-    if (pi.linkedin) contactItems.push('<a href="' + escapeHtml(pi.linkedin) + '">LinkedIn</a>');
-    if (pi.github) contactItems.push('<a href="' + escapeHtml(pi.github) + '">GitHub</a>');
+    if (pi.website) contactItems.push(renderPreviewLink(pi.website));
+    if (pi.linkedin) contactItems.push(renderPreviewLink(pi.linkedin, 'LinkedIn'));
+    if (pi.github) contactItems.push(renderPreviewLink(pi.github, 'GitHub'));
     if (contactItems.length > 0) parts.push('<p class="contact-line">' + contactItems.join(' &bull; ') + '</p>');
     parts.push('</div>');
 
@@ -764,7 +782,7 @@
             parts.push('<h3>' + escapeHtml(entry.name) + '</h3>');
             if (entry.description) parts.push('<p>' + escapeHtml(entry.description) + '</p>');
             if (entry.technologies) parts.push('<p class="entry-sub">Technologies: ' + escapeHtml(entry.technologies) + '</p>');
-            if (entry.url) parts.push('<p class="entry-sub"><a href="' + escapeHtml(entry.url) + '">' + escapeHtml(entry.url) + '</a></p>');
+            if (entry.url) parts.push('<p class="entry-sub">' + renderPreviewLink(entry.url) + '</p>');
           }
         break;
 
