@@ -65,6 +65,14 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 - [x] As a user, I can see syntax-highlighted expressions in the function list
 - [x] As a user, I can see parse error positions highlighted in the expression
 
+### Parse Error Feedback
+
+- Given a function expression with a parse error (such as `x(` or `foo(x)`), when the expression is entered, the function card immediately displays a readable error message and the parser's location as a one-based character number in the original expression, including leading whitespace.
+- Given a parser error without an exact source position, the message identifies the expression error without inventing a character number.
+- Given the default 700×500 desktop window or a smaller window, when an edited expression becomes invalid, the error is displayed below its editor, can be read without horizontal scrolling and is brought into view within the scrolling function list if necessary.
+- Given an invalid expression, the editor retains its invalid outline and exposes the diagnostic to assistive technology; other functions retain their own independent validation state.
+- Given an invalid expression, when it is corrected, the diagnostic and invalid state are cleared immediately. Recreating a function card preserves its current validation state.
+
 ### Curve Analysis (Kurvendiskussion)
 - [x] As a user, I can see automatically computed roots (zeros) of the function
 - [x] As a user, I can see the y-intercept value
