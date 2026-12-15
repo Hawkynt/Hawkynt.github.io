@@ -39,7 +39,7 @@ function workbook() {
   function recalc(key, sheet = 0) { return set(key, sheets[sheet].cellData[key].raw, sheet); }
   function edit(key, raw, sheet = 0) {
     const result = set(key, raw, sheet);
-    for (const dep of engine.getRecalculationOrder(sheet, key)) recalc(dep.key, dep.sheetIdx);
+    engine.recalculateDependents(sheet, key, dep => recalc(dep.key, dep.sheetIdx));
     active = sheet;
     return result;
   }
@@ -148,4 +148,19 @@ test('a formatting expression reads its own cell without creating a formula depe
   assert.equal(result.value, true);
   assert.equal(result.error, false);
   assert.equal(w.evaluate('ROW()', 'B9', false).value, 9);
+});
+
+test('breaking a conditional cycle restores dependents even when the dependency order changes', () => {
+  const w = workbook();
+  w.edit('A1', 0);
+  w.edit('B1', '=IF(A1,C1,1)');
+  w.edit('C1', '=B1+1');
+  w.edit('D1', '=A1+C1');
+  w.edit('A1', 1);
+  for (const key of ['B1', 'C1', 'D1']) circular(w.sheets[0].cellData[key]);
+  w.edit('A1', 0);
+  for (const [key, expected] of [['B1', 1], ['C1', 2], ['D1', 2]]) {
+    assert.equal(w.sheets[0].cellData[key].value, expected);
+    assert.equal(w.sheets[0].cellData[key].error, false);
+  }
 });
