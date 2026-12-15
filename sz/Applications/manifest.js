@@ -270,7 +270,7 @@
         type: 'iframe',
         entry: 'Office/spreadsheet/index.html',
         width: 800,
-        height: 500,
+        height: 680,
         resizable: true,
         minimizable: true,
         maximizable: true,
