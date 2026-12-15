@@ -10,7 +10,12 @@ const context = vm.createContext({ window: {} });
 const load = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 vm.runInContext(load('formula-engine.js'), context);
 const engine = context.window.SpreadsheetApp.FormulaEngine;
-engine.init({ S: () => ({ namedRanges: {} }) });
+const cells = {};
+engine.init({
+  S: () => ({ namedRanges: {} }),
+  parseKey: key => ({ col: key.charCodeAt(0) - 65, row: Number(key.slice(1)) - 1 }),
+  getCellValue: (col, row) => cells[String.fromCharCode(65 + col) + (row + 1)],
+});
 
 // The controller's pure formatting section does not require the desktop DOM.
 const controller = load('controller.js');
@@ -27,7 +32,9 @@ test('given a General formula cell, display rounds binary noise without changing
   assert.equal(display(result.value), '0.3');
   assert.equal(display(result.value, { numberFmt: 'general' }), '0.3');
   assert.equal(result.value, 0.30000000000000004);
-  const dependent = engine.evaluateFormula('(0.1+0.2)-0.3', 'B1');
+  cells.A1 = result.value;
+  const dependent = engine.evaluateFormula('A1-0.3', 'B1');
+  assert.equal(dependent.error, false);
   assert.equal(dependent.value, (0.1 + 0.2) - 0.3);
 });
 
