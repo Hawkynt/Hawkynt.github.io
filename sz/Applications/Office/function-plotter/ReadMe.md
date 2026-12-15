@@ -50,6 +50,16 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 - [x] As a user, I can use function aliases (ceiling, truncate, arsinh, etc.)
 - [x] As a user, I can use implicit multiplication (e.g., 2x instead of 2*x)
 
+### Expression semantics (issue #195)
+
+- Given `ln(x)`, when evaluated at a positive x, then it equals the existing natural logarithm `log(x)`. The real domain is x > 0.
+- Given `a mod b`, when both operands are finite and b is nonzero, then the result is the mathematical modulo (sign of the divisor, or zero). It has the precedence and left associativity of multiplication/division; the keyword is case-insensitive. Zero divisors yield NaN.
+- Given `|expression|`, when evaluated, then it equals `abs(expression)`. Bars may nest and act as grouped values in implicit multiplication. Unmatched or empty bars are parse errors.
+- Given `expression!`, when evaluated, then it equals Gamma(expression + 1), including non-integer real arguments. Factorial binds tighter than exponentiation and unary signs; repeated postfix factorials apply left to right. Negative integer arguments are poles (NaN); overflow is non-finite.
+- Given any of these expressions, when plotted or analyzed, then the canvas and analysis worker use the same numerical semantics; non-finite results are not plotted. Existing arithmetic, functions, constants, and parameter t remain available. Syntax highlighting recognizes the new notation and the function reference includes ln.
+
+Mathematical references: [NIST DLMF §5.2](https://dlmf.nist.gov/5.2), [§5.5](https://dlmf.nist.gov/5.5), [§5.11](https://dlmf.nist.gov/5.11); [MDN remainder versus modulo](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder).
+
 ### Parametric Families
 - [x] As a user, I can use a parameter "t" in expressions to create curve families
 - [x] As a user, I can specify the parameter range (from, to) and step count for t
