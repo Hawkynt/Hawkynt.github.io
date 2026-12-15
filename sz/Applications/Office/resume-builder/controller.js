@@ -69,6 +69,41 @@
   // -----------------------------------------------------------------------
   // Utility
   // -----------------------------------------------------------------------
+  // WCAG 2.2 relative luminance of the desktop's opaque sRGB colors.
+  function relativeLuminance(rgb) {
+    const [r, g, b] = rgb.map(value => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrastFallback(foreground, background) {
+    const fg = relativeLuminance(foreground);
+    const bg = relativeLuminance(background);
+    if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5)
+      return null;
+    // At least one of black and white reaches AA on every opaque sRGB background.
+    return (bg + 0.05) / 0.05 >= 1.05 / (bg + 0.05) ? '#000' : '#fff';
+  }
+
+  function updateWizardContrast() {
+    // Before the desktop supplies a palette, the CSS fallback colors apply.
+    if (!document.getElementById('sz-theme'))
+      return;
+    const { GDI32 } = SZ.Dlls;
+    const style = document.documentElement.style;
+    function apply(property, foreground, background) {
+      const fallback = contrastFallback(GDI32.GetSysColor(foreground), GDI32.GetSysColor(background));
+      if (fallback)
+        style.setProperty(property, fallback);
+      else
+        style.removeProperty(property);
+    }
+    apply('--resume-active-mode-text', COLOR_HIGHLIGHTTEXT, COLOR_HIGHLIGHT);
+    apply('--resume-step-text', COLOR_BTNTEXT, COLOR_BTNFACE);
+  }
+
   function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -2584,6 +2619,12 @@
     updateCompleteness();
   }
 
+  SZ.Dlls.User32.RegisterWindowProc(msg => {
+    if (msg === WM_THEMECHANGED)
+      updateWizardContrast();
+    return false;
+  });
+  updateWizardContrast();
   init();
 
   // closing with unsaved changes asks to save them first

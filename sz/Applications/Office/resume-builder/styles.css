@@ -32,7 +32,7 @@ body {
   border-image: none;
   border-style: inset;
   background: var(--sz-color-highlight, #316ac5);
-  color: var(--sz-color-highlight-text, #fff);
+  color: var(--resume-active-mode-text, var(--sz-color-highlight-text, #fff));
 }
 
 .toolbar-sep {
@@ -191,7 +191,7 @@ body {
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
-  background: var(--sz-color-button-face);
+  background: var(--sz-color-button-face, #eeede3);
   border-bottom: 1px solid var(--sz-color-button-shadow);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -216,7 +216,7 @@ body {
 
 .wizard-step-label {
   font-size: 10px;
-  color: var(--sz-color-button-text, #000);
+  color: var(--resume-step-text, var(--sz-color-button-text, #000));
   margin-left: 4px;
 }
 
