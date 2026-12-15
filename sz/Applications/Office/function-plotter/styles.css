@@ -441,6 +441,7 @@ details:not([open]) > .panel-toggle::before {
 }
 
 .autocomplete {
+  position: fixed;
   pointer-events: auto;
   padding: 2px;
   min-width: 220px;

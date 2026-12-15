@@ -1072,16 +1072,23 @@ function applyAutocomplete(value) {
   ac.textarea.selectionEnd = caretPosition;
 
   const func = findFunctionById(ac.functionId);
+  const textarea = ac.textarea;
+  let focusTarget = textarea;
   if (func) {
-    func.expression = ac.textarea.value;
+    func.expression = textarea.value;
     parseFunction(func);
+    const index = state.functions.indexOf(func);
     renderFunctionList();
+    focusTarget = functionListEl.querySelectorAll('.expr-input')[index];
     analyzeActiveFunction();
     draw();
   }
 
   hideAutocomplete();
-  ac.textarea.focus();
+  if (focusTarget) {
+    focusTarget.focus();
+    focusTarget.setSelectionRange(caretPosition, caretPosition);
+  }
 }
 
 function updateAutocomplete(func, textarea) {
@@ -1129,10 +1136,11 @@ function updateAutocomplete(func, textarea) {
     })
     .join('');
 
+  // The input and the fixed popup share the app viewport's coordinates.
   const textareaRect = textarea.getBoundingClientRect();
-  const hostRect = canvasHost.getBoundingClientRect();
-  autocompleteEl.style.left = `${textareaRect.left - hostRect.left + 4}px`;
-  autocompleteEl.style.top = `${textareaRect.bottom - hostRect.top + 2}px`;
+  autocompleteEl.style.left = `${textareaRect.left + 4}px`;
+  autocompleteEl.style.top = `${textareaRect.bottom + 2}px`;
+  fnTooltip.hidden = true;
   autocompleteEl.hidden = false;
 
   autocompleteEl.querySelectorAll('.ac-item').forEach(node => {
@@ -1144,6 +1152,11 @@ function updateAutocomplete(func, textarea) {
 }
 
 function showFunctionInfoFromCaret(textarea) {
+  if (!autocompleteEl.hidden) {
+    fnTooltip.hidden = true;
+    return;
+  }
+
   if (!(textarea instanceof HTMLTextAreaElement))
     return;
 
@@ -1574,6 +1587,10 @@ function renderFunctionList() {
     // Tooltip on hover: textarea sits on top of highlight, so we temporarily
     // remove pointer-events from the textarea to find the token underneath.
     textarea.addEventListener('mousemove', (e) => {
+      if (!autocompleteEl.hidden) {
+        fnTooltip.hidden = true;
+        return;
+      }
       textarea.style.pointerEvents = 'none';
       const el = document.elementFromPoint(e.clientX, e.clientY);
       textarea.style.pointerEvents = '';
@@ -2491,7 +2508,16 @@ function bindEvents() {
     draw();
   });
 
-  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', () => {
+    hideAutocomplete();
+    resizeCanvas();
+  });
+
+  document.addEventListener('scroll', (e) => {
+    const textarea = state.autocomplete.textarea;
+    if (textarea && e.target instanceof Element && e.target !== textarea && e.target.contains(textarea))
+      hideAutocomplete();
+  }, true);
 
   // Keyboard shortcuts for expression inputs
   document.addEventListener('keydown', (e) => {
@@ -2543,7 +2569,7 @@ function bindEvents() {
   });
 
   document.addEventListener('click', (e) => {
-    if (!(e.target instanceof HTMLElement) || !autocompleteEl.contains(e.target))
+    if (e.target !== state.autocomplete.textarea && !autocompleteEl.contains(e.target))
       hideAutocomplete();
 
     const target = e.target;
