@@ -421,18 +421,28 @@
   // -----------------------------------------------------------------------
   // Generate & update preview
   // -----------------------------------------------------------------------
-  function generateSignatureHtml() {
-    const d = getData();
+  function generateSignatureHtml(d = getData()) {
     const gen = GENERATORS[d.template] || genClassic;
     return gen(d);
   }
 
   function updatePreview() {
-    const html = generateSignatureHtml();
-    signatureOutput.innerHTML = html;
+    const d = getData();
+    const isSample = !photoBase64 && !textInputs.some(inp => inp.value.trim());
+    const previewData = isSample ? Object.assign({}, d, {
+      name: 'Alex Example',
+      title: 'Project Manager',
+      company: 'Example Company',
+      email: 'alex@example.com'
+    }) : d;
+
+    // Keep sample data out of the form and all copy/export paths.
+    const html = generateSignatureHtml(previewData);
+    signatureOutput.innerHTML = (isSample
+      ? '<p class="email-mock-text">Sample signature — enter your details to replace it.</p>'
+      : '') + html;
 
     // Update mock "From" field
-    const d = getData();
     if (d.email)
       mockFrom.textContent = d.email;
     else if (d.name)
