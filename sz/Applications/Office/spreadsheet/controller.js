@@ -689,15 +689,7 @@
         return '$' + s;
       }
       case 'percent': return (num * 100).toFixed(decimals) + '%';
-      case 'date': case 'time': case 'datetime': {
-        if (typeof val !== 'number' && !Number.isFinite(Number(val))) return String(val);
-        const d = FormulaEngine.serialToDate(num);
-        if (isNaN(d.getTime())) return String(val);
-        const opts = { timeZone: 'UTC' };
-        if (nfmt === 'date') return d.toLocaleDateString(undefined, opts);
-        if (nfmt === 'time') return d.toLocaleTimeString(undefined, opts);
-        return d.toLocaleString(undefined, opts);
-      }
+      case 'date': case 'time': case 'datetime': return FormulaEngine.formatSerialDisplay(val, nfmt);
       case 'scientific': return num.toExponential(decimals);
       case 'fraction': { const whole = Math.floor(Math.abs(num)); const frac = Math.abs(num) - whole; if (frac === 0) return String(num < 0 ? -whole : whole); let bestNum = 0, bestDen = 1, bestErr = frac; for (let d = 1; d <= 100; ++d) { const n = Math.round(frac * d); const err = Math.abs(frac - n / d); if (err < bestErr) { bestErr = err; bestNum = n; bestDen = d; } } const sign = num < 0 ? '-' : ''; return whole ? sign + whole + ' ' + bestNum + '/' + bestDen : sign + bestNum + '/' + bestDen; }
       case 'text': return String(val);
@@ -1310,7 +1302,7 @@
   }
 
   function updateToolbarState() {
-    const fmt = getFormat(activeCell.col, activeCell.row);
+    const fmt = getDisplayFormat(activeCell.col, activeCell.row);
     document.getElementById('btn-bold').classList.toggle('active', !!fmt.bold);
     document.getElementById('btn-italic').classList.toggle('active', !!fmt.italic);
     document.getElementById('btn-underline').classList.toggle('active', !!fmt.underline);
@@ -1439,6 +1431,7 @@
     if (S().inlineCharts.length)
       renderAllInlineCharts();
     formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
+    updateToolbarState();
     // Show array formula braces in formula bar
     const data = S().cellData[cellKey(activeCell.col, activeCell.row)];
     if (data && data.isArray) formulaInput.value = '{' + formulaInput.value + '}';
@@ -5697,7 +5690,7 @@
             document.getElementById('fcp-' + t.dataset.fctab).classList.add('active');
           };
         });
-        const fmt = getFormat(activeCell.col, activeCell.row);
+        const fmt = getDisplayFormat(activeCell.col, activeCell.row);
         document.getElementById('fc-numfmt').value = fmt.numberFmt || 'general';
         document.getElementById('fc-decimals').value = fmt.decimals || 2;
         document.getElementById('fc-halign').value = fmt.align || '';

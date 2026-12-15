@@ -41,6 +41,7 @@ test('Given nested or referenced dates, date parts and arithmetic remain numeric
   assert.equal(evaluate('WEEKDAY(A1)'), 1);
   assert.equal(evaluate('NETWORKDAYS(A1,DATE(2026,12,15))'), 2);
   assert.equal(evaluate('DAY(WORKDAY(A1,1))'), 14);
+  assert.equal(evaluate('WORKDAY(60,1)'), '#NUM!');
   assert.equal(evaluate('DATEVALUE("2026-12-13")'), 46369);
 });
 
@@ -62,8 +63,10 @@ test('Given the local clock, TODAY returns the civil date and NOW includes time'
 test('Given a standalone date formula, its default display format is date, not a raw serial', () => {
   for (const raw of ['=TODAY()', '=date(2026,12,13)', '=DATE(YEAR(A1),12,13)']) {
     assert.equal(engine.getEffectiveFormat(raw, {}).numberFmt, 'date');
-    const date = engine.serialToDate(evaluate(raw.slice(1)));
+    const serial = evaluate(raw.slice(1));
+    const date = engine.serialToDate(serial);
     assert.ok(Number.isFinite(date.getTime()));
+    assert.equal(engine.formatSerialDisplay(serial, engine.getEffectiveFormat(raw, {}).numberFmt), date.toLocaleDateString(undefined, { timeZone: 'UTC' }));
   }
   assert.equal(engine.getEffectiveFormat('=NOW()', {}).numberFmt, 'datetime');
   assert.equal(engine.getEffectiveFormat('=TIME(12,0,0)', {}).numberFmt, 'time');
@@ -72,6 +75,9 @@ test('Given a standalone date formula, its default display format is date, not a
   assert.equal(engine.getEffectiveFormat('=TODAY()', { numberFmt: 'number' }).numberFmt, 'number');
   assert.equal(engine.getEffectiveFormat('=TODAY()', { numberFmt: 'general' }).numberFmt, 'general');
   assert.deepEqual(engine.getEffectiveFormat('=TODAY()', { customFormat: 'yyyy-mm-dd' }), { customFormat: 'yyyy-mm-dd' });
+  assert.equal(engine.formatSerialDisplay(46369, 'date'), new Date(Date.UTC(2026, 11, 13)).toLocaleDateString(undefined, { timeZone: 'UTC' }));
+  assert.equal(engine.formatSerialDisplay(0.5, 'time'), new Date(Date.UTC(1899, 11, 31, 12)).toLocaleTimeString(undefined, { timeZone: 'UTC' }));
+  assert.equal(engine.formatSerialDisplay('plain text', 'date'), 'plain text');
   assert.equal(engine.formatNumberCustom(46369, 'yyyy-mm-dd'), '2026-12-13');
   assert.equal(engine.formatNumberCustom(evaluate('TIME(12,34,56)'), 'hh:mm:ss'), '12:34:56');
 });

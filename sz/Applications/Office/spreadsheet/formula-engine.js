@@ -34,6 +34,17 @@
     return new Date(SERIAL_EPOCH + Math.round((serial - (serial >= 61 ? 1 : 0)) * DAY_MS));
   }
 
+  function formatSerialDisplay(value, format) {
+    const serial = Number(value);
+    if (!Number.isFinite(serial)) return String(value);
+    const date = serialToDate(serial);
+    if (isNaN(date.getTime())) return String(value);
+    const options = { timeZone: 'UTC' };
+    if (format === 'date') return date.toLocaleDateString(undefined, options);
+    if (format === 'time') return date.toLocaleTimeString(undefined, options);
+    return date.toLocaleString(undefined, options);
+  }
+
   function civilDate(date) {
     const result = new Date(0);
     result.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
@@ -396,7 +407,7 @@
       case 'EOMONTH': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); const months = _evalSubNum(p[1], deps, selfKey); d.setUTCMonth(d.getUTCMonth() + months + 1, 0); return String(dateToSerial(d)); }
       case 'EDATE': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); d.setUTCMonth(d.getUTCMonth() + _evalSubNum(p[1], deps, selfKey)); return String(dateToSerial(d)); }
       case 'NETWORKDAYS': { const p = a(); const d1 = serialToDate(_evalSubNum(p[0], deps, selfKey)), d2 = serialToDate(_evalSubNum(p[1], deps, selfKey)); let cnt = 0; const cur = new Date(d1); while (cur <= d2) { const dow = cur.getUTCDay(); if (dow !== 0 && dow !== 6) ++cnt; cur.setUTCDate(cur.getUTCDate() + 1); } return String(cnt); }
-      case 'WORKDAY': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); while (days > 0) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay(); if (dow !== 0 && dow !== 6) --days; } return String(dateToSerial(d)); }
+      case 'WORKDAY': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); if (!Number.isFinite(d.getTime()) || !Number.isFinite(days)) return '"#NUM!"'; while (days > 0) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay(); if (dow !== 0 && dow !== 6) --days; } return String(dateToSerial(d)); }
 
       // ── Logical ──
       case 'IF': { const p = a(); const cond = _evalSub(p[0], deps, selfKey); return (cond && cond !== 0 && cond !== '0' && cond !== '' && cond !== false) ? _cellValueToJS(_evalSub(p[1], deps, selfKey)) : (p.length > 2 ? _cellValueToJS(_evalSub(p[2], deps, selfKey)) : '0'); }
@@ -1227,5 +1238,5 @@
     });
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom, serialToDate, getEffectiveFormat };
+  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom, serialToDate, getEffectiveFormat, formatSerialDisplay };
 })();
