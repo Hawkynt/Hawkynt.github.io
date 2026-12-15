@@ -1312,8 +1312,9 @@
 
   function updateCellStatus() {
     if (isEditing) return;
-    const data = S().cellData[cellKey(activeCell.col, activeCell.row)];
-    statusCell.textContent = data && data.error && data.value === '#CIRC!' ? 'Circular reference' : 'Ready';
+    // Keep the warning visible when Enter or Tab moves away from the edited cell.
+    const circular = Object.values(S().cellData).some(data => data.error && data.value === '#CIRC!');
+    statusCell.textContent = circular ? 'Circular reference' : 'Ready';
   }
 
   function updateStatusSummary() {
