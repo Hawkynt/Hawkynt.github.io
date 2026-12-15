@@ -46,6 +46,17 @@ jobs:
           echo "$count file(s) syntax-checked."
           exit $status
 
+      - name: Test Function Plotter parse error feedback in Chromium
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/function-plotter-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent http://127.0.0.1:8765/ > /dev/null
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=10000 --dump-dom \
+            http://127.0.0.1:8765/sz/Applications/Office/function-plotter/tests/runner.html > /tmp/function-plotter-test.html
+          cat /tmp/function-plotter-test.html
+          grep -q 'data-status="pass"' /tmp/function-plotter-test.html
+
       # The desktop's app versions (sz/Applications/versions.js) are generated
       # from the history; main regenerates them after every push (see
       # publish-versions), so here it only has to run cleanly.
