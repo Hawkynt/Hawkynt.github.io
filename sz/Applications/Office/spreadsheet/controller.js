@@ -1921,7 +1921,7 @@
 
   // ── Keyboard ───────────────────────────────────────────────────────
   document.addEventListener('keydown', (e) => {
-    if (e.target === formulaInput || e.target.closest('.find-panel') || e.target.closest('.dialog')) return;
+    if (e.target === cellRefInput || e.target === formulaInput || e.target.closest('.find-panel') || e.target.closest('.dialog')) return;
     if (isEditing) return;
     if (e.ctrlKey) {
       switch (e.key.toLowerCase()) {
