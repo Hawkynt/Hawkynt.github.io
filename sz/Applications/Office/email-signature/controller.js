@@ -4,25 +4,8 @@
   const SZ = window.SZ || (window.SZ = {});
 
   // -----------------------------------------------------------------------
-  // Social media icon slugs (Simple Icons CDN)
+  // Social media platform labels
   // -----------------------------------------------------------------------
-  const SOCIAL_SLUGS = {
-    linkedin: 'linkedin',
-    twitter: 'x',
-    github: 'github',
-    instagram: 'instagram',
-    facebook: 'facebook',
-    youtube: 'youtube',
-    mastodon: 'mastodon',
-    discord: 'discord',
-    stackoverflow: 'stackoverflow',
-    dribbble: 'dribbble',
-    behance: 'behance',
-    medium: 'medium',
-    twitch: 'twitch',
-    tiktok: 'tiktok'
-  };
-
   const SOCIAL_LABELS = {
     linkedin: 'LinkedIn',
     twitter: 'Twitter / X',
@@ -45,14 +28,6 @@
   // -----------------------------------------------------------------------
   function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function socialIconImg(slug, color, size) {
-    const s = size || 16;
-    const c = (color || '#333333').replace('#', '');
-    return '<img src="https://cdn.simpleicons.org/' + encodeURIComponent(slug) + '/' + c +
-      '" alt="' + escapeHtml(slug) + '" width="' + s + '" height="' + s +
-      '" style="display:inline-block;vertical-align:middle;width:' + s + 'px;height:' + s + 'px;">';
   }
 
   function showTooltip(text, x, y) {
@@ -120,7 +95,7 @@
   let photoBase64 = '';
   let currentTemplate = 'classic';
   let accentColor = '#3a6ea5';
-  let showSocialIcons = true;
+  let showSocialLinks = true;
   let showPhoto = true;
   let photoFrame = 'circle';
 
@@ -162,13 +137,13 @@
   // Signature generators (HTML table-based, inline styles only)
   // -----------------------------------------------------------------------
 
-  function buildSocialLinks(d, iconColor) {
-    if (!showSocialIcons) return [];
+  function buildSocialLinks(d, color) {
+    if (!showSocialLinks) return [];
     const links = [];
-    const keys = Object.keys(SOCIAL_SLUGS);
+    const keys = Object.keys(SOCIAL_LABELS);
     for (const key of keys) {
       if (d[key])
-        links.push({ url: d[key], icon: socialIconImg(SOCIAL_SLUGS[key], iconColor), label: SOCIAL_LABELS[key] || key });
+        links.push({ url: d[key], label: SOCIAL_LABELS[key], color });
     }
     return links;
   }
@@ -177,8 +152,8 @@
     if (!links.length) return '';
     const gap = spacing || 8;
     return links.map((l, i) =>
-      '<a href="' + escapeHtml(l.url) + '" target="_blank" title="' + escapeHtml(l.label) + '" style="display:inline-block;text-decoration:none;' + (i > 0 ? 'margin-left:' + gap + 'px;' : '') + '">' + l.icon + '</a>'
-    ).join('');
+      '<a href="' + escapeHtml(l.url) + '" target="_blank" title="' + escapeHtml(l.label) + '" style="display:inline-block;color:' + escapeHtml(l.color) + ';font-size:12px;text-decoration:underline;' + (i > 0 ? 'margin-left:' + gap + 'px;' : '') + '">' + escapeHtml(l.label) + '</a>'
+    ).join(' ');
   }
 
   function contactLine(icon, value, href) {
@@ -459,9 +434,9 @@
     if (d.phone) lines.push('Phone: ' + d.phone);
     if (d.mobile) lines.push('Mobile: ' + d.mobile);
     if (d.website) lines.push('Web: ' + d.website);
-    for (const key of Object.keys(SOCIAL_SLUGS)) {
+    for (const key of Object.keys(SOCIAL_LABELS)) {
       if (d[key])
-        lines.push((SOCIAL_LABELS[key] || key) + ': ' + d[key]);
+        lines.push(SOCIAL_LABELS[key] + ': ' + d[key]);
     }
     return lines.join('\n');
   }
@@ -817,7 +792,7 @@
   const rbShowSocial = document.getElementById('rb-show-social');
   if (rbShowSocial)
     rbShowSocial.addEventListener('change', function() {
-      showSocialIcons = this.checked;
+      showSocialLinks = this.checked;
       updatePreview();
     });
 
