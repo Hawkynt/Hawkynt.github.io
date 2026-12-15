@@ -111,8 +111,17 @@ No build step. Open `index.html` directly in a browser or launch from the SZ des
 
 ### Testing
 
+The wizard contrast regression uses the existing SZ Playwright dependency.
+From `sz/`, run:
+
+```sh
+npm ci
+npx playwright install chromium
+node --test Applications/Office/resume-builder/tests/wizard-contrast.test.js
+```
+
 Browser-based manual verification:
-1. Open Resume Builder from Start Menu
+1. Open Resume Builder from Start Menu (default LUNAX skin); verify the selected mode and step counter meet the contrast requirement
 2. Wizard: select template, fill personal info, experience, education, skills, finish
 3. Form mode: all sections as collapsible fieldsets, live preview updates
 4. Switch templates: preview layout changes
