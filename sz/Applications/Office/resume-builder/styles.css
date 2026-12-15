@@ -28,8 +28,11 @@ body {
 }
 
 .toolbar button.active {
-  background: var(--sz-color-highlight);
-  color: var(--sz-color-highlight-text);
+  /* A filled skin border image would cover the selection background. */
+  border-image: none;
+  border-style: inset;
+  background: var(--sz-color-highlight, #316ac5);
+  color: var(--sz-color-highlight-text, #fff);
 }
 
 .toolbar-sep {
@@ -213,7 +216,7 @@ body {
 
 .wizard-step-label {
   font-size: 10px;
-  color: var(--sz-color-gray-text);
+  color: var(--sz-color-button-text, #000);
   margin-left: 4px;
 }
 
