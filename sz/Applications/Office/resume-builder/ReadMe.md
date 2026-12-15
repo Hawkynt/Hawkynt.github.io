@@ -45,6 +45,14 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 ### Completeness and Validation
 - [x] As a user, I can see a completeness score with warnings for missing fields (name, email, phone, summary length, experience/education/skills) so that I know what to improve
 
+### Website Preview Links
+
+- Given a Website containing a bare domain (such as `example.com/jane`), when the preview renders, then its link destination is the absolute HTTPS URL `https://example.com/jane` while its visible label remains the entered value.
+- Given an explicitly qualified Website URL, when the preview renders, then its existing destination is not prefixed with HTTPS again.
+- Given a bare domain with a path, query or fragment, when the preview renders, then those components are retained and HTML escaping is applied to the destination and label.
+- Given a relative path, fragment, or other non-domain value, when the preview renders, then it is not interpreted as a bare domain. This normalization does not define the policy for allowed link schemes.
+- Given a Website value, when editing, saving or exporting the resume, then the original value remains unchanged; normalization applies only to the preview destination.
+
 ### File Operations
 - [x] As a user, I can create a new resume (Ctrl+N) so that I start fresh
 - [x] As a user, I can open an existing resume file (Ctrl+O) so that I can continue editing
