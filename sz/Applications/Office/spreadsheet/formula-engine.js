@@ -165,7 +165,8 @@
 
   function _resolveAllFunctions(expr, deps, selfKey) {
     for (let iter = 0; iter < 80; ++iter) {
-      const match = expr.match(/([A-Z_][A-Z0-9_.]*)\s*\(([^()]*)\)/i);
+      const matches = expr.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|([A-Z_][A-Z0-9_.]*)\s*\(((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^()"'])*)\)/gi);
+      const match = [...matches].find(m => m[1]);
       if (!match) break;
       const fn = match[1].toUpperCase();
       const args = match[2];
@@ -212,7 +213,7 @@
     for (const part of parts) {
       const trimmed = part.trim();
       if (!trimmed) continue;
-      const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+      const rangeMatch = trimmed.match(/^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/i);
       if (rangeMatch) {
         const c1 = _colIndex(rangeMatch[1].toUpperCase());
         const r1 = parseInt(rangeMatch[2], 10) - 1;
@@ -240,7 +241,7 @@
 
   function _getRangeArray(rangeStr, deps, selfKey) {
     const trimmed = rangeStr.trim();
-    const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+    const rangeMatch = trimmed.match(/^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/i);
     if (!rangeMatch) return [];
     const c1 = _colIndex(rangeMatch[1].toUpperCase());
     const r1 = parseInt(rangeMatch[2], 10) - 1;
