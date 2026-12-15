@@ -18,6 +18,50 @@
     _setActiveSheetIdx = ctx.setActiveSheetIdx;
   }
 
+  // Serial dates describe civil calendar days, not instants in a timezone.
+  const DAY_MS = 86400000;
+  const SERIAL_EPOCH = Date.UTC(1899, 11, 31);
+  const LEAP_CUTOFF = Date.UTC(1900, 2, 1);
+
+  function dateToSerial(date) {
+    const ms = date.getTime();
+    return (ms - SERIAL_EPOCH) / DAY_MS + (ms >= LEAP_CUTOFF ? 1 : 0);
+  }
+
+  function serialToDate(serial) {
+    // Excel reserves 60 for the nonexistent 1900-02-29.
+    if (serial >= 60 && serial < 61) return new Date(NaN);
+    return new Date(SERIAL_EPOCH + Math.round((serial - (serial >= 61 ? 1 : 0)) * DAY_MS));
+  }
+
+  function civilDate(date) {
+    const result = new Date(0);
+    result.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+    result.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+    return result;
+  }
+
+  function getEffectiveFormat(raw, fmt) {
+    if (fmt.numberFmt || fmt.customFormat || typeof raw !== 'string') return fmt;
+    const match = raw.match(/^\s*=\s*(TODAY|DATE|DATEVALUE|EDATE|EOMONTH|WORKDAY|NOW|TIME|TIMEVALUE)\s*\(/i);
+    if (!match) return fmt;
+    // Only the outermost, complete function controls the default format.
+    let depth = 1, quote = '';
+    for (let i = match[0].length; i < raw.length; ++i) {
+      const ch = raw[i];
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '(') ++depth;
+      else if (ch === ')' && --depth === 0) {
+        if (raw.slice(i + 1).trim()) return fmt;
+        const name = match[1].toUpperCase();
+        return Object.assign({}, fmt, { numberFmt: name === 'NOW' ? 'datetime' : name.startsWith('TIME') ? 'time' : 'date' });
+      }
+    }
+    return fmt;
+  }
+
   // ── Formula engine ─────────────────────────────────────────────────
   function evaluateFormula(expr, selfKey) {
     const deps = [];
@@ -334,25 +378,25 @@
       case 'T': { const v = _evalSub(args, deps, selfKey); return typeof v === 'string' ? '"' + v + '"' : '""'; }
 
       // ── Date/Time ──
-      case 'NOW': return String(Date.now());
-      case 'TODAY': { const d = new Date(); d.setHours(0, 0, 0, 0); return String(d.getTime()); }
-      case 'DATE': { const p = a(); return String(new Date(_evalSubNum(p[0], deps, selfKey), _evalSubNum(p[1], deps, selfKey) - 1, _evalSubNum(p[2], deps, selfKey)).getTime()); }
-      case 'TIME': { const p = a(); return String((_evalSubNum(p[0], deps, selfKey) * 3600 + _evalSubNum(p[1], deps, selfKey) * 60 + _evalSubNum(p[2], deps, selfKey)) * 1000); }
-      case 'YEAR': return String(new Date(_evalSubNum(args, deps, selfKey)).getFullYear());
-      case 'MONTH': return String(new Date(_evalSubNum(args, deps, selfKey)).getMonth() + 1);
-      case 'DAY': return String(new Date(_evalSubNum(args, deps, selfKey)).getDate());
-      case 'HOUR': return String(new Date(_evalSubNum(args, deps, selfKey)).getHours());
-      case 'MINUTE': return String(new Date(_evalSubNum(args, deps, selfKey)).getMinutes());
-      case 'SECOND': return String(new Date(_evalSubNum(args, deps, selfKey)).getSeconds());
-      case 'WEEKDAY': return String(new Date(_evalSubNum(args, deps, selfKey)).getDay() + 1);
-      case 'WEEKNUM': { const d = new Date(_evalSubNum(args, deps, selfKey)); const start = new Date(d.getFullYear(), 0, 1); return String(Math.ceil(((d - start) / 86400000 + start.getDay() + 1) / 7)); }
-      case 'DATEDIF': { const p = a(); const d1 = new Date(_evalSubNum(p[0], deps, selfKey)), d2 = new Date(_evalSubNum(p[1], deps, selfKey)); const unit = _evalSubStr(p[2], deps, selfKey).toUpperCase(); if (unit === 'D') return String(Math.floor((d2 - d1) / 86400000)); if (unit === 'M') return String((d2.getFullYear() - d1.getFullYear()) * 12 + d2.getMonth() - d1.getMonth()); if (unit === 'Y') return String(d2.getFullYear() - d1.getFullYear()); return '0'; }
-      case 'DATEVALUE': return String(new Date(_evalSubStr(args, deps, selfKey)).getTime() || 0);
-      case 'TIMEVALUE': { const p = _evalSubStr(args, deps, selfKey).split(':'); return String(((Number(p[0]) || 0) * 3600 + (Number(p[1]) || 0) * 60 + (Number(p[2]) || 0)) * 1000); }
-      case 'EOMONTH': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); const months = _evalSubNum(p[1], deps, selfKey); d.setMonth(d.getMonth() + months + 1, 0); return String(d.getTime()); }
-      case 'EDATE': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); d.setMonth(d.getMonth() + _evalSubNum(p[1], deps, selfKey)); return String(d.getTime()); }
-      case 'NETWORKDAYS': { const p = a(); const d1 = new Date(_evalSubNum(p[0], deps, selfKey)), d2 = new Date(_evalSubNum(p[1], deps, selfKey)); let cnt = 0; const cur = new Date(d1); while (cur <= d2) { const dow = cur.getDay(); if (dow !== 0 && dow !== 6) ++cnt; cur.setDate(cur.getDate() + 1); } return String(cnt); }
-      case 'WORKDAY': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); while (days > 0) { d.setDate(d.getDate() + 1); const dow = d.getDay(); if (dow !== 0 && dow !== 6) --days; } return String(d.getTime()); }
+      case 'NOW': return String(dateToSerial(civilDate(new Date())));
+      case 'TODAY': return String(Math.floor(dateToSerial(civilDate(new Date()))));
+      case 'DATE': { const p = a(); let year = Math.trunc(_evalSubNum(p[0], deps, selfKey)); if (year >= 0 && year < 1900) year += 1900; const d = new Date(0); d.setUTCFullYear(year, Math.trunc(_evalSubNum(p[1], deps, selfKey)) - 1, Math.trunc(_evalSubNum(p[2], deps, selfKey))); return String(dateToSerial(d)); }
+      case 'TIME': { const p = a(); return String((_evalSubNum(p[0], deps, selfKey) * 3600 + _evalSubNum(p[1], deps, selfKey) * 60 + _evalSubNum(p[2], deps, selfKey)) / 86400); }
+      case 'YEAR': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCFullYear());
+      case 'MONTH': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCMonth() + 1);
+      case 'DAY': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCDate());
+      case 'HOUR': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCHours());
+      case 'MINUTE': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCMinutes());
+      case 'SECOND': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCSeconds());
+      case 'WEEKDAY': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCDay() + 1);
+      case 'WEEKNUM': { const d = serialToDate(_evalSubNum(args, deps, selfKey)); const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return String(Math.ceil(((d - start) / 86400000 + start.getUTCDay() + 1) / 7)); }
+      case 'DATEDIF': { const p = a(); const d1 = serialToDate(_evalSubNum(p[0], deps, selfKey)), d2 = serialToDate(_evalSubNum(p[1], deps, selfKey)); const unit = _evalSubStr(p[2], deps, selfKey).toUpperCase(); if (unit === 'D') return String(Math.floor((d2 - d1) / 86400000)); if (unit === 'M') return String((d2.getUTCFullYear() - d1.getUTCFullYear()) * 12 + d2.getUTCMonth() - d1.getUTCMonth()); if (unit === 'Y') return String(d2.getUTCFullYear() - d1.getUTCFullYear()); return '0'; }
+      case 'DATEVALUE': { const text = _evalSubStr(args, deps, selfKey); const d = new Date(text); return String(Math.floor(dateToSerial(/^\d{4}-\d{2}-\d{2}$/.test(text) ? d : civilDate(d))) || 0); }
+      case 'TIMEVALUE': { const p = _evalSubStr(args, deps, selfKey).split(':'); return String(((Number(p[0]) || 0) * 3600 + (Number(p[1]) || 0) * 60 + (Number(p[2]) || 0)) / 86400); }
+      case 'EOMONTH': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); const months = _evalSubNum(p[1], deps, selfKey); d.setUTCMonth(d.getUTCMonth() + months + 1, 0); return String(dateToSerial(d)); }
+      case 'EDATE': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); d.setUTCMonth(d.getUTCMonth() + _evalSubNum(p[1], deps, selfKey)); return String(dateToSerial(d)); }
+      case 'NETWORKDAYS': { const p = a(); const d1 = serialToDate(_evalSubNum(p[0], deps, selfKey)), d2 = serialToDate(_evalSubNum(p[1], deps, selfKey)); let cnt = 0; const cur = new Date(d1); while (cur <= d2) { const dow = cur.getUTCDay(); if (dow !== 0 && dow !== 6) ++cnt; cur.setUTCDate(cur.getUTCDate() + 1); } return String(cnt); }
+      case 'WORKDAY': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); while (days > 0) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay(); if (dow !== 0 && dow !== 6) --days; } return String(dateToSerial(d)); }
 
       // ── Logical ──
       case 'IF': { const p = a(); const cond = _evalSub(p[0], deps, selfKey); return (cond && cond !== 0 && cond !== '0' && cond !== '' && cond !== false) ? _cellValueToJS(_evalSub(p[1], deps, selfKey)) : (p.length > 2 ? _cellValueToJS(_evalSub(p[2], deps, selfKey)) : '0'); }
@@ -1157,37 +1201,31 @@
   }
 
   function _formatDateTime(num, fmt) {
-    const d = new Date(num);
+    const d = serialToDate(num);
     if (isNaN(d.getTime())) return String(num);
-    let result = fmt;
-    const h12 = /AM\/PM|am\/pm/i.test(result);
-    let hours = d.getHours();
-    let ampm = '';
-    if (h12) {
-      ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12 || 12;
-    }
-    result = result.replace(/yyyy/gi, String(d.getFullYear()));
-    result = result.replace(/yy/gi, String(d.getFullYear()).slice(-2));
-    result = result.replace(/mmmm/gi, ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]);
-    result = result.replace(/mmm/gi, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);
-    result = result.replace(/dd/gi, String(d.getDate()).padStart(2, '0'));
-    result = result.replace(/\bd\b/gi, String(d.getDate()));
-    // Handle mm for minutes vs months: mm after hh or before ss = minutes
-    result = result.replace(/hh/gi, String(hours).padStart(2, '0'));
-    result = result.replace(/\bh\b/gi, String(hours));
-    // mm after h or before s = minutes
-    result = result.replace(/(h[h ]?)(mm)/gi, (_, prefix, mm) => prefix + String(d.getMinutes()).padStart(2, '0'));
-    result = result.replace(/(mm)([ ]?s)/gi, (_, mm, suffix) => String(d.getMinutes()).padStart(2, '0') + suffix);
-    // Remaining mm = month
-    result = result.replace(/mm/gi, String(d.getMonth() + 1).padStart(2, '0'));
-    result = result.replace(/\bm\b/gi, String(d.getMonth() + 1));
-    result = result.replace(/ss/gi, String(d.getSeconds()).padStart(2, '0'));
-    result = result.replace(/\bs\b/gi, String(d.getSeconds()));
-    result = result.replace(/AM\/PM/gi, ampm);
-    result = result.replace(/"([^"]*)"/g, '$1');
-    return result;
+    const h12 = /AM\/PM/i.test(fmt);
+    const hour = d.getUTCHours();
+    const hours = h12 ? hour % 12 || 12 : hour;
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return fmt.replace(/"([^"]*)"|AM\/PM|yyyy|yy|mmmm|mmm|mm|m|dd|d|hh|h|ss|s/gi, (token, literal, offset) => {
+      if (literal !== undefined) return literal;
+      let value;
+      switch (token.toLowerCase()) {
+        case 'am/pm': return hour >= 12 ? 'PM' : 'AM';
+        case 'yyyy': return String(d.getUTCFullYear());
+        case 'yy': return String(d.getUTCFullYear()).slice(-2);
+        case 'mmmm': return months[d.getUTCMonth()];
+        case 'mmm': return months[d.getUTCMonth()].slice(0, 3);
+        case 'm': case 'mm':
+          value = /h+[: ]*$/i.test(fmt.slice(0, offset)) || /^[: ]*s/i.test(fmt.slice(offset + token.length)) ? d.getUTCMinutes() : d.getUTCMonth() + 1;
+          break;
+        case 'd': case 'dd': value = d.getUTCDate(); break;
+        case 'h': case 'hh': value = hours; break;
+        case 's': case 'ss': value = d.getUTCSeconds(); break;
+      }
+      return String(value).padStart(token.length, '0');
+    });
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom };
+  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom, serialToDate, getEffectiveFormat };
 })();
