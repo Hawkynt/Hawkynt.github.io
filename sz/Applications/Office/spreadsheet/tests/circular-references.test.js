@@ -43,7 +43,7 @@ function workbook() {
     active = sheet;
     return result;
   }
-  return { set, recalc, edit, sheets, active: () => active };
+  return { set, recalc, edit, sheets, evaluate: engine.evaluateFormula, active: () => active };
 }
 
 function circular(result) {
@@ -139,4 +139,13 @@ test('editing a cross-sheet loop updates both sheets and clears the error', () =
   w.edit('A1', 7, 1);
   assert.equal(w.sheets[0].cellData.A1.value, 8);
   assert.equal(w.sheets[0].cellData.A1.error, false);
+});
+
+test('a formatting expression reads its own cell without creating a formula dependency', () => {
+  const w = workbook();
+  w.set('B9', 5);
+  const result = w.evaluate('B9>0', 'B9', false);
+  assert.equal(result.value, true);
+  assert.equal(result.error, false);
+  assert.equal(w.evaluate('ROW()', 'B9', false).value, 9);
 });
