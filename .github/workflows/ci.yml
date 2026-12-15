@@ -46,6 +46,9 @@ jobs:
           echo "$count file(s) syntax-checked."
           exit $status
 
+      - name: Test Spreadsheet default window layout
+        run: node --test sz/Applications/Office/spreadsheet/tests/layout.test.js
+
       # The desktop's app versions (sz/Applications/versions.js) are generated
       # from the history; main regenerates them after every push (see
       # publish-versions), so here it only has to run cleanly.
