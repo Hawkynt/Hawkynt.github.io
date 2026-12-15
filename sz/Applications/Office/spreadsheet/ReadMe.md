@@ -159,6 +159,7 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can redo undone changes (Ctrl+Y)
 
 ### User Interface
+- [x] As a user, I can see at least 15 complete worksheet rows at the default window size on a 1280 × 800 desktop, at 100% zoom, without collapsing the ribbon or resizing the window.
 - [x] As a user, I can use a ribbon toolbar organized into tabs (Home, Insert, Formulas, Data, Format)
 - [x] As a user, I can use a File menu for file operations (New, Open, Save, Import, Export)
 - [x] As a user, I can see the current cell reference and formula in the formula bar
@@ -170,6 +171,11 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can insert hyperlinks into cells with clickable behavior
 - [x] As a user, I can add and view cell comments with a red triangle indicator
 - [x] As a user, I can zoom in/out from 25% to 500% using the zoom slider in the status bar
+
+### Default Window Layout
+Given a fresh desktop with a 1280 × 800 viewport, when I launch Spreadsheet at its default size, then at least 15 complete data rows (excluding column headers and partially clipped rows) are visible at 100% zoom. The ribbon, formula bar and sheet/status bar remain visible and usable. The requested window size is 800 × 680 CSS pixels; smaller screens retain the desktop's existing window-fitting behavior.
+
+Browser regression: `node sz/Applications/Games/e2e/run.js spreadsheet-layout` (requires a Chromium-family browser as described by the existing e2e driver).
 
 ### Context Menu
 - [x] As a user, I can right-click a cell to access a context menu with Cut, Copy, Paste, Delete, Insert Row/Column, Sort Ascending/Descending
