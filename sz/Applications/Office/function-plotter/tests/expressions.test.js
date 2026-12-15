@@ -92,7 +92,10 @@ test('malformed new syntax is rejected, ordinary expressions remain valid', () =
   assert.equal(trySymbolicPolynomial('x!'), null);
   assert.equal(trySymbolicPolynomial('x mod 2'), null);
   assert.equal(trySymbolicPolynomial('|x|'), null);
-  assert.deepEqual(Array.from(trySymbolicPolynomial('2x+1')), [1, 2]);
+  assert.deepEqual(Array.from(trySymbolicPolynomial('2x+1').poly), [1, 2]);
+  near(evaluate('-x^2', 3), -9);
+  assert.deepEqual(Array.from(trySymbolicPolynomial('-x^2').poly), [0, 0, -1]);
+  assert.deepEqual(Array.from(trySymbolicPolynomial('x**2').poly), [0, 0, 1]);
 });
 
 test('the real analysis worker processes the compiled notation', () => {
