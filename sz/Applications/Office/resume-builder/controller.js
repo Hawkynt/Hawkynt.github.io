@@ -73,6 +73,23 @@
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function normalizeWebsiteUrl(value) {
+    const url = String(value).trim();
+    // Only infer a scheme for a dotted hostname, not a path or another scheme.
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?(?::[0-9]+)?(?:[/?#]|$)/i.test(url))
+      return value;
+    if (/[\s\u0000-\u001f\u007f]/.test(url))
+      return value;
+
+    const absolute = 'https://' + url;
+    try {
+      new URL(absolute);
+      return absolute;
+    } catch (_) {
+      return value;
+    }
+  }
+
   function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
   }
@@ -658,7 +675,7 @@
     if (pi.email) contactItems.push('<a href="mailto:' + escapeHtml(pi.email) + '">' + escapeHtml(pi.email) + '</a>');
     if (pi.phone) contactItems.push(escapeHtml(pi.phone));
     if (pi.location) contactItems.push(escapeHtml(pi.location));
-    if (pi.website) contactItems.push('<a href="' + escapeHtml(pi.website) + '">' + escapeHtml(pi.website) + '</a>');
+    if (pi.website) contactItems.push('<a href="' + escapeHtml(normalizeWebsiteUrl(pi.website)) + '">' + escapeHtml(pi.website) + '</a>');
     if (pi.linkedin) contactItems.push('<a href="' + escapeHtml(pi.linkedin) + '">LinkedIn</a>');
     if (pi.github) contactItems.push('<a href="' + escapeHtml(pi.github) + '">GitHub</a>');
     if (contactItems.length > 0) parts.push('<p class="contact-line">' + contactItems.join(' &bull; ') + '</p>');
