@@ -197,6 +197,11 @@ body.mode-programmer #button-area {
   grid-column: span 2;
 }
 
+/* Keep empty keypad cells in the grid without rendering button chrome. */
+.keypad-spacer {
+  visibility: hidden;
+}
+
 /* ---- Bit toggle display ---- */
 #bit-display {
   margin-top: 4px;

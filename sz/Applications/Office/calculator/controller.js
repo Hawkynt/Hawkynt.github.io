@@ -756,7 +756,7 @@
   // Button definitions and building
   // -----------------------------------------------------------------------
 
-  // Each button: { label, action, value?, cls?, span?, disabled? }
+  // Each grid cell: { spacer: true } or { label, action, value?, cls?, span?, disabled? }
   function getStandardButtons() {
     return [
       // Row 1: Memory
@@ -920,7 +920,7 @@
       { label: 'ROL', action: 'bitwise-binary', value: 'ROL', cls: 'prog' },
       { label: 'ROR', action: 'bitwise-binary', value: 'ROR', cls: 'prog' },
       { label: 'mod', action: 'operator', value: 'mod', cls: 'prog' },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
+      { spacer: true },
       { label: 'D', action: 'digit', value: 'D', cls: 'hex-digit', id: 'hex-d' },
       { label: 'E', action: 'digit', value: 'E', cls: 'hex-digit', id: 'hex-e' },
       { label: 'F', action: 'digit', value: 'F', cls: 'hex-digit', id: 'hex-f' },
@@ -929,10 +929,10 @@
 
     // Row 4: empty + 7 8 9 -
     rows.push(
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
@@ -941,10 +941,10 @@
 
     // Row 5: empty + 4 5 6 +
     rows.push(
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
@@ -953,10 +953,10 @@
 
     // Row 6: empty + 1 2 3 =
     rows.push(
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
@@ -965,10 +965,10 @@
 
     // Row 7: empty + 0 (span 2) . =
     rows.push(
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
-      { label: '', action: 'none', cls: 'prog', disabled: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
+      { spacer: true },
       { label: '0', action: 'digit', value: '0', span: 2 },
       { label: '.', action: 'decimal', disabled: true },
       { label: '%', action: 'percent', cls: 'op', disabled: true },
@@ -988,6 +988,14 @@
     }
 
     for (const def of buttons) {
+      if (def.spacer) {
+        const spacer = document.createElement('span');
+        spacer.className = 'keypad-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        buttonArea.appendChild(spacer);
+        continue;
+      }
+
       const btn = document.createElement('button');
       btn.className = 'btn';
       if (def.cls)
