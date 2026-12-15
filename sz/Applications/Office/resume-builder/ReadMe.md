@@ -41,7 +41,9 @@ background actually behind it ([WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/
 The selected mode must remain visually distinct, including when a desktop
 skin draws buttons using a filled border image. Switching modes and advancing
 steps must preserve the same readability; normal inactive buttons retain
-their skin styling.
+their skin styling. When a skin's preferred foreground is below 4.5:1,
+use the higher-contrast black or white foreground on the existing skin
+background. Reevaluate the contrast when the desktop changes themes.
 
 ### Resume Content
 - [x] As a user, I can enter personal information (name, title, email, phone, location, website, LinkedIn, GitHub) so that my contact details appear on the resume
