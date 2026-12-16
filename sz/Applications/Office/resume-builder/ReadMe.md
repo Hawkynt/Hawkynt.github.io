@@ -32,6 +32,19 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 - [x] As a user, I can use a form mode with collapsible fieldsets for direct editing so that I can quickly jump to any section
 - [x] As a user, I can collapse and expand form sections by clicking section headers so that I can focus on one area at a time
 
+### Wizard contrast
+
+Given Resume Builder in Wizard mode at the default window size, when the
+active Wizard toggle and the current "Step n of m" indicator are displayed,
+then their text must have a contrast ratio of at least 4.5:1 against the
+background actually behind it ([WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)).
+The selected mode must remain visually distinct, including when a desktop
+skin draws buttons using a filled border image. Switching modes and advancing
+steps must preserve the same readability; normal inactive buttons retain
+their skin styling. When a skin's preferred foreground is below 4.5:1,
+use the higher-contrast black or white foreground on the existing skin
+background. Reevaluate the contrast when the desktop changes themes.
+
 ### Resume Content
 - [x] As a user, I can enter personal information (name, title, email, phone, location, website, LinkedIn, GitHub) so that my contact details appear on the resume
 - [x] As a user, I can add work experience entries with dates, location, and bullet-point descriptions so that my job history is documented
@@ -44,6 +57,49 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 
 ### Completeness and Validation
 - [x] As a user, I can see a completeness score with warnings for missing fields (name, email, phone, summary length, experience/education/skills) so that I know what to improve
+
+### Preview Link Safety
+
+- Given a link entered in a resume field or loaded from Markdown, when any resume template renders the preview, then only valid absolute URLs with an explicit `http:`, `https:` or `mailto:` scheme may become clickable links (with bare Website domains promoted to `https://`).
+- Given an unsupported, relative, malformed or script URL (including mixed case, whitespace/control-character variants and HTML entity lookalikes), when the preview renders, then its label remains escaped, non-clickable text with no link destination.
+- Given a supported URL, when the preview renders, then its existing label and destination remain available, with HTML attribute and text escaping applied independently. Ordinary email addresses still produce `mailto:` links.
+- Given a rejected URL, when the user edits, saves or exports the resume, then the original field value remains intact; validation is applied at the preview boundary, not during import or editing. Fields already displayed as text (such as reference email and certification details) do not gain links.
+
+The preview follows the [WHATWG URL Standard](https://url.spec.whatwg.org/) for parsing and the [OWASP XSS prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) for allowlisting URL schemes and escaping HTML attributes.
+
+### Website Preview Links
+
+- Given a Website containing a bare domain (such as `example.com/jane`), when the preview renders, then its link destination is the absolute HTTPS URL `https://example.com/jane` while its visible label remains the entered value.
+- Given an explicitly qualified Website URL, when the preview renders, then its existing destination is not prefixed with HTTPS again.
+- Given a bare domain with a path, query or fragment, when the preview renders, then those components are retained and HTML escaping is applied to the destination and label.
+- Given a relative path, fragment, or other non-domain value, when the preview renders, then it is not interpreted as a bare domain. This normalization does not define the policy for allowed link schemes.
+- Given a Website value, when editing, saving or exporting the resume, then the original value remains unchanged; normalization applies only to the preview destination.
+
+#### Contact and link format validation (#203)
+
+Validation is advisory and applies to Personal Information (Email, Website, LinkedIn,
+GitHub), Certifications (URL), Projects (URL), and References (Email). Wizard and form
+mode use the same rules.
+
+- Given an empty email or link field, when it is displayed or cleared, then no format
+  error is shown; the existing completeness checks for missing contact details still apply.
+- Given a non-empty email, when it is displayed or edited, then a single address with
+  a valid HTML email-style local part and domain is accepted; malformed addresses or
+  address lists show an inline example of the expected format.
+- Given a non-empty link, when it is displayed or edited, then an absolute HTTP or
+  HTTPS URL with a host is accepted; missing schemes, malformed URLs and other schemes
+  show an inline example of the expected format. A link is not fetched to check it.
+- Given an invalid field, when it is corrected, then its invalid state and associated
+  hint disappear immediately. Invalid fields have a visible border, text hint and
+  accessible invalid state; re-rendering an existing value (including import, mode
+  changes and history navigation) recalculates its state.
+- Given an invalid draft, when the user navigates, saves or exports, then validation
+  does not prevent the existing operation or silently replace the value. Non-contact
+  text fields retain their existing behavior.
+
+References: [HTML input states](https://html.spec.whatwg.org/multipage/input.html),
+[ARIA21: invalid field indication](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21.html).
+Format validation does not establish that an address is deliverable or a link exists.
 
 ### File Operations
 - [x] As a user, I can create a new resume (Ctrl+N) so that I start fresh
@@ -73,7 +129,8 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 
 ### User Interface
 - [x] As a user, I can resize the split view with a draggable splitter (20-80% range) so that I can allocate space between the editor and preview
-- [x] As a user, I can see the line count of the generated Markdown in the status bar so that I have document metrics
+- [x] As a user, I can see the line count of the generated Markdown in the Form mode status bar so that I have document metrics
+- [x] As a user, I see only completeness and warnings in the Wizard mode status bar, without a line counter for the hidden Markdown source
 - [x] As a user, I can use keyboard shortcuts (Ctrl+N/O/S/Z/Y) so that I can work efficiently
 
 ### Planned Features
@@ -100,8 +157,19 @@ No build step. Open `index.html` directly in a browser or launch from the SZ des
 
 ### Testing
 
+Automated preview link regression: `node --test sz/Applications/Office/resume-builder/tests/preview-links.test.js` from the repository root.
+
+The wizard contrast regression uses the existing SZ Playwright dependency.
+From `sz/`, run:
+
+```sh
+npm ci
+npx playwright install chromium
+node --test Applications/Office/resume-builder/tests/wizard-contrast.test.js
+```
+
 Browser-based manual verification:
-1. Open Resume Builder from Start Menu
+1. Open Resume Builder from Start Menu (default LUNAX skin); verify the selected mode and step counter meet the contrast requirement
 2. Wizard: select template, fill personal info, experience, education, skills, finish
 3. Form mode: all sections as collapsible fieldsets, live preview updates
 4. Switch templates: preview layout changes
