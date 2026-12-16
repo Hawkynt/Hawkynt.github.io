@@ -19,6 +19,15 @@ The Function Plotter brings a full-featured graphing calculator experience to th
 ### Design Reference
 Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calculator interface, with additional curve analysis features drawn from the German mathematical tradition of Kurvendiskussion.
 
+### Layout and Responsive Behavior
+
+- Given a fresh Function Plotter at its default 700 × 500 desktop window size, when the application opens, then the sidebar and graph are side by side, both default function editors are fully visible without scrolling, and the menu and status bar remain within the window.
+- Given a window wide enough for a sidebar and usable graph, when the window is resized, then the graph fills the space beside the sidebar and its canvas stays within the available area.
+- Given an expression containing parameter t, when its parameter controls appear, then the heading and inputs remain reachable by scrolling the sidebar if necessary; adding more functions must not obscure or clip any controls permanently.
+- Given a narrow window (520 CSS pixels or less), when the layout stacks, then the graph and status bar remain visible and the sidebar can scroll to every function and parameter control.
+
+Layout regression tests use the desktop's existing Playwright development dependency. From `sz/`, run `npm ci`, `npx playwright install chromium`, then `node --test Applications/Office/function-plotter/tests/layout.test.js`.
+
 ### Technical Constraints
 - Runs inside an iframe within the »SynthelicZ« desktop shell
 - Pure HTML, CSS, and JavaScript with no external frameworks or build steps
@@ -39,6 +48,14 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 
 ### Expression Language
 - [x] As a user, I can use standard arithmetic operators (+, -, *, /, ^, **)
+- [x] As a user, I can negate a power without adding parentheses and get the same result in the plot and symbolic analysis.
+
+  **Power and unary sign precedence:** `^` and `**` are equivalent, right-associative power operators. Power binds more tightly than a leading unary `+` or `-`, but a signed exponent is allowed. Parentheses override this precedence. Multiplication (including implicit multiplication) and division bind less tightly than unary signs.
+
+  - Given `-x^2`, `-2^x`, or `-sin(x)^2`, when the expression is entered, then it plots as `-(x^2)`, `-(2^x)`, or `-(sin(x)^2)` respectively, without a parse error.
+  - Given `(-x)^2`, when the expression is entered, then the explicitly negative base is squared instead.
+  - Given `2^-x`, `-2^2^3`, or `2*-x^2`, when evaluated at x = 2, then the results are 0.25, -256, and -8 respectively.
+  - Given a polynomial such as `-x^2` or `-x**2`, when symbolic analysis is requested, then its coefficients and derivative agree with the plotted function (`-x²` and `-2x`).
 - [x] As a user, I can use trigonometric functions (sin, cos, tan, cot, csc, sec)
 - [x] As a user, I can use inverse trigonometric functions (asin, acos, atan, atan2, acot, acsc, asec)
 - [x] As a user, I can use hyperbolic functions (sinh, cosh, tanh, coth, csch, sech)
@@ -49,6 +66,17 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 - [x] As a user, I can use constants pi and e in expressions
 - [x] As a user, I can use function aliases (ceiling, truncate, arsinh, etc.)
 - [x] As a user, I can use implicit multiplication (e.g., 2x instead of 2*x)
+
+### Expression semantics (issue #195)
+
+- Given `ln(x)`, when evaluated at a positive x, then it equals the existing natural logarithm `log(x)`. The real domain is x > 0.
+- Given `a mod b`, when both operands are finite and b is nonzero, then the result is the mathematical modulo (sign of the divisor, or zero). It has the precedence and left associativity of multiplication/division; the keyword is case-insensitive. Zero divisors yield NaN.
+- Given `|expression|`, when evaluated, then it equals `abs(expression)`. Bars may nest and act as grouped values in implicit multiplication. Unmatched or empty bars are parse errors.
+- Given `expression!`, when evaluated, then it equals Gamma(expression + 1), including non-integer real arguments. Factorial binds tighter than exponentiation and unary signs; repeated postfix factorials apply left to right. Negative integer arguments are poles (NaN); overflow is non-finite.
+- Given signed operands in polynomial multiplication or division (e.g., `x * -2`, `x / -2`), when analyzed symbolically, then their coefficients agree with numerical evaluation, including exponentiation before unary signs.
+- Given any of these expressions, when plotted or analyzed, then the canvas and analysis worker use the same numerical semantics; non-finite results are not plotted. Existing arithmetic, functions, constants, and parameter t remain available. Syntax highlighting recognizes the new notation and the function reference includes ln.
+
+Mathematical references: [NIST DLMF §5.2](https://dlmf.nist.gov/5.2), [§5.5](https://dlmf.nist.gov/5.5), [§5.11](https://dlmf.nist.gov/5.11); [MDN remainder versus modulo](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder).
 
 ### Parametric Families
 - [x] As a user, I can use a parameter "t" in expressions to create curve families
@@ -64,6 +92,20 @@ Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calcu
 - [x] As a user, I can see a tooltip with function info when my cursor is on a function name
 - [x] As a user, I can see syntax-highlighted expressions in the function list
 - [x] As a user, I can see parse error positions highlighted in the expression
+
+### Parse Error Feedback
+
+- Given a function expression with a parse error (such as `x(` or `foo(x)`), when the expression is entered, the function card immediately displays a readable error message and the parser's location as a one-based character number in the original expression, including leading whitespace.
+- Given a parser error without an exact source position, the message identifies the expression error without inventing a character number.
+- Given the default 700×500 desktop window or a smaller window, when an edited expression becomes invalid, the error is displayed below its editor, can be read without horizontal scrolling and is brought into view within the scrolling function list if necessary.
+- Given an invalid expression, the editor retains its invalid outline and exposes the diagnostic to assistive technology; other functions retain their own independent validation state.
+- Given an invalid expression, when it is corrected, the diagnostic and invalid state are cleared immediately. Recreating a function card preserves its current validation state.
+
+#### Autocomplete popup placement (#197)
+- Given a visible expression input, when typing a prefix with suggestions (such as `e` for `exp`), then the popup opens immediately below that input, left-aligned to the input with a small inset, independently of the graph's position.
+- Given the desktop's default stacked layout or a wider side-by-side layout, when suggestions open for any expression input, then the popup is visible above the surrounding panels and its items can be selected with the mouse or keyboard.
+- Given an open suggestion popup, when the containing panels scroll or the app window is resized, then dismiss the popup rather than leave it detached from its input; typing again reopens it at the current input position.
+- Given an open suggestion popup, when Escape is pressed or a different control is clicked, then the popup closes.
 
 ### Curve Analysis (Kurvendiskussion)
 - [x] As a user, I can see automatically computed roots (zeros) of the function
