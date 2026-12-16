@@ -99,6 +99,15 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can see numbers formatted with up to 16 significant digits
 - [x] As a user, I can see very large or small numbers displayed in exponential notation
 
+#### Calculation precision
+
+- Standard and Scientific modes retain the unformatted JavaScript Number result for subsequent calculations, including after equals, unary operations, memory recall and parentheses. The existing display formatting (including its digit budget and exponential notation) rounds only the presentation.
+- Entering or editing a new number, clearing an entry or clearing an error discards the previous calculated value. Programmer mode continues to use its existing integer/base conversion rules.
+- Given a cleared calculator, when entering `1 ÷ 3 = × 3 =`, then the display shows `1`. The same applies to a negative dividend and to chaining without the first equals.
+- Given a computed fraction, when storing and recalling it from memory or applying a unary operation, then subsequent arithmetic uses its unformatted value.
+- Given an explicitly entered `0.99999999999999`, when multiplying it by `1`, then it remains `0.99999999999999`; small nonzero values are not snapped to zero or integers.
+- Arithmetic remains IEEE 754 binary64, not arbitrary-precision decimal or rational arithmetic (see [ECMAScript Number](https://tc39.es/ecma262/2026/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-number-type)).
+
 ### Keyboard Support
 
 - [x] As a user, I can type digits 0-9 on the keyboard
