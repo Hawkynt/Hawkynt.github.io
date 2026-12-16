@@ -25,7 +25,7 @@
   </script>
   <title>Function Plotter</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="../../shared/menu.css?v=705a98bf">
+  <link rel="stylesheet" href="../../shared/ribbon.css?v=9d311b76">
   <link rel="stylesheet" href="../../shared/dialog.css?v=e0232036">
   <link rel="stylesheet" href="styles.css?v=eb104ae6">
   <script src="../../sz-app-bootstrap.js?v=c7f4db17"></script>
@@ -35,40 +35,152 @@
   <noscript><p>Online mathematical function plotter and graphing tool. <a href="../../../index.html">Open »SynthelicZ« Desktop</a> to use this app.</p></noscript>
   <div class="plotter-app" id="plotterApp">
 
-    <div class="menu-bar" id="menuBar">
-      <div class="menu-item" data-menu="function">
-        Function
-        <div class="menu-dropdown">
-          <div class="menu-entry" data-action="new" title="Clear all functions and reset">New<span class="shortcut">Ctrl+N</span></div>
-          <div class="menu-entry" data-action="add" title="Add a new function expression">Add Function<span class="shortcut">Ctrl+Shift+N</span></div>
-          <div class="menu-separator"></div>
-          <div class="menu-entry" data-action="plot" title="Recalculate and redraw all curves">Plot All<span class="shortcut">Ctrl+Enter</span></div>
-          <div class="menu-separator"></div>
-          <div class="menu-entry" data-action="export" title="Export plot as PNG image at 2x resolution">Export PNG...<span class="shortcut">Ctrl+E</span></div>
+    <header class="ribbon-host" id="ribbonHost">
+      <!-- Quick Access Toolbar -->
+      <div class="qat" id="qat">
+        <button class="qat-btn" data-action="new" title="New (Ctrl+N)">&#128196;</button>
+        <button class="qat-btn" data-action="add" title="Add Function (Ctrl+Shift+N)">+</button>
+        <button class="qat-btn" data-action="plot" title="Plot All (Ctrl+Enter)">&#9654;</button>
+        <button class="qat-btn" data-action="export" title="Export PNG (Ctrl+E)">&#128247;</button>
+      </div>
+
+      <!-- Ribbon Tab Bar -->
+      <div class="ribbon-tabs" id="ribbon-tabs">
+        <div class="ribbon-tab-bar">
+          <button class="ribbon-file-btn" id="ribbon-file-btn">File</button>
+          <button class="ribbon-tab active" data-tab="home">Home</button>
+          <button class="ribbon-tab" data-tab="view">View</button>
         </div>
       </div>
-      <div class="menu-item" data-menu="view">
-        View
-        <div class="menu-dropdown">
-          <div class="menu-entry checkbox checked" data-action="toggle-grid" title="Show or hide grid lines">Grid</div>
-          <div class="menu-entry checkbox checked" data-action="toggle-labels" title="Show or hide axis labels">Axis Labels</div>
-          <div class="menu-separator"></div>
-          <div class="menu-entry checkbox" data-action="toggle-dark" title="Switch between light and dark theme">Dark Mode</div>
-          <div class="menu-separator"></div>
-          <div class="menu-entry" data-action="reset-view" title="Reset pan and zoom to default">Reset View<span class="shortcut">Ctrl+0</span></div>
-          <div class="menu-entry" data-action="zoom-in" title="Zoom in on the plot">Zoom In<span class="shortcut">Ctrl++</span></div>
-          <div class="menu-entry" data-action="zoom-out" title="Zoom out from the plot">Zoom Out<span class="shortcut">Ctrl+-</span></div>
+
+      <!-- File Backstage -->
+      <div class="backstage" id="backstage">
+        <div class="backstage-sidebar">
+          <button class="backstage-back" id="backstage-back">&#8592;</button>
+          <button class="backstage-item" data-action="new">New</button>
+          <button class="backstage-item" data-action="add">Add Function</button>
+          <div class="backstage-sep"></div>
+          <button class="backstage-item" data-action="export">Export PNG...</button>
+          <div class="backstage-sep"></div>
+          <button class="backstage-item" data-action="shortcuts">Keyboard Shortcuts</button>
+          <button class="backstage-item" data-action="about">About Function Plotter</button>
         </div>
       </div>
-      <div class="menu-item" data-menu="help">
-        Help
-        <div class="menu-dropdown">
-          <div class="menu-entry" data-action="shortcuts" title="Show keyboard shortcut reference">Keyboard Shortcuts</div>
-          <div class="menu-separator"></div>
-          <div class="menu-entry" data-action="about" title="About Function Plotter">About</div>
+
+      <!-- Home Tab -->
+      <div class="ribbon-panel active" data-panel="home" id="ribbon-home">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt" data-action="add" title="Add Function (Ctrl+Shift+N)">+ Add</button>
+                <button class="rb-btn rb-fmt" data-action="plot" title="Plot All (Ctrl+Enter)">&#9654; Plot</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt" data-action="new" title="Clear All Functions (Ctrl+N)">Clear</button>
+                <button class="rb-btn rb-fmt" data-action="export" title="Export PNG (Ctrl+E)">PNG</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Functions</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt" data-insert="sin()" data-caret="4" title="Insert sin(x)">sin</button>
+                <button class="rb-btn rb-fmt" data-insert="cos()" data-caret="4" title="Insert cos(x)">cos</button>
+                <button class="rb-btn rb-fmt" data-insert="tan()" data-caret="4" title="Insert tan(x)">tan</button>
+                <button class="rb-btn rb-fmt" data-insert="ln()" data-caret="3" title="Insert ln(x)">ln</button>
+                <button class="rb-btn rb-fmt" data-insert="sqrt()" data-caret="5" title="Insert sqrt(x)">&#8730;</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt" data-insert="||" data-caret="1" title="Insert absolute value |x|">|x|</button>
+                <button class="rb-btn rb-fmt" data-insert="!" data-caret="1" title="Insert factorial x!">x!</button>
+                <button class="rb-btn rb-fmt" data-insert="^2" data-caret="2" title="Insert square ^2">x&sup2;</button>
+                <button class="rb-btn rb-fmt" data-insert="pi" data-caret="2" title="Insert pi">&pi;</button>
+                <button class="rb-btn rb-fmt" data-insert="e" data-caret="1" title="Insert Euler's number e">e</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Quick Insert</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt" data-action="zoom-in" title="Zoom In (Ctrl++)">Zoom +</button>
+                <button class="rb-btn rb-fmt" data-action="zoom-out" title="Zoom Out (Ctrl+-)">Zoom &minus;</button>
+                <button class="rb-btn rb-fmt" data-action="reset-view" title="Reset View (Ctrl+0)">Reset</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt active" data-action="toggle-grid" aria-pressed="true" title="Toggle Grid Lines">Grid</button>
+                <button class="rb-btn rb-fmt active" data-action="toggle-labels" aria-pressed="true" title="Toggle Axis Labels">Axes</button>
+                <button class="rb-btn rb-fmt" data-action="toggle-dark" aria-pressed="false" title="Toggle Dark Mode">Dark</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Viewport</div>
         </div>
       </div>
-    </div>
+
+      <!-- View Tab -->
+      <div class="ribbon-panel" data-panel="view" id="ribbon-view">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-row">
+              <button class="rb-btn rb-fmt active" data-action="toggle-grid" aria-pressed="true" title="Show or hide grid lines">Grid</button>
+              <button class="rb-btn rb-fmt active" data-action="toggle-labels" aria-pressed="true" title="Show or hide axis labels">Axis Labels</button>
+              <button class="rb-btn rb-fmt" data-action="toggle-dark" aria-pressed="false" title="Switch between light and dark theme">Dark Mode</button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Display</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-row">
+              <button class="rb-btn rb-fmt" data-action="zoom-in" title="Zoom in on the plot (Ctrl++)">Zoom In</button>
+              <button class="rb-btn rb-fmt" data-action="zoom-out" title="Zoom out from the plot (Ctrl+-)">Zoom Out</button>
+              <button class="rb-btn rb-fmt" data-action="reset-view" title="Reset pan and zoom (Ctrl+0)">Reset View</button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Viewport</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-row">
+              <button class="rb-btn rb-fmt active" data-action="toggle-legend" aria-pressed="true" title="Show or hide Legend panel">Legend</button>
+              <button class="rb-btn rb-fmt active" data-action="toggle-analysis" aria-pressed="true" title="Show or hide Analysis panel">Analysis</button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Panels</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-row">
+              <button class="rb-btn rb-fmt" data-action="shortcuts" title="Show keyboard shortcut reference">Shortcuts</button>
+              <button class="rb-btn rb-fmt" data-action="about" title="About Function Plotter">About</button>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Help</div>
+        </div>
+      </div>
+    </header>
 
     <aside class="sidebar">
       <section class="panel functions-panel">
@@ -135,7 +247,7 @@
   <script>document.getElementById('seo-content')?.remove();</script>
 
   <script defer src="../../zoom-control.js?v=77bcb947"></script>
-  <script defer src="../../shared/menu.js?v=70dc8e82"></script>
+  <script defer src="../../shared/ribbon.js?v=ba8b291c"></script>
   <script defer src="../../shared/dialog.js?v=5f2ff829"></script>
   <script defer src="controller.js?v=00462fc1"></script>
 </body>
