@@ -548,6 +548,7 @@
   function getCellValue(col, row) { const d = S().cellData[cellKey(col, row)]; return d ? d.value : ''; }
   function getCellError(col, row) { const d = S().cellData[cellKey(col, row)]; return d ? d.error : false; }
   function getFormat(col, row) { return S().cellFormats[cellKey(col, row)] || {}; }
+  function getDisplayFormat(col, row) { return FormulaEngine.getEffectiveFormat(getCellRaw(col, row), getFormat(col, row)); }
 
   function setFormat(col, row, props) {
     const key = cellKey(col, row);
@@ -688,8 +689,7 @@
         return '$' + s;
       }
       case 'percent': return (num * 100).toFixed(decimals) + '%';
-      case 'date': { const d = new Date(num); return isNaN(d.getTime()) ? String(val) : d.toLocaleDateString(); }
-      case 'time': { const d = new Date(num); return isNaN(d.getTime()) ? String(val) : d.toLocaleTimeString(); }
+      case 'date': case 'time': case 'datetime': return FormulaEngine.formatSerialDisplay(val, nfmt);
       case 'scientific': return num.toExponential(decimals);
       case 'fraction': { const whole = Math.floor(Math.abs(num)); const frac = Math.abs(num) - whole; if (frac === 0) return String(num < 0 ? -whole : whole); let bestNum = 0, bestDen = 1, bestErr = frac; for (let d = 1; d <= 100; ++d) { const n = Math.round(frac * d); const err = Math.abs(frac - n / d); if (err < bestErr) { bestErr = err; bestNum = n; bestDen = d; } } const sign = num < 0 ? '-' : ''; return whole ? sign + whole + ' ' + bestNum + '/' + bestDen : sign + bestNum + '/' + bestDen; }
       case 'text': return String(val);
@@ -1158,7 +1158,7 @@
     const data = S().cellData[key];
     const val = getCellValue(col, row);
     const err = getCellError(col, row);
-    const fmt = getFormat(col, row);
+    const fmt = getDisplayFormat(col, row);
     let display;
 
     // Remove any existing hyperlink element
@@ -1302,7 +1302,7 @@
   }
 
   function updateToolbarState() {
-    const fmt = getFormat(activeCell.col, activeCell.row);
+    const fmt = getDisplayFormat(activeCell.col, activeCell.row);
     document.getElementById('btn-bold').classList.toggle('active', !!fmt.bold);
     document.getElementById('btn-italic').classList.toggle('active', !!fmt.italic);
     document.getElementById('btn-underline').classList.toggle('active', !!fmt.underline);
@@ -1431,6 +1431,7 @@
     if (S().inlineCharts.length)
       renderAllInlineCharts();
     formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
+    updateToolbarState();
     // Show array formula braces in formula bar
     const data = S().cellData[cellKey(activeCell.col, activeCell.row)];
     if (data && data.isArray) formulaInput.value = '{' + formulaInput.value + '}';
@@ -1687,7 +1688,7 @@
     for (let r = 0; r < totalRows(); ++r) {
       const val = getCellValue(col, r);
       if (val === '') continue;
-      const display = formatDisplayValue(val, getFormat(col, r));
+      const display = formatDisplayValue(val, getDisplayFormat(col, r));
       const w = ctx.measureText(display).width + 10;
       if (w > maxWidth) maxWidth = w;
     }
@@ -1703,7 +1704,7 @@
     for (let c = 0; c < totalCols(); ++c) {
       const val = getCellValue(c, row);
       if (val === '') continue;
-      const fmt = getFormat(c, row);
+      const fmt = getDisplayFormat(c, row);
       const display = formatDisplayValue(val, fmt);
       if (fmt.wrapText) {
         const colW = getColWidth(c) - 8;
@@ -4929,16 +4930,12 @@
   let calendarPopup = null;
 
   function isDateValue(col, row) {
-    const fmt = getFormat(col, row);
-    if (fmt.numberFmt === 'date') return true;
+    const fmt = getDisplayFormat(col, row);
+    if (fmt.numberFmt === 'date' || fmt.numberFmt === 'datetime') return true;
     const val = getCellValue(col, row);
     if (typeof val === 'string' && val.trim()) {
       const d = new Date(val);
       if (!isNaN(d.getTime()) && /\d/.test(val) && /[-/]/.test(val)) return true;
-    }
-    if (typeof val === 'number') {
-      const raw = getCellRaw(col, row);
-      if (typeof raw === 'string' && raw.startsWith('=') && /DATE|TODAY|NOW|EDATE|EOMONTH/i.test(raw)) return true;
     }
     return false;
   }
@@ -4949,8 +4946,11 @@
     const currentVal = getCellValue(col, row);
     let initDate = new Date();
     if (currentVal) {
-      const d = new Date(currentVal);
-      if (!isNaN(d.getTime())) initDate = d;
+      const d = typeof currentVal === 'number' ? FormulaEngine.serialToDate(currentVal) : new Date(currentVal);
+      if (!isNaN(d.getTime())) {
+        if (typeof currentVal === 'number') initDate = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+        else initDate = d;
+      }
     }
 
     let viewYear = initDate.getFullYear();
@@ -5690,7 +5690,7 @@
             document.getElementById('fcp-' + t.dataset.fctab).classList.add('active');
           };
         });
-        const fmt = getFormat(activeCell.col, activeCell.row);
+        const fmt = getDisplayFormat(activeCell.col, activeCell.row);
         document.getElementById('fc-numfmt').value = fmt.numberFmt || 'general';
         document.getElementById('fc-decimals').value = fmt.decimals || 2;
         document.getElementById('fc-halign').value = fmt.align || '';
@@ -5966,7 +5966,7 @@
     setDirty: () => { dirty = true; updateTitle(); },
     rebuildGrid,
     getActiveCell: () => activeCell, getSelectionRect, User32,
-    getCellRaw, getCellValue, getFormat, formatDisplayValue,
+    getCellRaw, getCellValue, getFormat: getDisplayFormat, formatDisplayValue,
     totalRows, totalCols, getColWidth, DEFAULT_ROW_HEIGHT,
     currentFileName: () => currentFileName,
   });
