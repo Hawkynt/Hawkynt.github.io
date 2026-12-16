@@ -48,12 +48,39 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
           sidebarBottom: sidebar.bottom,
           graphWidth: graph.width,
           graphHeight: graph.height,
+          sidebarScrollTop: document.querySelector('.sidebar').scrollTop,
+          largeButtons: document.querySelectorAll('#ribbon-home .rb-btn-lg').length,
           editorsVisible: editors.every(r => r.height > 0 && r.top >= sidebar.top - 1 && r.bottom <= sidebar.bottom + 1)
         };
       });
       assert.equal(geom.ribbonOverflow, false, `Home ribbon overflows at ${w}x${h}`);
+      assert.ok(geom.largeButtons >= 4, `Expected large icon ribbon buttons in Home tab, got ${geom.largeButtons}`);
+      assert.equal(geom.sidebarScrollTop, 0, `Sidebar scrolled unexpectedly at ${w}x${h}`);
       assert.ok(geom.graphWidth >= 180 && geom.graphHeight >= 120, `Graph too small at ${w}x${h}: ${JSON.stringify(geom)}`);
       assert.equal(geom.editorsVisible, true, `Default editors clipped at ${w}x${h}: ${JSON.stringify(geom)}`);
+    }
+
+    // Narrow 420x500 stacked layout keeps Home ribbon free of horizontal overflow
+    await page.viewport(420, 500);
+    const narrowOverflow = await page.eval(() => {
+      const home = document.getElementById('ribbon-home');
+      return { scrollWidth: home.scrollWidth, clientWidth: home.clientWidth };
+    });
+    assert.ok(narrowOverflow.scrollWidth <= narrowOverflow.clientWidth + 1,
+      `Home ribbon overflows at 420x500: ${JSON.stringify(narrowOverflow)}`);
+    await page.viewport(700, 500);
+
+    // Quick Insert category-tinted chips have >= 4.5:1 contrast in light mode
+    const lightChips = await page.eval(() =>
+      [...document.querySelectorAll('#ribbon-home [data-insert]')].map(el => ({
+        text: el.textContent.trim(),
+        fg: getComputedStyle(el).color,
+        bg: getComputedStyle(el).backgroundColor
+      }))
+    );
+    for (const chip of lightChips) {
+      const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
+      assert.ok(ratio >= 4.5, `Light Quick Insert chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
     }
 
     // Quick Insert inserts into active expression editor at caret
@@ -103,6 +130,24 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       'Dark ribbon button contrast too low: ' + JSON.stringify(darkColors));
     assert.ok(contrastRatio(parseRgb(darkColors.activeFg), parseRgb(darkColors.activeBg)) >= 4.5,
       'Dark ribbon active button contrast too low: ' + JSON.stringify(darkColors));
+
+    // Switch back to Home tab in dark mode and verify Quick Insert chip contrast >= 4.5:1
+    const homeTabPt = await page.eval(() => {
+      const r = document.querySelector('.ribbon-tab[data-tab="home"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.click(homeTabPt.x, homeTabPt.y);
+    const darkChips = await page.eval(() =>
+      [...document.querySelectorAll('#ribbon-home [data-insert]')].map(el => ({
+        text: el.textContent.trim(),
+        fg: getComputedStyle(el).color,
+        bg: getComputedStyle(el).backgroundColor
+      }))
+    );
+    for (const chip of darkChips) {
+      const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
+      assert.ok(ratio >= 4.5, `Dark Quick Insert chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
+    }
 
     // File backstage opens and exposes Shortcuts / About
     const filePt = await page.eval(() => {
