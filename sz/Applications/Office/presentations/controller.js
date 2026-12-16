@@ -207,7 +207,7 @@
     };
     const placeholders = SlideRenderer.getLayoutPlaceholders(layout);
     for (const ph of placeholders)
-      slide.elements.push(SlideRenderer.createTextbox(ph.x, ph.y, ph.w, ph.h, ph.placeholder || ''));
+      slide.elements.push(SlideRenderer.createTextbox(ph.x, ph.y, ph.w, ph.h, ph.placeholder || '', ph));
     return slide;
   }
 
@@ -841,7 +841,7 @@
     slide.elements = [];
     const placeholders = SlideRenderer.getLayoutPlaceholders(type);
     for (const ph of placeholders)
-      slide.elements.push(SlideRenderer.createTextbox(ph.x, ph.y, ph.w, ph.h, ph.placeholder || ''));
+      slide.elements.push(SlideRenderer.createTextbox(ph.x, ph.y, ph.w, ph.h, ph.placeholder || '', ph));
     selectedElements.clear();
     renderMainCanvas();
     refreshSlidePanel();

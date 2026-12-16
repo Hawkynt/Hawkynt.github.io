@@ -55,6 +55,13 @@ A PowerPoint-like presentation editor for the SynthelicZ Desktop. Create, edit, 
 - [x] As a user, I can customize the background per slide
 - [x] As a user, I can use a ruler display with draggable guides
 
+#### Title slide placeholders
+
+- Given a new presentation, a new Title Slide, or a slide changed to the Title Slide layout, when its placeholders are displayed, then both title and subtitle text are horizontally centred within their existing boxes.
+- The title uses 44 px and the subtitle 22 px in native slide coordinates (before canvas zoom); the title is visually dominant.
+- When placeholder text is replaced with actual text, the same typography remains editable as normal textbox formatting.
+- Other slide layouts, manually inserted textboxes and already existing slides retain their own formatting.
+
 ### Slide Management
 - [x] As a user, I can organize slides into named, collapsible sections
 - [x] As a user, I can view slides in a slide sorter view
