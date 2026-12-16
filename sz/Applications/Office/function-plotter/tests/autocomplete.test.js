@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 
-const appUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href;
+const appUrl = pathToFileURL(path.resolve(__dirname, '../index.html')).href + '?standalone=1';
 
 async function withPlotter(width, run) {
   const browser = await chromium.launch();
