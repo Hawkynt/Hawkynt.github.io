@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* Light hardware theme: modern TI-82 / ClassWiz matte graphite-silver */
+  /* Light hardware theme: matte graphite-silver chassis with category-tinted keys */
   --calc-chassis-top: #e2e7ef;
   --calc-chassis-bottom: #cdd5e0;
   --calc-chassis-border: #9aa5b5;
@@ -19,46 +19,82 @@
   --calc-lcd-ind-fg: #dcebd5;
   --calc-lcd-border: #7c9077;
 
-  /* Hardware keycaps (all >= 4.5:1 WCAG AA foreground/background) */
+  /* Category-tinted hardware keycaps (all >= 4.5:1 WCAG AA) */
+  /* Numbers (0-9, .) */
   --calc-key-digit-bg: #f8fafc;
   --calc-key-digit-bg2: #e7edf5;
-  --calc-key-digit-fg: #111827;
+  --calc-key-digit-fg: #0f172a;
   --calc-key-digit-border: #94a3b8;
 
-  --calc-key-op-bg: #2e4057;
-  --calc-key-op-bg2: #223144;
+  /* Arithmetic operators (+, -, x, /, %, 1/x, +/-, mod) */
+  --calc-key-op-bg: #2b4c7e;
+  --calc-key-op-bg2: #203a63;
   --calc-key-op-fg: #ffffff;
-  --calc-key-op-border: #16202e;
+  --calc-key-op-border: #162947;
 
-  --calc-key-eq-bg: #1a56db;
-  --calc-key-eq-bg2: #1443ad;
+  /* Equals (=) */
+  --calc-key-eq-bg: #1d4ed8;
+  --calc-key-eq-bg2: #1e40af;
   --calc-key-eq-fg: #ffffff;
-  --calc-key-eq-border: #0e3282;
+  --calc-key-eq-border: #142c7a;
 
+  /* Clear & editing (<-, CE, C) */
   --calc-key-clear-bg: #b42318;
   --calc-key-clear-bg2: #911b13;
   --calc-key-clear-fg: #ffffff;
   --calc-key-clear-border: #6d120c;
 
-  --calc-key-mem-bg: #475569;
-  --calc-key-mem-bg2: #364152;
-  --calc-key-mem-fg: #ffffff;
-  --calc-key-mem-border: #252e3b;
+  /* Storage & retrieval / Memory (MC, MR, MS, M+, M-) */
+  --calc-key-mem-bg: #92400e;
+  --calc-key-mem-bg2: #78350f;
+  --calc-key-mem-fg: #fffbeb;
+  --calc-key-mem-border: #59260a;
 
-  --calc-key-sci-bg: #334155;
-  --calc-key-sci-bg2: #263242;
-  --calc-key-sci-fg: #f8fafc;
-  --calc-key-sci-border: #1a222e;
+  /* Trigonometrics & pi (sin, cos, tan, asin, acos, atan, pi) */
+  --calc-key-trig-bg: #065f46;
+  --calc-key-trig-bg2: #064e3b;
+  --calc-key-trig-fg: #ecfdf5;
+  --calc-key-trig-border: #033528;
 
+  /* Powers, logs, radix & Euler's (x^2, x^3, x^y, 10^x, sqrt, cbrt, yroot, log, ln, e^x, e, n!, |x|) */
+  --calc-key-power-bg: #6b21a8;
+  --calc-key-power-bg2: #581c87;
+  --calc-key-power-fg: #faf5ff;
+  --calc-key-power-border: #3f1361;
+
+  /* Parentheses / grouping ((, )) */
+  --calc-key-paren-bg: #475569;
+  --calc-key-paren-bg2: #334155;
+  --calc-key-paren-fg: #f8fafc;
+  --calc-key-paren-border: #1e293b;
+
+  /* Bitwise & shifts (AND, OR, NOT, XOR, NAND, NOR, LSH, RSH, ROL, ROR) */
   --calc-key-prog-bg: #115e59;
   --calc-key-prog-bg2: #0d4a46;
   --calc-key-prog-fg: #f0fdfa;
   --calc-key-prog-border: #083330;
 
+  /* Hexadecimal base digits (A-F) */
   --calc-key-hex-bg: #4338ca;
-  --calc-key-hex-bg2: #352ba6;
+  --calc-key-hex-bg2: #3730a3;
   --calc-key-hex-fg: #ffffff;
   --calc-key-hex-border: #251d7a;
+
+  /* Category-tinted selector pills */
+  --calc-pill-base-bg: #e0e7ff;
+  --calc-pill-base-border: #818cf8;
+  --calc-pill-base-fg: #1e1b4b;
+  --calc-pill-base-accent: #4338ca;
+
+  --calc-pill-size-bg: #ccfbf1;
+  --calc-pill-size-border: #5eead4;
+  --calc-pill-size-fg: #134e4a;
+  --calc-pill-size-accent: #0f766e;
+
+  --calc-pill-angle-bg: #d1fae5;
+  --calc-pill-angle-border: #6ee7b7;
+  --calc-pill-angle-fg: #064e3b;
+  --calc-pill-angle-accent: #047857;
 
   --calc-key-shadow: 0 2px 0 rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --calc-focus-ring: #2563eb;
@@ -71,7 +107,7 @@
 }
 
 body.calc-dark {
-  /* Dark hardware theme: matte obsidian TI-84 Plus CE Black Edition */
+  /* Dark hardware theme: matte obsidian chassis with category-tinted keys */
   --calc-chassis-top: #232832;
   --calc-chassis-bottom: #161920;
   --calc-chassis-border: #3a4252;
@@ -99,35 +135,60 @@ body.calc-dark {
   --calc-key-op-fg: #f0f9ff;
   --calc-key-op-border: #2e5280;
 
-  --calc-key-eq-bg: #1d4ed8;
-  --calc-key-eq-bg2: #1e40af;
+  --calc-key-eq-bg: #2563eb;
+  --calc-key-eq-bg2: #1d4ed8;
   --calc-key-eq-fg: #ffffff;
-  --calc-key-eq-border: #3b82f6;
+  --calc-key-eq-border: #60a5fa;
 
   --calc-key-clear-bg: #991b1b;
   --calc-key-clear-bg2: #7f1d1d;
   --calc-key-clear-fg: #fef2f2;
-  --calc-key-clear-border: #b91c1c;
+  --calc-key-clear-border: #dc2626;
 
-  --calc-key-mem-bg: #4b5563;
-  --calc-key-mem-bg2: #3b4452;
-  --calc-key-mem-fg: #f9fafb;
-  --calc-key-mem-border: #64748b;
+  --calc-key-mem-bg: #78350f;
+  --calc-key-mem-bg2: #5c270b;
+  --calc-key-mem-fg: #fef3c7;
+  --calc-key-mem-border: #b45309;
 
-  --calc-key-sci-bg: #2d3345;
-  --calc-key-sci-bg2: #222736;
-  --calc-key-sci-fg: #e2e8f0;
-  --calc-key-sci-border: #434d66;
+  --calc-key-trig-bg: #065f46;
+  --calc-key-trig-bg2: #064e3b;
+  --calc-key-trig-fg: #d1fae5;
+  --calc-key-trig-border: #10b981;
+
+  --calc-key-power-bg: #581c87;
+  --calc-key-power-bg2: #44156a;
+  --calc-key-power-fg: #f3e8ff;
+  --calc-key-power-border: #9333ea;
+
+  --calc-key-paren-bg: #475569;
+  --calc-key-paren-bg2: #334155;
+  --calc-key-paren-fg: #f1f5f9;
+  --calc-key-paren-border: #64748b;
 
   --calc-key-prog-bg: #134e4a;
   --calc-key-prog-bg2: #0f3d3a;
   --calc-key-prog-fg: #ccfbf1;
-  --calc-key-prog-border: #1d6f69;
+  --calc-key-prog-border: #14b8a6;
 
   --calc-key-hex-bg: #4c1d95;
   --calc-key-hex-bg2: #3b1578;
   --calc-key-hex-fg: #f5f3ff;
-  --calc-key-hex-border: #6d28d9;
+  --calc-key-hex-border: #7c3aed;
+
+  --calc-pill-base-bg: #261e52;
+  --calc-pill-base-border: #5b4bb7;
+  --calc-pill-base-fg: #e0e7ff;
+  --calc-pill-base-accent: #a78bfa;
+
+  --calc-pill-size-bg: #113536;
+  --calc-pill-size-border: #1f6f6a;
+  --calc-pill-size-fg: #ccfbf1;
+  --calc-pill-size-accent: #2dd4bf;
+
+  --calc-pill-angle-bg: #0d3528;
+  --calc-pill-angle-border: #16795a;
+  --calc-pill-angle-fg: #d1fae5;
+  --calc-pill-angle-accent: #34d399;
 
   --calc-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --calc-focus-ring: #60a5fa;
@@ -167,7 +228,7 @@ body {
   display: none !important;
 }
 
-/* ---- Brand badge + decorative solar panel ---- */
+/* ---- Brand badge ---- */
 .calc-brand-bar {
   display: flex;
   align-items: center;
@@ -194,24 +255,6 @@ body {
   font-weight: 800;
   color: var(--calc-model-fg);
   font-family: 'Segoe UI', Tahoma, sans-serif;
-}
-
-.calc-solar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1px;
-  width: 56px;
-  height: 12px;
-  padding: 1px;
-  border-radius: 2px;
-  background: #171412;
-  border: 1px solid #4c4138;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
-}
-
-.calc-solar span {
-  background: linear-gradient(180deg, #3c2f26 0%, #241b15 100%);
-  border-radius: 1px;
 }
 
 /* ---- Recessed LCD screen bezel ---- */
@@ -334,11 +377,11 @@ body.calc-dark .base-display {
   letter-spacing: 0.3px;
 }
 
-/* ---- Selector rows (programmer + scientific) ---- */
+/* ---- Selector rows (programmer + scientific, category-tinted) ---- */
 #programmer-selectors {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -347,6 +390,39 @@ body.calc-dark .base-display {
   align-items: center;
   gap: 3px;
   flex-wrap: wrap;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+
+.selector-group.selector-wordsize {
+  background-color: var(--calc-pill-size-bg);
+  border-color: var(--calc-pill-size-border);
+  color: var(--calc-pill-size-fg);
+}
+
+.selector-group.selector-wordsize .selector-label,
+.selector-group.selector-wordsize .radio-label {
+  color: var(--calc-pill-size-fg);
+}
+
+.selector-group.selector-wordsize input[type="radio"] {
+  accent-color: var(--calc-pill-size-accent);
+}
+
+.selector-group.selector-base {
+  background-color: var(--calc-pill-base-bg);
+  border-color: var(--calc-pill-base-border);
+  color: var(--calc-pill-base-fg);
+}
+
+.selector-group.selector-base .selector-label,
+.selector-group.selector-base .radio-label {
+  color: var(--calc-pill-base-fg);
+}
+
+.selector-group.selector-base input[type="radio"] {
+  accent-color: var(--calc-pill-base-accent);
 }
 
 .selector-label {
@@ -359,7 +435,7 @@ body.calc-dark .base-display {
 
 .radio-label {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -374,10 +450,23 @@ body.calc-dark .base-display {
 }
 
 #angle-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background-color: var(--calc-pill-angle-bg);
+  border: 1px solid var(--calc-pill-angle-border);
   flex-shrink: 0;
+}
+
+#angle-toggle .radio-label {
+  color: var(--calc-pill-angle-fg);
+}
+
+#angle-toggle input[type="radio"] {
+  accent-color: var(--calc-pill-angle-accent);
 }
 
 /* ---- Tactile keycap grid ---- */
@@ -471,11 +560,32 @@ body.mode-programmer #button-area {
 }
 
 .btn.sci {
-  background-color: var(--calc-key-sci-bg);
-  background-image: linear-gradient(180deg, var(--calc-key-sci-bg) 0%, var(--calc-key-sci-bg2) 100%);
-  border-color: var(--calc-key-sci-border);
-  color: var(--calc-key-sci-fg);
+  background-color: var(--calc-key-power-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-power-bg) 0%, var(--calc-key-power-bg2) 100%);
+  border-color: var(--calc-key-power-border);
+  color: var(--calc-key-power-fg);
   font-size: 11px;
+}
+
+.btn.cat-trig {
+  background-color: var(--calc-key-trig-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-trig-bg) 0%, var(--calc-key-trig-bg2) 100%);
+  border-color: var(--calc-key-trig-border);
+  color: var(--calc-key-trig-fg);
+}
+
+.btn.cat-power {
+  background-color: var(--calc-key-power-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-power-bg) 0%, var(--calc-key-power-bg2) 100%);
+  border-color: var(--calc-key-power-border);
+  color: var(--calc-key-power-fg);
+}
+
+.btn.cat-paren {
+  background-color: var(--calc-key-paren-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-paren-bg) 0%, var(--calc-key-paren-bg2) 100%);
+  border-color: var(--calc-key-paren-border);
+  color: var(--calc-key-paren-fg);
 }
 
 .btn.prog {
