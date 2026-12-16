@@ -17,6 +17,8 @@ function boot() {
       set innerHTML(value) { this.html = value; this.children = []; },
       get innerHTML() { return this.html || ''; },
       appendChild(child) { this.children.push(child); },
+      setAttribute() {},
+      removeAttribute() {},
       addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
       fire(type, event = {}) { for (const fn of listeners[type] || []) fn(event); }
     };

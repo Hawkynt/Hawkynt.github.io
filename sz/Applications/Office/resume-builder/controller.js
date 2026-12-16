@@ -957,6 +957,71 @@
     updateCompleteness();
   }
 
+  // Format checks do not modify the resume or require a network request.
+  function contactFormatError(type, value) {
+    value = value.trim();
+    if (!value) return '';
+
+    if (type === 'email') {
+      const parts = value.split('@');
+      const local = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i;
+      const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+      if (parts.length === 2 && local.test(parts[0]) && parts[1].split('.').every(part => domainLabel.test(part)))
+        return '';
+      return 'Enter an email address, for example name@example.com.';
+    }
+
+    if (/^https?:\/\/[^\/?#\s\\]+/i.test(value) && !/[\s\\]/.test(value)) {
+      try {
+        if (typeof URL !== 'undefined') {
+          if (new URL(value).hostname) return '';
+        } else {
+          // Older browsers may support URL inputs but lack the URL constructor.
+          const probe = document.createElement('a');
+          probe.href = value;
+          if (probe.hostname) return '';
+        }
+      } catch (_) {
+        // Malformed URL; keep the draft and show the hint below.
+      }
+    }
+    return 'Enter a web URL, for example https://example.com.';
+  }
+
+  let contactFieldId = 0;
+
+  function appendContactField(row, label, input, type) {
+    row.appendChild(label);
+    if (!type) {
+      row.appendChild(input);
+      return;
+    }
+
+    const id = 'resume-contact-' + (++contactFieldId);
+    input.id = id;
+    label.htmlFor = id;
+
+    const field = document.createElement('div');
+    field.className = 'contact-field';
+    const hint = document.createElement('span');
+    hint.className = 'contact-format-hint';
+    hint.id = id + '-hint';
+    input.setAttribute('aria-describedby', hint.id);
+
+    function validate() {
+      const message = contactFormatError(type, input.value);
+      input.setAttribute('aria-invalid', message ? 'true' : 'false');
+      hint.textContent = message;
+      hint.style.display = message ? 'block' : 'none';
+    }
+
+    input.addEventListener('input', validate);
+    validate();
+    field.appendChild(input);
+    field.appendChild(hint);
+    row.appendChild(field);
+  }
+
   function renderFieldEditor(section, container) {
     container.innerHTML = '';
     container.className = 'field-editor';
@@ -1000,12 +1065,12 @@
         const fields = [
           { key: 'name', label: 'Name' },
           { key: 'title', label: 'Title' },
-          { key: 'email', label: 'Email' },
+          { key: 'email', label: 'Email', type: 'email' },
           { key: 'phone', label: 'Phone' },
           { key: 'location', label: 'Location' },
-          { key: 'website', label: 'Website' },
-          { key: 'linkedin', label: 'LinkedIn' },
-          { key: 'github', label: 'GitHub' }
+          { key: 'website', label: 'Website', type: 'url' },
+          { key: 'linkedin', label: 'LinkedIn', type: 'url' },
+          { key: 'github', label: 'GitHub', type: 'url' }
         ];
 
         for (const f of fields) {
@@ -1014,7 +1079,7 @@
           const label = document.createElement('label');
           label.textContent = f.label + ':';
           const input = document.createElement('input');
-          input.type = 'text';
+          input.type = f.type || 'text';
           input.value = info[f.key] || '';
           input.placeholder = f.label;
           input.addEventListener('input', () => {
@@ -1022,8 +1087,7 @@
             currentData[section.id][f.key] = input.value;
             onFieldChange();
           });
-          row.appendChild(label);
-          row.appendChild(input);
+          appendContactField(row, label, input, f.type);
           editor.appendChild(row);
         }
 
@@ -1447,7 +1511,7 @@
               { key: 'issuer', label: 'Issuer' },
               { key: 'date', label: 'Date' },
               { key: 'credentialId', label: 'Credential ID' },
-              { key: 'credentialUrl', label: 'URL' }
+              { key: 'credentialUrl', label: 'URL', type: 'url' }
             ];
 
             for (const f of fields) {
@@ -1456,7 +1520,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1466,8 +1530,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Certification ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
@@ -1538,7 +1601,7 @@
               { key: 'name', label: 'Name' },
               { key: 'description', label: 'Description' },
               { key: 'technologies', label: 'Technologies' },
-              { key: 'url', label: 'URL' }
+              { key: 'url', label: 'URL', type: 'url' }
             ];
 
             for (const f of fields) {
@@ -1547,7 +1610,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1557,8 +1620,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Project ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
@@ -1695,7 +1757,7 @@
               { key: 'name', label: 'Name' },
               { key: 'title', label: 'Title' },
               { key: 'company', label: 'Company' },
-              { key: 'email', label: 'Email' },
+              { key: 'email', label: 'Email', type: 'email' },
               { key: 'phone', label: 'Phone' }
             ];
 
@@ -1705,7 +1767,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1715,8 +1777,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Reference ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
