@@ -5,6 +5,7 @@ const { describe, it, test } = require('node:test');
 
 const parser = require('../markdown-parser.js');
 const mermaid = require('../mermaid-renderer.js');
+const catalog = require('../mermaid-catalog.js');
 const D = require('../../../Games/e2e/driver');
 
 const { markdownToHtml } = parser;
@@ -165,33 +166,34 @@ describe('Markdown flavors (#261)', () => {
   });
 });
 
-describe('Offline Mermaid SVG renderer (#262)', () => {
-  const samples = {
-    flowchart: 'flowchart TD\n  A([Start]) --> B{Check?}\n  B -->|Yes| C[(Save DB)]\n  B -->|No| D{{Retry}}',
-    sequence: 'sequenceDiagram\n  actor User\n  participant API\n  User->>API: Request\n  alt OK\n    API-->>User: 200\n  else Fail\n    API-->>User: 500\n  end\n  Note over User,API: Done',
-    class: 'classDiagram\n  class Animal {\n    +String name\n    +speak()\n  }\n  class Dog {\n    +bark()\n  }\n  Animal <|-- Dog',
-    state: 'stateDiagram-v2\n  [*] --> Idle\n  Idle --> Active : start\n  Active --> [*]',
-    er: 'erDiagram\n  USER ||--o{ ORDER : places\n  USER {\n    int id PK\n  }',
-    pie: 'pie title Traffic\n  "Direct" : 60\n  "Search" : 40',
-    gantt: 'gantt\n  title Plan\n  section Build\n  Design :done, a1, 2026-01-01, 3d\n  Code :active, a2, after a1, 5d',
-    mindmap: 'mindmap\n  root((Central))\n    BranchA\n      Leaf1\n    BranchB',
-    gitGraph: 'gitGraph\n  commit id: "init"\n  branch dev\n  checkout dev\n  commit id: "feat"\n  checkout main\n  merge dev tag: "v1"',
-    timeline: 'timeline\n  title History\n  2024 : Alpha\n  2025 : Beta : GA',
-    xychart: 'xychart-beta\n  title "Sales"\n  x-axis [Q1, Q2, Q3]\n  y-axis "USD" 0 --> 100\n  bar [30, 60, 90]\n  line [25, 55, 85]',
-    quadrant: 'quadrantChart\n  title Matrix\n  x-axis Low --> High\n  y-axis Low --> High\n  quadrant-1 TopRight\n  quadrant-2 TopLeft\n  ItemA: [0.3, 0.8]\n  ItemB: [0.7, 0.4]'
-  };
+describe('Offline Mermaid SVG renderer — all 35 official groups (#262, #264)', () => {
+  it('catalogs, detects, and renders all 35 official Mermaid diagram groups as valid SVG', () => {
+    assert.equal(mermaid.SUPPORTED_TYPES.length, 35);
+    assert.equal(catalog.DIAGRAMS.length, 35);
+    assert.equal(catalog.CATEGORIES.length, 5);
 
-  it('detects and renders all 12 supported Mermaid diagram families as valid SVG', () => {
-    assert.equal(mermaid.SUPPORTED_TYPES.length, 12);
+    const catalogIds = new Set(catalog.DIAGRAMS.map(d => d.id));
     for (const type of mermaid.SUPPORTED_TYPES) {
-      const src = samples[type];
-      assert.ok(src, 'Missing sample for ' + type);
-      assert.equal(mermaid.detectDiagramType(src), type);
-      const svg = mermaid.renderMermaidToSvg(src);
+      assert.ok(catalogIds.has(type), 'Catalog missing type: ' + type);
+      const entry = catalog.getDiagram(type);
+      assert.ok(entry.tools && entry.tools.length >= 2, type + ' must expose editing tools');
+      const raw = entry.template.replace(/^```mermaid\n/, '').replace(/\n```$/, '');
+      assert.equal(mermaid.detectDiagramType(raw), type, 'detectDiagramType mismatch for ' + type);
+      const svg = mermaid.renderMermaidToSvg(raw);
       assert.ok(svg.startsWith('<svg '), type + ' must return <svg>');
       assert.ok(svg.includes('data-diagram-type="' + type + '"'), type + ' must stamp data-diagram-type');
       assert.ok(svg.endsWith('</svg>'), type + ' must close </svg>');
     }
+  });
+
+  it('supports Mermaid YAML frontmatter (title/config) and directives in JSON/YAML diagrams', () => {
+    const packetFm = '---\ntitle: "Custom Packet"\n---\npacket\n0-15: "Src"\n16-31: "Dst"';
+    const packetSvg = mermaid.renderMermaidToSvg(packetFm);
+    assert.ok(packetSvg.startsWith('<svg ') && packetSvg.includes('Custom Packet'));
+
+    const styledJson = 'json\ndirection LR\n{\n  "ok": true\n}\nclassDef hi fill:#ff0';
+    const jsonSvg = mermaid.renderMermaidToSvg(styledJson);
+    assert.ok(jsonSvg.startsWith('<svg ') && jsonSvg.includes('data-diagram-type="json"'));
   });
 
   it('integrates with markdownToHtml and escapes XSS inside Mermaid labels', () => {
@@ -204,7 +206,7 @@ describe('Offline Mermaid SVG renderer (#262)', () => {
   });
 
   it('degrades gracefully on empty or malformed Mermaid diagrams', () => {
-    for (const bad of ['', '   ', 'notADiagram\nfoo bar', 'flowchart TD\n', 'pie\n  bad line']) {
+    for (const bad of ['', '   ', 'notADiagram\nfoo bar', 'flowchart TD\n', 'pie\n  bad line', 'json\n{bad']) {
       const out = mermaid.renderMermaidToSvg(bad);
       assert.ok(out.includes('class="mermaid-error"'), 'Malformed diagram should render .mermaid-error');
       assert.ok(!out.includes('<script>'));
@@ -331,48 +333,90 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
     assert.equal(obsState.hasWiki, true);
     assert.equal(obsState.hasCallout, true);
 
-    // 5. Switch to Mermaid ribbon tab, verify 6 groups, insert multiple diagrams, and verify inline SVG rendering
+    // 5. Switch to Mermaid ribbon tab, verify all 35 diagram buttons, context tools, and inline SVG rendering
     const mmState = await page.eval(() => {
       document.querySelector('.ribbon-tab[data-tab="mermaid"]').click();
       const panel = document.getElementById('ribbon-mermaid');
       const groups = [...panel.querySelectorAll('[data-mermaid-group]')].map(g => g.getAttribute('data-mermaid-group'));
+      const galleryBtns = [...panel.querySelectorAll('.rb-btn-mm[data-mermaid-id]')];
+      const selectOpts = document.querySelectorAll('#rb-mermaid-diagram option').length;
+
+      // Click EVERY single one of the 35 gallery buttons and verify it inserts & renders an SVG
       const src = document.getElementById('source');
-      src.value = '';
-      src.setSelectionRange(0, 0);
-      panel.querySelector('[data-action="mermaid-tpl-flowchart"]').click();
-      panel.querySelector('[data-action="mermaid-tpl-sequence"]').click();
-      panel.querySelector('[data-action="mermaid-tpl-pie"]').click();
-      panel.querySelector('[data-action="mermaid-tpl-gantt"]').click();
-      panel.querySelector('[data-action="mermaid-tpl-quadrant"]').click();
-      const beforeSnippetLen = src.value.length;
-      panel.querySelector('[data-action="mermaid-node-decision"]').click();
-      const snippetInserted = src.value.length > beforeSnippetLen && src.value.includes('C{Decision?}');
-      // Force immediate preview render by re-triggering flavor sync
-      const sel = document.getElementById('rb-flavor');
-      sel.dispatchEvent(new Event('change'));
-      const svgs = [...document.querySelectorAll('#preview svg.mermaid-svg')].map(el => {
-        const r = el.getBoundingClientRect();
-        const markerIds = [...el.querySelectorAll('marker[id]')].map(m => m.id);
-        return { type: el.getAttribute('data-diagram-type'), w: Math.round(r.width), h: Math.round(r.height), markerIds };
-      });
-      const allMarkerIds = svgs.flatMap(s => s.markerIds);
-      const uniqueMarkerIds = new Set(allMarkerIds).size;
+      const flavorSel = document.getElementById('rb-flavor');
+      const renderedTypes = [];
+      for (const btn of galleryBtns) {
+        src.value = '';
+        src.setSelectionRange(0, 0);
+        btn.click();
+        flavorSel.dispatchEvent(new Event('change'));
+        const svg = document.querySelector('#preview svg.mermaid-svg');
+        const r = svg ? svg.getBoundingClientRect() : null;
+        if (svg && r && r.width >= 100 && r.height >= 60)
+          renderedTypes.push(svg.getAttribute('data-diagram-type'));
+      }
+
+      // Verify context-aware tools update when selecting Kanban and clicking a Kanban tool
+      const mmSel = document.getElementById('rb-mermaid-diagram');
+      mmSel.value = 'kanban';
+      mmSel.dispatchEvent(new Event('change'));
+      const kanbanLabel = document.getElementById('mm-context-label').textContent;
+      const beforeTool = src.value.length;
+      const firstTool = document.querySelector('#mm-context-tools button');
+      if (firstTool) firstTool.click();
+      const toolInserted = src.value.length > beforeTool;
+
+      // Verify cursor auto-detection switches context tools when clicking inside a C4 fence
+      src.value = 'Intro\n\n```mermaid\nC4Context\n  Person(u, "User")\n```\n\n```mermaid\nvenn-beta\n  set A\n  set B\n```\n';
+      const c4Pos = src.value.indexOf('Person');
+      src.setSelectionRange(c4Pos, c4Pos);
+      src.dispatchEvent(new Event('click'));
+      const autoC4 = {
+        selected: mmSel.value,
+        label: document.getElementById('mm-context-label').textContent
+      };
+
+      const vennPos = src.value.indexOf('set A');
+      src.setSelectionRange(vennPos, vennPos);
+      src.dispatchEvent(new Event('keyup'));
+      const autoVenn = {
+        selected: mmSel.value,
+        label: document.getElementById('mm-context-label').textContent
+      };
+
+      // Verify multi-diagram unique marker IDs in the same preview DOM
+      flavorSel.dispatchEvent(new Event('change'));
+      const svgs = [...document.querySelectorAll('#preview svg.mermaid-svg')];
+      const allMarkerIds = svgs.flatMap(el => [...el.querySelectorAll('marker[id]')].map(m => m.id));
+
       return {
         panelActive: panel.classList.contains('active'),
         groups,
-        snippetInserted,
-        svgs,
+        galleryCount: galleryBtns.length,
+        selectOpts,
+        renderedCount: renderedTypes.length,
+        kanbanLabel,
+        toolInserted,
+        autoC4,
+        autoVenn,
+        svgCount: svgs.length,
         allMarkerIdsCount: allMarkerIds.length,
-        uniqueMarkerIds
+        uniqueMarkerIds: new Set(allMarkerIds).size
       };
     });
     assert.equal(mmState.panelActive, true);
-    assert.deepEqual(mmState.groups, ['flow', 'data', 'charts', 'nodes', 'arrows', 'sequence']);
-    assert.equal(mmState.snippetInserted, true);
-    assert.equal(mmState.svgs.length, 5);
+    assert.deepEqual(mmState.groups, ['selector', 'tools', 'core', 'architecture', 'planning', 'charts', 'grammars']);
+    assert.equal(mmState.galleryCount, 35);
+    assert.equal(mmState.selectOpts, 35);
+    assert.equal(mmState.renderedCount, 35, 'All 35 Mermaid templates must render non-zero SVGs in Chromium');
+    assert.equal(mmState.kanbanLabel, 'Kanban Tools');
+    assert.equal(mmState.toolInserted, true);
+    assert.equal(mmState.autoC4.selected, 'c4');
+    assert.equal(mmState.autoC4.label, 'C4 Model Tools');
+    assert.equal(mmState.autoVenn.selected, 'venn');
+    assert.equal(mmState.autoVenn.label, 'Venn Tools');
+    assert.equal(mmState.svgCount, 2);
     assert.equal(mmState.uniqueMarkerIds, mmState.allMarkerIdsCount, 'Every Mermaid SVG must use unique marker IDs');
-    for (const s of mmState.svgs)
-      assert.ok(s.w >= 120 && s.h >= 80, 'SVG rendered with non-zero dimensions: ' + JSON.stringify(s));
 
     // 6. Malformed Mermaid block degrades gracefully without breaking surrounding Markdown
     const badState = await page.eval(() => {

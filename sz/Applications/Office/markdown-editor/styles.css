@@ -40,12 +40,37 @@ body {
 .rb-alert-warning { border-bottom: 2px solid #d97706; }
 .rb-alert-caution { border-bottom: 2px solid #dc2626; }
 
-.mm-group-flow .ribbon-group-label { color: #2563eb; }
-.mm-group-data .ribbon-group-label { color: #0f766e; }
+.rb-mermaid-select {
+  min-width: 148px;
+  font-weight: 600;
+}
+
+.rb-mm-insert {
+  font-weight: 600;
+  border: 1px solid var(--sz-color-button-shadow);
+  background: var(--sz-color-button-face);
+}
+
+.mm-group-selector .ribbon-group-label { color: #0f766e; font-weight: 700; }
+.mm-group-tools .ribbon-group-label { color: #7c3aed; font-weight: 700; }
+.mm-group-core .ribbon-group-label { color: #2563eb; }
+.mm-group-architecture .ribbon-group-label { color: #0369a1; }
+.mm-group-planning .ribbon-group-label { color: #0f766e; }
 .mm-group-charts .ribbon-group-label { color: #b45309; }
-.mm-group-nodes .ribbon-group-label { color: #7c3aed; }
-.mm-group-arrows .ribbon-group-label { color: #0369a1; }
-.mm-group-seq .ribbon-group-label { color: #be123c; }
+.mm-group-grammars .ribbon-group-label { color: #be123c; }
+
+#ribbon-mermaid .rb-btn-mm {
+  font-size: 10px;
+  padding: 1px 5px;
+  min-height: 20px;
+  gap: 3px;
+}
+
+#ribbon-mermaid .rb-btn-mm.mm-active-tpl {
+  background: var(--sz-color-highlight);
+  color: var(--sz-color-highlight-text);
+  border-color: var(--sz-color-button-shadow);
+}
 
 /* ---- Split panes ---- */
 .split-container {

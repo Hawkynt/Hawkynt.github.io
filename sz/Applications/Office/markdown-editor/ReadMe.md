@@ -10,7 +10,7 @@ Markdown Editor provides a dedicated environment for writing and previewing Mark
 ### Key Capabilities
 - Split-pane interface with draggable splitter and switchable view modes (split, source-only, preview-only)
 - Selectable Markdown flavors (`CommonMark`, `GitHub (GFM)`, `Extended`, `Obsidian / Wiki`) with flavor-aware ribbon groups, status bar flavor badge, and dialect-accurate parsing
-- Dedicated `Mermaid` ribbon tab grouped by diagram family and building blocks, paired with a zero-dependency offline SVG preview renderer supporting 12 diagram types
+- Dedicated `Mermaid` ribbon tab covering all 35 official Mermaid Examples Gallery diagram groups with a context-aware builder group that follows the diagram at the cursor, backed by a zero-dependency offline SVG preview renderer
 - Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, alerts/callouts, footnotes, tables, front matter, math, wikilinks, and horizontal rules
 - Toolbar and menu-driven Markdown insertion shortcuts for core formatting, dialect syntax, and Mermaid diagrams
 - Full file management with new, open, save, and save-as operations plus dirty-state tracking and unsaved-changes prompts
@@ -121,7 +121,7 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 ### Markdown Flavors & Mermaid Diagrams
 - [x] As a user, I can switch between CommonMark, GitHub (GFM), Extended, and Obsidian / Wiki flavors
 - [x] As a user, I see ribbon groups dynamically adapt to the active Markdown flavor (alerts, footnotes, collapsible details, highlight, super/subscript, definition lists, YAML front matter, math, wikilinks, embeds, tags, and callouts)
-- [x] As a user, I can switch to the dedicated Mermaid ribbon tab organized into Flow & Structure, Data & Architecture, Charts & Planning, Nodes & Shapes, Arrows & Blocks, and Sequence Ops groups
+- [x] As a user, I can switch to the dedicated Mermaid ribbon tab with all 35 official diagram groups (Core & UML, Architecture & Systems, Planning & Structure, Charts & Strategy, Grammars & Data) and context-aware per-diagram editing tools that auto-detect the diagram under the cursor
 - [x] As a user, I see fenced Mermaid diagrams rendered offline as inline SVG in both the live preview and exported HTML, with graceful fallback on invalid diagrams
 
 ### Future Enhancements
