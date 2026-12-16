@@ -47,12 +47,20 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 
 ### Preview Link Safety
 
-- Given a link entered in a resume field or loaded from Markdown, when any resume template renders the preview, then only valid absolute URLs with an explicit `http:`, `https:` or `mailto:` scheme may become clickable links.
+- Given a link entered in a resume field or loaded from Markdown, when any resume template renders the preview, then only valid absolute URLs with an explicit `http:`, `https:` or `mailto:` scheme may become clickable links (with bare Website domains promoted to `https://`).
 - Given an unsupported, relative, malformed or script URL (including mixed case, whitespace/control-character variants and HTML entity lookalikes), when the preview renders, then its label remains escaped, non-clickable text with no link destination.
 - Given a supported URL, when the preview renders, then its existing label and destination remain available, with HTML attribute and text escaping applied independently. Ordinary email addresses still produce `mailto:` links.
 - Given a rejected URL, when the user edits, saves or exports the resume, then the original field value remains intact; validation is applied at the preview boundary, not during import or editing. Fields already displayed as text (such as reference email and certification details) do not gain links.
 
 The preview follows the [WHATWG URL Standard](https://url.spec.whatwg.org/) for parsing and the [OWASP XSS prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) for allowlisting URL schemes and escaping HTML attributes.
+
+### Website Preview Links
+
+- Given a Website containing a bare domain (such as `example.com/jane`), when the preview renders, then its link destination is the absolute HTTPS URL `https://example.com/jane` while its visible label remains the entered value.
+- Given an explicitly qualified Website URL, when the preview renders, then its existing destination is not prefixed with HTTPS again.
+- Given a bare domain with a path, query or fragment, when the preview renders, then those components are retained and HTML escaping is applied to the destination and label.
+- Given a relative path, fragment, or other non-domain value, when the preview renders, then it is not interpreted as a bare domain. This normalization does not define the policy for allowed link schemes.
+- Given a Website value, when editing, saving or exporting the resume, then the original value remains unchanged; normalization applies only to the preview destination.
 
 ### File Operations
 - [x] As a user, I can create a new resume (Ctrl+N) so that I start fresh

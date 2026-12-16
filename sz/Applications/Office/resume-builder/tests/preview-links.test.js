@@ -87,13 +87,17 @@ test('given typed contact links, when the preview updates, only allowed schemes 
     'javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' \tjavascript:alert(1)',
     'java\tscript:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)',
     'data:text/html,example', 'vbscript:example', 'file:///example', 'ftp://example.org',
-    '//example.org', '/relative', 'example.org', '#fragment', 'https://',
+    '//example.org', '/relative', '#fragment', 'https://',
     'javascript&#58;alert(1)', 'javascript:alert(1)" <b>unsafe</b>'
   ]) {
     for (const field of ['Website', 'LinkedIn', 'GitHub']) app.type(field, value);
     assert.deepEqual(hrefs(app.preview()), [], JSON.stringify(value));
   }
   assert.ok(app.preview().includes('&lt;b&gt;unsafe&lt;/b&gt;'));
+  app.type('Website', '');
+  app.type('LinkedIn', 'example.org');
+  app.type('GitHub', 'example.org');
+  assert.deepEqual(hrefs(app.preview()), []);
 
   app.type('Website', 'HTTP://example.org/?a=1&b=2');
   app.type('LinkedIn', 'https://example.org/profile');
