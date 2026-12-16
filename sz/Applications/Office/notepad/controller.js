@@ -803,7 +803,8 @@
         result = text.toLowerCase();
         break;
       case 'title-case':
-        result = text.replace(/\b\w/g, c => c.toUpperCase());
+        // Keep English contraction and possessive suffixes within the word.
+        result = text.replace(/\b\w+(?:['’](?:s|t|d|m|re|ve|ll)\b)*/gi, word => word.charAt(0).toUpperCase() + word.slice(1));
         break;
       case 'sentence-case':
         result = text.toLowerCase().replace(/(^|[.!?]\s+)\w/g, c => c.toUpperCase());
