@@ -101,6 +101,12 @@ Mathematical references: [NIST DLMF §5.2](https://dlmf.nist.gov/5.2), [§5.5](h
 - Given an invalid expression, the editor retains its invalid outline and exposes the diagnostic to assistive technology; other functions retain their own independent validation state.
 - Given an invalid expression, when it is corrected, the diagnostic and invalid state are cleared immediately. Recreating a function card preserves its current validation state.
 
+#### Autocomplete popup placement (#197)
+- Given a visible expression input, when typing a prefix with suggestions (such as `e` for `exp`), then the popup opens immediately below that input, left-aligned to the input with a small inset, independently of the graph's position.
+- Given the desktop's default stacked layout or a wider side-by-side layout, when suggestions open for any expression input, then the popup is visible above the surrounding panels and its items can be selected with the mouse or keyboard.
+- Given an open suggestion popup, when the containing panels scroll or the app window is resized, then dismiss the popup rather than leave it detached from its input; typing again reopens it at the current input position.
+- Given an open suggestion popup, when Escape is pressed or a different control is clicked, then the popup closes.
+
 ### Curve Analysis (Kurvendiskussion)
 - [x] As a user, I can see automatically computed roots (zeros) of the function
 - [x] As a user, I can see the y-intercept value
