@@ -593,70 +593,50 @@
   }
 
   function recalcDependents(key) {
-    const sheet = S();
-    const visited = new Set();
-    const queue = [key];
-    while (queue.length > 0) {
-      const k = queue.shift();
-      const dependents = FormulaEngine.getDependents(sheet.depGraph, k);
-      if (!dependents.size) continue;
-      for (const dep of [...dependents]) {
-        if (visited.has(dep)) {
-          // Circular reference detected
-          const d = sheet.cellData[dep];
-          if (d) { d.value = '#CIRC!'; d.error = true; }
-          continue;
-        }
-        visited.add(dep);
-        const d = sheet.cellData[dep];
-        if (d && typeof d.raw === 'string' && d.raw.startsWith('=')) {
-          if (d.deps)
-            for (const oldDep of d.deps) {
-              const s = sheet.depGraph[oldDep];
-              if (s) s.delete(dep);
-            }
-          const result = evaluateFormula(d.raw.substring(1), dep);
-          d.value = result.value;
-          d.error = result.error;
-          d.deps = result.deps;
-          for (const newDep of result.deps) {
-            if (!sheet.depGraph[newDep]) sheet.depGraph[newDep] = new Set();
-            sheet.depGraph[newDep].add(dep);
-          }
-          queue.push(dep);
-        }
-      }
+    const saved = activeSheetIdx;
+    let order;
+    try {
+      order = FormulaEngine.recalculateDependents(saved, key, dep => {
+        activeSheetIdx = dep.sheetIdx;
+        recalcFormulaCell(dep.key);
+      });
+    } finally {
+      activeSheetIdx = saved;
     }
-    for (const dep of visited) {
-      const parsed = parseKey(dep);
+    for (const dep of order) {
+      if (dep.sheetIdx !== saved) continue;
+      const parsed = parseKey(dep.key);
       if (parsed) renderCellContent(parsed.col, parsed.row);
     }
+    updateCellStatus();
   }
 
   function evaluateFormula(expr, selfKey) {
     return FormulaEngine.evaluateFormula(expr, selfKey);
   }
 
-  function recalcAll() {
+  function recalcFormulaCell(key) {
     const sheet = S();
-    for (const key in sheet.cellData) {
-      const d = sheet.cellData[key];
-      if (d && typeof d.raw === 'string' && d.raw.startsWith('=')) {
-        if (d.deps)
-          for (const dep of d.deps) {
-            const s = sheet.depGraph[dep];
-            if (s) s.delete(key);
-          }
-        const result = evaluateFormula(d.raw.substring(1), key);
-        d.value = result.value;
-        d.error = result.error;
-        d.deps = result.deps;
-        for (const dep of result.deps) {
-          if (!sheet.depGraph[dep]) sheet.depGraph[dep] = new Set();
-          sheet.depGraph[dep].add(key);
-        }
+    const d = sheet.cellData[key];
+    if (!d || typeof d.raw !== 'string' || !d.raw.startsWith('=')) return;
+    if (d.deps)
+      for (const oldDep of d.deps) {
+        const dependents = sheet.depGraph[oldDep];
+        if (dependents) dependents.delete(key);
       }
+    const result = evaluateFormula(d.raw.substring(1), key);
+    d.value = result.value;
+    d.error = result.error;
+    d.deps = result.deps;
+    for (const dep of result.deps) {
+      if (!sheet.depGraph[dep]) sheet.depGraph[dep] = new Set();
+      sheet.depGraph[dep].add(key);
     }
+  }
+
+  function recalcAll() {
+    for (const key in S().cellData)
+      recalcFormulaCell(key);
   }
 
   // ── Number formatting ──────────────────────────────────────────────
@@ -1123,7 +1103,7 @@
               return abCol + newC + abRow + newR;
             });
             const evalExpr = adjusted.startsWith('=') ? adjusted.substring(1) : adjusted;
-            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row));
+            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row), false);
             if (result.value === true || result.value === 1 || result.value === 'TRUE') {
               if (rule.fmtBgColor) td.style.backgroundColor = rule.fmtBgColor;
               if (rule.fmtTextColor) td.style.color = rule.fmtTextColor;
@@ -1288,6 +1268,7 @@
     else formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
     updateToolbarState();
     updateStatusSummary();
+    updateCellStatus();
 
     // Fill handle on active cell
     document.querySelectorAll('.fill-handle').forEach(h => h.remove());
@@ -1327,6 +1308,13 @@
       if (lockLabel)
         lockLabel.textContent = Protection.isCellLocked(activeCell.col, activeCell.row) ? 'Unlock Cell' : 'Lock Cell';
     }
+  }
+
+  function updateCellStatus() {
+    if (isEditing) return;
+    // Keep the warning visible when Enter or Tab moves away from the edited cell.
+    const circular = Object.values(S().cellData).some(data => data.error && data.value === '#CIRC!');
+    statusCell.textContent = circular ? 'Circular reference' : 'Ready';
   }
 
   function updateStatusSummary() {
@@ -1435,7 +1423,7 @@
     // Show array formula braces in formula bar
     const data = S().cellData[cellKey(activeCell.col, activeCell.row)];
     if (data && data.isArray) formulaInput.value = '{' + formulaInput.value + '}';
-    statusCell.textContent = 'Ready';
+    updateCellStatus();
     // S3: Flash Fill pattern detection after editing
     attemptFlashFill(activeCell.col, activeCell.row);
   }
@@ -1471,7 +1459,7 @@
     td.classList.remove('editing');
     renderCellContent(activeCell.col, activeCell.row);
     formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
-    statusCell.textContent = 'Ready';
+    updateCellStatus();
   }
 
   // ── Navigation ─────────────────────────────────────────────────────
@@ -2023,7 +2011,7 @@
     } else if (e.key === 'Escape') { e.preventDefault(); formulaInput.value = getCellRaw(activeCell.col, activeCell.row); gridScroll.focus(); }
   });
   formulaInput.addEventListener('focus', () => { statusCell.textContent = 'Edit'; });
-  formulaInput.addEventListener('blur', () => { statusCell.textContent = 'Ready'; });
+  formulaInput.addEventListener('blur', updateCellStatus);
 
   // ── Formula autocomplete ──────────────────────────────────────────
   const acPopup = document.getElementById('formula-autocomplete');
@@ -3348,11 +3336,6 @@
     for (const key in S().cellData)
       if (S().cellData[key].error) errors.push(key);
 
-    // Also check for circular references
-    const circErrors = detectCircularReferences();
-    for (const key of circErrors)
-      if (!errors.includes(key)) errors.push(key);
-
     if (!errors.length) {
       body.innerHTML = '<p style="padding:8px;">No errors found.</p>';
     } else {
@@ -3379,43 +3362,6 @@
     document.getElementById('error-panel-close').onclick = () => {
       panel.classList.remove('visible');
     };
-  }
-
-  function detectCircularReferences() {
-    const sheet = S();
-    const circCells = [];
-
-    for (const key in sheet.cellData) {
-      const d = sheet.cellData[key];
-      if (!d || typeof d.raw !== 'string' || !d.raw.startsWith('=')) continue;
-
-      // Walk the dependency chain from this cell and see if we visit it again
-      const visited = new Set();
-      const queue = d.deps ? [...d.deps] : [];
-      let isCircular = false;
-
-      while (queue.length > 0) {
-        const dep = queue.shift();
-        if (dep === key) { isCircular = true; break; }
-        if (visited.has(dep)) continue;
-        visited.add(dep);
-        const depData = sheet.cellData[dep];
-        if (depData && depData.deps)
-          for (const dd of depData.deps)
-            queue.push(dd);
-      }
-
-      if (isCircular) {
-        circCells.push(key);
-        // Mark the cell with a #CIRC! error
-        d.value = '#CIRC!';
-        d.error = true;
-        const p = parseKey(key);
-        if (p) renderCellContent(p.col, p.row);
-      }
-    }
-
-    return circCells;
   }
 
   // ── Evaluate Formula Dialog ────────────────────────────────────────
@@ -5913,7 +5859,6 @@
     S, cellKey, parseKey, colName, colIndex, getCellRaw, getCellValue, getCellError,
     getSheets: () => sheets,
     getActiveSheetIdx: () => activeSheetIdx,
-    setActiveSheetIdx: (v) => { activeSheetIdx = v; },
   });
   ChartEngine.init({
     S, cellKey, parseKey, colName, colIndex, getCellValue,

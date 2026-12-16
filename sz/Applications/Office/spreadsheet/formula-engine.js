@@ -19,7 +19,6 @@
     _getCellError = ctx.getCellError;
     _getSheets = ctx.getSheets;
     _getActiveSheetIdx = ctx.getActiveSheetIdx;
-    _setActiveSheetIdx = ctx.setActiveSheetIdx;
   }
 
   // Serial dates describe civil calendar days, not instants in a timezone.
@@ -93,7 +92,7 @@
 
   const NAME_ERROR = new Error('#NAME?');
 
-  function evaluateFormula(expr, selfKey) {
+  function evaluateFormula(expr, selfKey, checkCircular = true) {
     const deps = [];
     const result = { value: '', error: false, deps };
     try {
@@ -103,7 +102,128 @@
       result.value = e === DIV_ZERO ? DIV_ZERO_VALUE : (e === NAME_ERROR ? NAME_ERROR.message : (e === CIRCULAR_RANGE ? '#CIRC!' : '#ERROR!'));
       result.error = true;
     }
+    if (checkCircular && _hasCircularReference(deps, selfKey)) {
+      result.value = '#CIRC!';
+      result.error = true;
+    }
     return result;
+  }
+
+  // Follow the current formula's edges, not its previous cached dependencies.
+  // A repeated node is circular only while it is on the current DFS path.
+  function _hasCircularReference(deps, selfKey) {
+    if (!selfKey || !_getSheets) return false;
+    const sheets = _getSheets();
+    const sheetIdx = _getActiveSheetIdx();
+    const root = sheetIdx + ':' + selfKey;
+    const visiting = new Set([root]), done = new Set();
+    const stack = [{ id: root, sheetIdx, deps, next: 0 }];
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      if (frame.next >= frame.deps.length) {
+        visiting.delete(frame.id);
+        done.add(frame.id);
+        stack.pop();
+        continue;
+      }
+      const ref = frame.deps[frame.next++];
+      const bang = ref.lastIndexOf('!');
+      const si = bang < 0 ? frame.sheetIdx : sheets.findIndex(s => s.name.toLowerCase() === ref.slice(0, bang).toLowerCase());
+      if (si < 0) continue;
+      const key = bang < 0 ? ref : ref.slice(bang + 1);
+      const id = si + ':' + key;
+      if (visiting.has(id)) return true;
+      if (done.has(id)) continue;
+      const data = sheets[si].cellData[key];
+      if (!data || typeof data.raw !== 'string' || !data.raw.startsWith('=')) continue;
+      visiting.add(id);
+      stack.push({ id, sheetIdx: si, deps: data.deps || [], next: 0 });
+    }
+    return false;
+  }
+
+  // Snapshot the affected dependency graph before any formula changes its edges.
+  // Recalculate shared dependents after their affected precedents, once each.
+  function getRecalculationOrder(sheetIdx, key, additional = [], includeRoot = false) {
+    const sheets = _getSheets();
+    const nodes = new Map(), queue = [];
+    function addNode(si, ref) {
+      const id = si + ':' + ref;
+      let node = nodes.get(id);
+      if (!node) {
+        node = { sheetIdx: si, key: ref, outgoing: [], incoming: 0 };
+        nodes.set(id, node);
+        queue.push(node);
+      }
+      return node;
+    }
+    const root = addNode(sheetIdx, key);
+    for (const dep of additional) addNode(dep.sheetIdx, dep.key);
+    for (let i = 0; i < queue.length; ++i) {
+      const node = queue[i];
+      for (let si = 0; si < sheets.length; ++si) {
+        const ref = si === node.sheetIdx ? node.key : sheets[node.sheetIdx].name + '!' + node.key;
+        const depSet = si === node.sheetIdx
+          ? getDependents(sheets[si].depGraph, node.key)
+          : (sheets[si].depGraph[ref] || []);
+        for (const dep of depSet) {
+          const target = addNode(si, dep);
+          if (target === root && !includeRoot) continue; // the edited cell has already been evaluated
+          node.outgoing.push(target);
+          ++target.incoming;
+        }
+      }
+    }
+
+    const ready = queue.filter(node => node.incoming === 0);
+    const order = ready.filter(node => node !== root || includeRoot);
+    const processed = new Set(ready);
+    for (let i = 0; i < ready.length; ++i) {
+      for (const target of ready[i].outgoing)
+        if (--target.incoming === 0) {
+          ready.push(target);
+          processed.add(target);
+          order.push(target);
+        }
+    }
+    // Cycles and their downstream cells cannot be topologically sorted.
+    // Evaluate them once as well; evaluateFormula diagnoses the actual cycle.
+    for (const node of queue)
+      if (!processed.has(node)) order.push(node);
+    return order.map(({ sheetIdx, key }) => ({ sheetIdx, key }));
+  }
+
+  // A conditional or dynamic reference can change the graph during evaluation.
+  // Repeat only when edges change, using the new order and all previously affected
+  // cells. Bound retries by the number of affected cells, not by numeric convergence.
+  function recalculateDependents(sheetIdx, key, recalculate) {
+    const sheets = _getSheets(), affected = new Map();
+    let order = getRecalculationOrder(sheetIdx, key);
+    for (let pass = 0; order.length && pass <= Math.max(1, affected.size); ++pass) {
+      let changed = false;
+      for (const dep of order) {
+        affected.set(dep.sheetIdx + ':' + dep.key, dep);
+        const sheet = sheets[dep.sheetIdx];
+        const before = sheet.cellData[dep.key]?.deps || [];
+        recalculate(dep);
+        const after = sheet.cellData[dep.key]?.deps || [];
+        if (before.length !== after.length || before.some((ref, i) => ref !== after[i])) changed = true;
+      }
+      if (!changed) break;
+      order = getRecalculationOrder(sheetIdx, key, [...affected.values()], true);
+    }
+    return [...affected.values()];
+  }
+
+  function _readCell(col, row, deps, sheetIdx = _getActiveSheetIdx ? _getActiveSheetIdx() : 0, refKey) {
+    const key = _cellKey ? _cellKey(col, row) : (refKey || (_colName ? _colName(col) + (row + 1) : String.fromCharCode(65 + col) + (row + 1)));
+    const sheets = _getSheets ? _getSheets() : null;
+    const local = !sheets || sheetIdx === _getActiveSheetIdx();
+    deps.push(local ? key : sheets[sheetIdx].name + '!' + key);
+    if (local) return _readCellValue(col, row);
+    const entry = sheets[sheetIdx].cellData[key];
+    if (!entry) return '';
+    return entry.value === DIV_ZERO_VALUE && entry.error ? DIV_ZERO : (entry.value ?? '');
   }
 
   function _evalExpression(expr, deps, selfKey) {
@@ -119,24 +239,14 @@
     for (const [name, range] of Object.entries(nr))
       processed = processed.replace(new RegExp('\\b' + name + '\\b', 'gi'), range);
 
-    // Sheet references like Sheet1!A1
-    processed = processed.replace(/([A-Za-z0-9_]+)!([A-Z]+\d+(?::[A-Z]+\d+)?)/gi, (match, sheetName, ref) => {
-      const sheets = _getSheets();
-      const si = sheets.findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase());
+    // Resolve each reference once; quoted text is not a cell reference.
+    processed = processed.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])(?:([A-Za-z0-9_]+)!)?(\$?[A-Z]+\$?\d+)(?![\w$])/gi, (match, sheetName, ref) => {
+      if (!ref) return match;
+      const si = sheetName
+        ? (_getSheets ? _getSheets().findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase()) : -1)
+        : (_getActiveSheetIdx ? _getActiveSheetIdx() : 0);
       if (si < 0) return '0';
-      const saved = _getActiveSheetIdx();
-      _setActiveSheetIdx(si);
-      try { return _resolveRef(ref, deps, selfKey); }
-      finally { _setActiveSheetIdx(saved); }
-    });
-
-    processed = processed.replace(/\b([A-Z]+)(\d+)\b/gi, (match, col, row) => {
-      const key = col.toUpperCase() + row;
-      if (key === selfKey) return '0';
-      deps.push(key);
-      const parsed = _parseKey(key);
-      if (!parsed) return '0';
-      return _cellValueToJS(_readCellValue(parsed.col, parsed.row));
+      return _resolveRef(ref, deps, si);
     });
 
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
@@ -240,21 +350,16 @@
     return parts.join('');
   }
 
-  function _resolveRef(ref, deps, selfKey) {
-    const rm = ref.match(/^([A-Z]+)(\d+)$/i);
-    if (rm) {
-      const key = rm[1].toUpperCase() + rm[2];
-      deps.push(key);
-      const p = _parseKey(key);
-      if (!p) return '0';
-      return _cellValueToJS(_readCellValue(p.col, p.row));
-    }
-    return '0';
+  function _resolveRef(ref, deps, sheetIdx = _getActiveSheetIdx ? _getActiveSheetIdx() : 0) {
+    const cleanRef = ref.replace(/\$/g, '').toUpperCase();
+    const p = _parseKey(cleanRef);
+    if (!p) return '0';
+    return _cellValueToJS(_readCell(p.col, p.row, deps, sheetIdx, cleanRef));
   }
 
   function _readCellValue(col, row) {
     const value = _getCellValue(col, row);
-    return value === DIV_ZERO_VALUE && _getCellError(col, row) ? DIV_ZERO : value;
+    return value === DIV_ZERO_VALUE && _getCellError && _getCellError(col, row) ? DIV_ZERO : value;
   }
 
   function _cellValueToJS(val) {
@@ -343,7 +448,7 @@
 
   function _parseRange(rangeStr) {
     const trimmed = rangeStr.trim();
-    const cells = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+    const cells = trimmed.match(/^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/i);
     if (cells) {
       const c1 = _colIndex(cells[1].toUpperCase()), c2 = _colIndex(cells[3].toUpperCase());
       const r1 = parseInt(cells[2], 10) - 1, r2 = parseInt(cells[4], 10) - 1;
@@ -377,11 +482,8 @@
     }
     for (let r = r1; r <= r2; ++r) {
       const row = [];
-      for (let c = c1; c <= c2; ++c) {
-        const key = _cellKey(c, r);
-        if (key !== selfKey) deps.push(key);
-        row.push(_readCellValue(c, r));
-      }
+      for (let c = c1; c <= c2; ++c)
+        row.push(_readCell(c, r, deps));
       yield row;
     }
   }
@@ -640,9 +742,7 @@
         if (newCol < 0 || newRow < 0) return '"#REF!"';
 
         if (h === 1 && w === 1) {
-          const key = _cellKey(newCol, newRow);
-          if (key !== selfKey) deps.push(key);
-          return _cellValueToJS(_readCellValue(newCol, newRow));
+          return _cellValueToJS(_readCell(newCol, newRow, deps));
         }
 
         // Multi-cell range -- build ref and resolve like SUM would
@@ -652,7 +752,7 @@
         const rangeVals = _collectRangeNumericValues(rangeRef, deps, selfKey);
         return String(rangeVals.reduce((s, v) => s + v, 0));
       }
-      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); const p = _parseKey(ref); if (!p) return '0'; deps.push(ref); return _cellValueToJS(_readCellValue(p.col, p.row)); }
+      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); return _resolveRef(ref, deps); }
       case 'CHOOSE': { const p = a(); const idx = _evalSubNum(p[0], deps, selfKey); return (idx >= 1 && idx < p.length) ? _cellValueToJS(_evalSub(p[idx], deps, selfKey)) : '0'; }
       case 'ROW': { if (!args.trim()) return String(_parseKey(selfKey)?.row + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.row + 1 : 0); }
       case 'COLUMN': { if (!args.trim()) return String(_parseKey(selfKey)?.col + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.col + 1 : 0); }
@@ -1428,5 +1528,5 @@
     });
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom, serialToDate, getEffectiveFormat, formatSerialDisplay, getDependents };
+  SS.FormulaEngine = { init, evaluateFormula, recalculateDependents, formatNumberCustom, serialToDate, getEffectiveFormat, formatSerialDisplay, getDependents };
 })();

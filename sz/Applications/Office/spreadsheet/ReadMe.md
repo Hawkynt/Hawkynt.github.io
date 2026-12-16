@@ -104,6 +104,16 @@ Reference behavior: [DATE](https://support.microsoft.com/en-us/excel/functions/d
 
 Reference: [Excel SUM function](https://support.microsoft.com/en-us/excel/functions/sum-function), [full-column reference](https://exceljet.net/glossary/full-column-reference).
 
+### Circular references (#189)
+
+- Given a formula in B9 that reads B9 (for example `=B9+1` or `=SUM(B8:B10)`), when it is evaluated, then it displays `#CIRC!` with the formula error flag and a visible circular-reference warning.
+- Given formulas that depend on each other directly or through intermediate cells, when the dependency loop is completed, then the affected formulas display `#CIRC!` rather than a cached number. Formulas that read a circular dependency also report that error.
+- Given an acyclic chain or two paths to the same precedent, when it is recalculated, then no circular error is reported. The same address on a different sheet is a distinct cell.
+- Given a circular dependency, when an edit removes the loop (including a changed conditional or dynamic reference), then subsequent recalculation clears the error and restores the calculated values. Dependency edges remain available while a cell is in error.
+- References are tracked when their values are read, including ranges and dynamic references supported by the formula engine. Address-only functions such as ROW do not read cell values. Iterative calculation is not supported.
+
+The existing error styling and Error Checking panel expose the error; the status bar identifies a circular reference while the active sheet contains one, even after navigation. Conditional formatting expressions may read the cell they format without creating a formula dependency. References: [Excel circular references](https://support.microsoft.com/en-us/excel/remove-or-allow-a-circular-reference-in-excel), [Calc error codes](https://books.libreoffice.org/en/CG262/CG26219-CalcErrorCodes.html).
+
 ### Formatting
 - [x] As a user, I can change the font family of selected cells
 - [x] As a user, I can change the font size of selected cells
