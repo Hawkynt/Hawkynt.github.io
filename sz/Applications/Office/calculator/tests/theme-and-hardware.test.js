@@ -1,0 +1,147 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const D = require('../../../Games/e2e/driver');
+
+function parseRgb(str) {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(str || '');
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+
+function luminance([r, g, b]) {
+  const f = v => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+function contrastRatio(fg, bg) {
+  const l1 = luminance(fg);
+  const l2 = luminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#250, #251)', { timeout: 90000 }, async () => {
+  const { server, url } = await D.serve();
+  let browser;
+  try {
+    browser = await D.launch({ width: 600, height: 620 });
+    const { page } = browser;
+    await page.viewport(280, 400);
+    await page.goto(url + '/sz/Applications/Office/calculator/index.html?standalone=1',
+      'document.body.classList.contains("mode-standard") && !!document.querySelector("#button-area button")');
+
+    const click = async selector => {
+      const point = await page.eval(sel => {
+        const el = document.querySelector(sel);
+        if (!el) throw new Error('Missing ' + sel);
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }, selector);
+      await page.click(point.x, point.y);
+    };
+    const mode = async (name, w, h) => {
+      await page.viewport(w, h);
+      await click('.menu-item[data-menu="view"]');
+      await click('[data-action="mode-' + name + '"]');
+      await page.waitFor('document.body.classList.contains("mode-' + name + '")');
+    };
+    const key = (action, value) => click('#button-area button[data-action="' + action + '"]' +
+      (value === undefined ? '' : '[data-value="' + value + '"]'));
+
+    // 1. Expression line & memory indicator (#251)
+    assert.equal(await page.eval('document.getElementById("ind-mode").textContent'), 'STD');
+    assert.equal(await page.eval('document.getElementById("ind-memory").classList.contains("hidden")'), true);
+
+    await key('digit', '1');
+    await key('digit', '2');
+    await key('operator', '+');
+    assert.equal(await page.eval('document.getElementById("display-expr").textContent'), '12 +');
+    await key('digit', '3');
+    await key('equals');
+    assert.equal(await page.eval('document.getElementById("display").textContent'), '15');
+    assert.equal(await page.eval('document.getElementById("display-expr").textContent'), '12 + 3 =');
+
+    await key('memory-store');
+    assert.equal(await page.eval('document.getElementById("ind-memory").classList.contains("hidden")'), false);
+    await key('memory-clear');
+    assert.equal(await page.eval('document.getElementById("ind-memory").classList.contains("hidden")'), true);
+
+    // 2. Check all 3 modes in both light and dark themes for >= 4.5:1 WCAG AA contrast & zero clipping
+    async function verifyContrastAndLayout(themeName, modeName) {
+      const report = await page.eval(() => {
+        const vp = { w: window.innerWidth, h: window.innerHeight };
+        const lcd = document.getElementById('lcd-frame');
+        const disp = document.getElementById('display');
+        const expr = document.getElementById('display-expr');
+        const buttons = Array.from(document.querySelectorAll('#button-area button'));
+        return {
+          vp,
+          overflowY: document.documentElement.scrollHeight > window.innerHeight + 1,
+          overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+          lcdBg: getComputedStyle(lcd).backgroundColor,
+          dispFg: getComputedStyle(disp).color,
+          exprFg: getComputedStyle(expr).color,
+          buttons: buttons.map(b => {
+            const r = b.getBoundingClientRect();
+            const cs = getComputedStyle(b);
+            return {
+              label: b.textContent.trim(),
+              cls: b.className,
+              disabled: b.disabled,
+              fg: cs.color,
+              bg: cs.backgroundColor,
+              inView: r.width > 0 && r.height > 0 && r.left >= -1 && r.top >= -1 && r.right <= vp.w + 1 && r.bottom <= vp.h + 1
+            };
+          })
+        };
+      });
+
+      assert.equal(report.overflowX, false, `${themeName}/${modeName} horizontal overflow`);
+      assert.equal(report.overflowY, false, `${themeName}/${modeName} vertical overflow`);
+
+      const lcdBg = parseRgb(report.lcdBg);
+      const dispRatio = contrastRatio(parseRgb(report.dispFg), lcdBg);
+      const exprRatio = contrastRatio(parseRgb(report.exprFg), lcdBg);
+      assert.ok(dispRatio >= 4.5, `${themeName}/${modeName} LCD display contrast ${dispRatio.toFixed(2)} < 4.5`);
+      assert.ok(exprRatio >= 4.5, `${themeName}/${modeName} LCD expr contrast ${exprRatio.toFixed(2)} < 4.5`);
+
+      for (const b of report.buttons) {
+        assert.ok(b.inView, `${themeName}/${modeName} button "${b.label}" clipped outside viewport`);
+        if (!b.disabled) {
+          const ratio = contrastRatio(parseRgb(b.fg), parseRgb(b.bg));
+          assert.ok(ratio >= 4.5, `${themeName}/${modeName} button "${b.label}" (${b.cls}) contrast ${ratio.toFixed(2)} < 4.5 (${b.fg} on ${b.bg})`);
+        }
+      }
+    }
+
+    for (const [themeName, isDark] of [['light', false], ['dark', true]]) {
+      await page.eval(dark => {
+        document.documentElement.style.setProperty('--sz-color-button-face', dark ? '#1e1e1e' : '#ece9d8');
+        document.body.classList.toggle('calc-dark', dark);
+      }, isDark);
+
+      await mode('standard', 280, 400);
+      assert.equal(await page.eval('document.body.classList.contains("calc-dark")'), isDark);
+      await verifyContrastAndLayout(themeName, 'standard');
+
+      await mode('scientific', 460, 450);
+      assert.equal(await page.eval('document.getElementById("ind-angle").textContent'), 'DEG');
+      await verifyContrastAndLayout(themeName, 'scientific');
+
+      await mode('programmer', 580, 590);
+      // Enable hex digits too so we verify hex-digit button contrast in both themes
+      await click('input[name="base"][value="16"]');
+      assert.equal(await page.eval('document.getElementById("ind-base").textContent'), 'HEX');
+      await verifyContrastAndLayout(themeName, 'programmer');
+      await click('input[name="base"][value="10"]');
+    }
+
+    assert.deepEqual(page.errors, []);
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
