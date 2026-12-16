@@ -1310,8 +1310,13 @@
 
   // ── Full Excel-style custom number format parser ──────────────────
   function formatNumberCustom(value, formatCode) {
-    if (!formatCode || formatCode === 'General' || formatCode === 'general')
-      return String(value);
+    if (!formatCode || formatCode === 'General' || formatCode === 'general') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return String(value);
+      const rounded = value.toPrecision(15);
+      const num = Number(rounded);
+      // Keep the rounded decimal text if converting it back would overflow.
+      return Number.isFinite(num) ? String(num) : rounded;
+    }
 
     // Split into sections: positive;negative;zero;text
     const sections = _splitFormatSections(formatCode);

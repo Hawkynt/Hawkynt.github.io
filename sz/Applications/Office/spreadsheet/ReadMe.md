@@ -125,6 +125,7 @@ The existing error styling and Error Checking panel expose the error; the status
 - [x] As a user, I can toggle text wrapping within cells
 - [x] As a user, I can merge and unmerge cells
 - [x] As a user, I can set number formats (General, Number, Currency, Percentage, Date, Time, Scientific, Fraction, Text)
+- [x] As a user, I can see General-format numbers rounded to at most 15 significant digits without unnecessary trailing zeros, while calculations retain their original precision
 - [x] As a user, I can increase/decrease decimal places
 - [x] As a user, I can toggle thousands separators
 - [x] As a user, I can apply borders (all, outline, none, bottom) to cells
@@ -132,6 +133,16 @@ The existing error styling and Error Checking panel expose the error; the status
 - [x] As a user, I can use the Format Cells dialog for comprehensive formatting
 - [x] As a user, I can apply preset cell styles (Good, Bad, Neutral, Heading, Title, etc.)
 - [x] As a user, I can apply conditional formatting rules (greater than, less than, equal, between, text contains, top/bottom 10, duplicates)
+
+
+#### General number format
+
+- Given a General-format cell containing `=0.1+0.2`, when its result is displayed, then it shows `0.3`.
+- Given a finite numeric value, when General formatting is applied (including the custom `General` format), then the display rounds to at most 15 significant decimal digits, without insignificant fractional trailing zeros. Small nonzero values must not be rounded to zero; ordinary integers remain unpadded.
+- Given a numeric value displayed in General format, when another formula references it, then the original numeric value is used, not the rounded display text.
+- Given text, blanks, errors or an explicit non-General number format, when a cell is displayed, then its existing formatting behaviour is preserved.
+
+Reference: [ECMAScript Number.prototype.toPrecision](https://tc39.es/ecma262/2026/multipage/numbers-and-dates.html#sec-number.prototype.toprecision).
 
 ### Clipboard Operations
 - [x] As a user, I can cut, copy, and paste cells using keyboard shortcuts (Ctrl+X/C/V)
