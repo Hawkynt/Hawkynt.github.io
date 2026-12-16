@@ -187,10 +187,35 @@ html {
   color: #065f46;
 }
 
+.ribbon-host .rb-chip-arc {
+  background: #e2f5f3;
+  border-color: #8fd3cc;
+  color: #115e59;
+}
+
+.ribbon-host .rb-chip-hyp {
+  background: #e4f2fb;
+  border-color: #93c5e8;
+  color: #075985;
+}
+
+.ribbon-host .rb-chip-area {
+  background: #eaecfd;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+
+.ribbon-host .rb-chip-log,
 .ribbon-host .rb-chip-pow {
   background: #f3eafd;
   border-color: #c9a7f2;
   color: #5b21b6;
+}
+
+.ribbon-host .rb-chip-euler {
+  background: #fceaf3;
+  border-color: #e6a8ca;
+  color: #9d174d;
 }
 
 .ribbon-host .rb-chip-op {
@@ -206,6 +231,11 @@ html {
 }
 
 .ribbon-host .rb-chip-trig:hover,
+.ribbon-host .rb-chip-arc:hover,
+.ribbon-host .rb-chip-hyp:hover,
+.ribbon-host .rb-chip-area:hover,
+.ribbon-host .rb-chip-log:hover,
+.ribbon-host .rb-chip-euler:hover,
 .ribbon-host .rb-chip-pow:hover,
 .ribbon-host .rb-chip-op:hover,
 .ribbon-host .rb-chip-const:hover {
@@ -516,6 +546,21 @@ details:not([open]) > .panel-toggle::before {
   border-bottom: 1px solid var(--fp-border);
   background: color-mix(in srgb, var(--fp-menu) 85%, #000 15%);
   color: var(--fp-menu-text);
+}
+
+.ref-popup-group {
+  padding: 3px 8px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: var(--fp-highlight);
+  background: color-mix(in srgb, var(--fp-highlight) 10%, var(--fp-menu));
+  border-top: 1px solid color-mix(in srgb, var(--fp-border) 55%, transparent);
+}
+
+.ref-popup-group:first-child {
+  border-top: none;
 }
 
 .ref-popup-list {
@@ -892,10 +937,35 @@ body.dark .ribbon-host .rb-chip-trig {
   color: #a7f3d0;
 }
 
+body.dark .ribbon-host .rb-chip-arc {
+  background: #0f3838;
+  border-color: #14b8a6;
+  color: #99f6e4;
+}
+
+body.dark .ribbon-host .rb-chip-hyp {
+  background: #0f304a;
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+
+body.dark .ribbon-host .rb-chip-area {
+  background: #232258;
+  border-color: #818cf8;
+  color: #e0e7ff;
+}
+
+body.dark .ribbon-host .rb-chip-log,
 body.dark .ribbon-host .rb-chip-pow {
   background: #351b59;
   border-color: #7c3aed;
   color: #e9d5ff;
+}
+
+body.dark .ribbon-host .rb-chip-euler {
+  background: #4e1431;
+  border-color: #ec4899;
+  color: #fbcfe8;
 }
 
 body.dark .ribbon-host .rb-chip-op {
@@ -908,6 +978,11 @@ body.dark .ribbon-host .rb-chip-const {
   background: #4d290c;
   border-color: #d97706;
   color: #fde68a;
+}
+
+body.dark .ref-popup-group {
+  color: #93c5fd;
+  background: #1d2738;
 }
 
 body.dark .ribbon-host .ribbon-group-label {

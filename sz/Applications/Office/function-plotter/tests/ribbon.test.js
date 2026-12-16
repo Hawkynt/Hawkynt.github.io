@@ -98,6 +98,57 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
     await page.click(sinPt.x, sinPt.y);
     assert.equal(await page.eval('document.querySelector(".expr-input").value'), 'sin()');
 
+    // Dedicated Trig & Hyp and Math tabs expose grouped functions (Trig & Co, Arcus, Hyperbolic, Area Hyp, Logs, Euler & Powers, etc.)
+    const switchTab = async tab => {
+      const pt = await page.eval(name => {
+        const r = document.querySelector(`.ribbon-tab[data-tab="${name}"]`).getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }, tab);
+      await page.click(pt.x, pt.y);
+      assert.equal(await page.eval(`document.getElementById("ribbon-${tab}").classList.contains("active")`), true);
+    };
+
+    const verifyActiveTabChips = async label => {
+      const chips = await page.eval(() =>
+        [...document.querySelectorAll('.ribbon-panel.active [data-insert]')].map(el => ({
+          text: el.textContent.trim(),
+          fg: getComputedStyle(el).color,
+          bg: getComputedStyle(el).backgroundColor
+        }))
+      );
+      assert.ok(chips.length >= 10, `${label}: expected math chips`);
+      for (const chip of chips) {
+        const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
+        assert.ok(ratio >= 4.5, `${label} chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
+      }
+    };
+
+    await switchTab('trig');
+    assert.deepEqual(
+      await page.eval('[...document.querySelectorAll("#ribbon-trig .ribbon-group-label")].map(el => el.textContent.trim())'),
+      ['Trig & Co', 'Arcus', 'Hyperbolic', 'Area Hyp']
+    );
+    await verifyActiveTabChips('Light Trig & Hyp');
+    const arsinhPt = await page.eval(() => {
+      const r = document.querySelector('#ribbon-trig [data-insert="arsinh()"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.click(arsinhPt.x, arsinhPt.y);
+    assert.equal(await page.eval('document.querySelector(".expr-input").value'), 'sin(arsinh())');
+
+    await switchTab('math');
+    assert.deepEqual(
+      await page.eval('[...document.querySelectorAll("#ribbon-math .ribbon-group-label")].map(el => el.textContent.trim())'),
+      ['Logs', 'Euler & Powers', 'Roots & Norm', 'Rounding & Const']
+    );
+    await verifyActiveTabChips('Light Math');
+    const log2Pt = await page.eval(() => {
+      const r = document.querySelector('#ribbon-math [data-insert="log2()"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.click(log2Pt.x, log2Pt.y);
+    assert.equal(await page.eval('document.querySelector(".expr-input").value'), 'sin(arsinh(log2()))');
+
     // View tab & Display toggles (Grid, Dark Mode)
     const viewTabPt = await page.eval(() => {
       const r = document.querySelector('.ribbon-tab[data-tab="view"]').getBoundingClientRect();
@@ -148,6 +199,20 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
       assert.ok(ratio >= 4.5, `Dark Quick Insert chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
     }
+
+    await switchTab('trig');
+    await verifyActiveTabChips('Dark Trig & Hyp');
+    await switchTab('math');
+    await verifyActiveTabChips('Dark Math');
+
+    // Categorized f_x reference popup groups functions cleanly
+    const fxPt = await page.eval(() => {
+      const r = document.querySelector('.expr-ref-btn').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.click(fxPt.x, fxPt.y);
+    const refGroups = await page.eval('[...document.querySelectorAll(".ref-popup-group")].length');
+    assert.equal(refGroups, 7, 'Expected 7 categorized groups in f_x popup');
 
     // File backstage opens and exposes Shortcuts / About
     const filePt = await page.eval(() => {
