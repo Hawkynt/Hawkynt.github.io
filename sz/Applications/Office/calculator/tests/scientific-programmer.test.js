@@ -144,6 +144,106 @@ test('Scientific hyperbolic, area-hyperbolic, log2, 2^x, log_y(x), and GRAD work
   assert.equal(c.display(), '1');
 });
 
+test('Scientific cotangent, secant, cosecant and their arcus, hyperbolic, and area-hyperbolic counterparts', () => {
+  const c = calculator();
+  c.mode('scientific');
+
+  // cot(45 deg) = 1, cot(90 deg) = 0, cot(0 deg) = Error
+  c.keys('45');
+  c.button('scientific', 'cot');
+  assert.ok(Math.abs(Number(c.display()) - 1) < 1e-12);
+
+  c.keys(['Escape', ...'90']);
+  c.button('scientific', 'cot');
+  assert.equal(c.display(), '0');
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'cot');
+  assert.equal(c.display(), 'Error');
+
+  // sec(60 deg) = 2, sec(0 deg) = 1, sec(90 deg) = Error
+  c.keys(['Escape', ...'60']);
+  c.button('scientific', 'sec');
+  assert.ok(Math.abs(Number(c.display()) - 2) < 1e-12);
+
+  c.keys(['Escape', ...'90']);
+  c.button('scientific', 'sec');
+  assert.equal(c.display(), 'Error');
+
+  // csc(30 deg) = 2, csc(0 deg) = Error
+  c.keys(['Escape', ...'30']);
+  c.button('scientific', 'csc');
+  assert.ok(Math.abs(Number(c.display()) - 2) < 1e-12);
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'csc');
+  assert.equal(c.display(), 'Error');
+
+  // acot(1) = 45 deg, acot(0) = 90 deg, asec(2) = 60 deg, acsc(2) = 30 deg
+  c.keys(['Escape', '1']);
+  c.button('scientific', 'acot');
+  assert.ok(Math.abs(Number(c.display()) - 45) < 1e-12);
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'acot');
+  assert.ok(Math.abs(Number(c.display()) - 90) < 1e-12);
+
+  c.keys(['Escape', '2']);
+  c.button('scientific', 'asec');
+  assert.ok(Math.abs(Number(c.display()) - 60) < 1e-12);
+
+  c.keys(['Escape', '2']);
+  c.button('scientific', 'acsc');
+  assert.ok(Math.abs(Number(c.display()) - 30) < 1e-12);
+
+  // Domain errors: asec(0.5) = Error, acsc(0.5) = Error
+  c.keys(['Escape', ...'0.5']);
+  c.button('scientific', 'asec');
+  assert.equal(c.display(), 'Error');
+
+  // Hyperbolic & area-hyperbolic co-functions: sech(0)=1, coth(0)=Error, csch(0)=Error
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'sech');
+  assert.equal(c.display(), '1');
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'coth');
+  assert.equal(c.display(), 'Error');
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'csch');
+  assert.equal(c.display(), 'Error');
+
+  // Round-trips: arcoth(coth(1.5)) == 1.5, arsech(sech(1.2)) == 1.2, arcsch(csch(1.3)) == 1.3
+  c.keys(['Escape', ...'1.5']);
+  c.button('scientific', 'coth');
+  c.button('scientific', 'acoth');
+  assert.ok(Math.abs(Number(c.display()) - 1.5) < 1e-12);
+
+  c.keys(['Escape', ...'1.2']);
+  c.button('scientific', 'sech');
+  c.button('scientific', 'asech');
+  assert.ok(Math.abs(Number(c.display()) - 1.2) < 1e-12);
+
+  c.keys(['Escape', ...'1.3']);
+  c.button('scientific', 'csch');
+  c.button('scientific', 'acsch');
+  assert.ok(Math.abs(Number(c.display()) - 1.3) < 1e-12);
+
+  // Domain errors: acoth(1)=Error, asech(2)=Error, acsch(0)=Error
+  c.keys(['Escape', '1']);
+  c.button('scientific', 'acoth');
+  assert.equal(c.display(), 'Error');
+
+  c.keys(['Escape', '2']);
+  c.button('scientific', 'asech');
+  assert.equal(c.display(), 'Error');
+
+  c.keys(['Escape', '0']);
+  c.button('scientific', 'acsch');
+  assert.equal(c.display(), 'Error');
+});
+
 test('Scientific memory registers A through F store, recall in expressions, and clear', () => {
   const c = calculator();
   c.mode('scientific');

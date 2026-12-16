@@ -27,7 +27,7 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
   const { server, url } = await D.serve();
   let browser;
   try {
-    browser = await D.launch({ width: 700, height: 700 });
+    browser = await D.launch({ width: 780, height: 700 });
     const { page } = browser;
     await page.viewport(340, 470);
     await page.goto(url + '/sz/Applications/Office/calculator/index.html?standalone=1',
@@ -147,9 +147,10 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
         const sciKeypadLabels = report.buttons.filter(b => b.action !== 'slot' && b.action !== 'sto').map(b => b.label);
         assert.equal(new Set(sciKeypadLabels).size, sciKeypadLabels.length, `${themeName}/scientific has duplicate button labels`);
         assert.equal(report.buttons.some(b => b.disabled), false, `${themeName}/scientific should have no dead disabled buttons`);
-        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('sin'), bgByLabel.get('ln'), bgByLabel.get('(')]);
-        assert.equal(distinct.size, 8, `${themeName}/scientific categories must have distinct tints: ${JSON.stringify([...distinct])}`);
-        assert.equal(bgByLabel.get('sin'), bgByLabel.get('\u03C0'), `${themeName}/scientific trig and pi share category tint`);
+        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('sin'), bgByLabel.get('asin'), bgByLabel.get('sinh'), bgByLabel.get('arsinh'), bgByLabel.get('ln'), bgByLabel.get('(')]);
+        assert.equal(distinct.size, 11, `${themeName}/scientific categories must have distinct tints: ${JSON.stringify([...distinct])}`);
+        assert.equal(bgByLabel.get('sin'), bgByLabel.get('cot'), `${themeName}/scientific sin and cot share trig tint`);
+        assert.equal(bgByLabel.get('cos'), bgByLabel.get('sec'), `${themeName}/scientific cos and sec share trig tint`);
         assert.equal(bgByLabel.get('log'), bgByLabel.get('e'), `${themeName}/scientific powers/logs/radix/Euler share category tint`);
       } else if (modeName === 'programmer') {
         const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('CE'), bgByLabel.get('='), bgByLabel.get('A'), bgByLabel.get('AND'), bgByLabel.get('POPCNT')]);
@@ -167,7 +168,7 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
       assert.equal(await page.eval('document.body.classList.contains("calc-dark")'), isDark);
       await verifyContrastAndLayout(themeName, 'standard');
 
-      await mode('scientific', 620, 540);
+      await mode('scientific', 740, 540);
       assert.equal(await page.eval('document.getElementById("ind-angle").textContent'), 'DEG');
       await verifyContrastAndLayout(themeName, 'scientific');
 
