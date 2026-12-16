@@ -968,7 +968,7 @@
       { label: '%', action: 'percent', cls: 'op' },
       { label: '+', action: 'operator', value: '+', cls: 'op' },
       // Row 7: sqrt 1/x = (span 2)
-      { label: '\u221A', action: 'sqrt', cls: 'op' },
+      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
       { label: '1/x', action: 'reciprocal', cls: 'op' },
       { label: '=', action: 'equals', cls: 'equals', span: 2 },
     ];
@@ -993,22 +993,22 @@
 
     // Row 2: trig + editing
     rows.push(
-      { label: 'sin', action: 'scientific', value: 'sin', cls: 'sci' },
-      { label: 'cos', action: 'scientific', value: 'cos', cls: 'sci' },
-      { label: 'tan', action: 'scientific', value: 'tan', cls: 'sci' },
-      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci' },
+      { label: 'sin', action: 'scientific', value: 'sin', cls: 'sci cat-trig' },
+      { label: 'cos', action: 'scientific', value: 'cos', cls: 'sci cat-trig' },
+      { label: 'tan', action: 'scientific', value: 'tan', cls: 'sci cat-trig' },
+      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci cat-power' },
       { label: '\u00B1', action: 'negate', cls: 'op' },
-      { label: '(', action: 'scientific', value: 'paren-open', cls: 'op' },
-      { label: ')', action: 'scientific', value: 'paren-close', cls: 'op' },
+      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren' },
+      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren' },
       { label: 'mod', action: 'operator', value: 'mod', cls: 'op' },
     );
 
     // Row 3: inverse trig + 7 8 9 /
     rows.push(
-      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci' },
-      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci' },
-      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci' },
-      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci' },
+      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci cat-trig' },
+      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci cat-trig' },
+      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci cat-trig' },
+      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci cat-trig' },
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
@@ -1017,10 +1017,10 @@
 
     // Row 4: log/exp + 4 5 6 *
     rows.push(
-      { label: 'log', action: 'scientific', value: 'log', cls: 'sci' },
-      { label: 'ln', action: 'scientific', value: 'ln', cls: 'sci' },
-      { label: 'e\u02E3', action: 'scientific', value: 'exp', cls: 'sci' },
-      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci' },
+      { label: 'log', action: 'scientific', value: 'log', cls: 'sci cat-power' },
+      { label: 'ln', action: 'scientific', value: 'ln', cls: 'sci cat-power' },
+      { label: 'e\u02E3', action: 'scientific', value: 'exp', cls: 'sci cat-power' },
+      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci cat-power' },
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
@@ -1029,10 +1029,10 @@
 
     // Row 5: power + 1 2 3 -
     rows.push(
-      { label: 'x\u00B2', action: 'scientific', value: 'x2', cls: 'sci' },
-      { label: 'x\u00B3', action: 'scientific', value: 'x3', cls: 'sci' },
-      { label: 'x\u02B8', action: 'operator', value: 'pow', cls: 'sci' },
-      { label: '10\u02E3', action: 'scientific', value: '10x', cls: 'sci' },
+      { label: 'x\u00B2', action: 'scientific', value: 'x2', cls: 'sci cat-power' },
+      { label: 'x\u00B3', action: 'scientific', value: 'x3', cls: 'sci cat-power' },
+      { label: 'x\u02B8', action: 'operator', value: 'pow', cls: 'sci cat-power' },
+      { label: '10\u02E3', action: 'scientific', value: '10x', cls: 'sci cat-power' },
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
@@ -1041,10 +1041,10 @@
 
     // Row 6: roots/abs + 0 . % +
     rows.push(
-      { label: '\u221Ax', action: 'sqrt', cls: 'sci' },
-      { label: '\u00B3\u221Ax', action: 'scientific', value: 'cbrt', cls: 'sci' },
-      { label: '\u02B8\u221Ax', action: 'operator', value: 'yroot', cls: 'sci' },
-      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci' },
+      { label: '\u221Ax', action: 'sqrt', cls: 'sci cat-power' },
+      { label: '\u00B3\u221Ax', action: 'scientific', value: 'cbrt', cls: 'sci cat-power' },
+      { label: '\u02B8\u221Ax', action: 'operator', value: 'yroot', cls: 'sci cat-power' },
+      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci cat-power' },
       { label: '0', action: 'digit', value: '0' },
       { label: '.', action: 'decimal' },
       { label: '%', action: 'percent', cls: 'op' },
@@ -1053,11 +1053,11 @@
 
     // Row 7: 1/x + = (span 2)
     rows.push(
-      { label: '1/x', action: 'reciprocal', cls: 'sci' },
+      { label: '1/x', action: 'reciprocal', cls: 'op' },
       { label: '', action: 'none', cls: 'sci', disabled: true },
       { label: '', action: 'none', cls: 'sci', disabled: true },
       { label: '', action: 'none', cls: 'sci', disabled: true },
-      { label: '\u221A', action: 'sqrt', cls: 'op' },
+      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
       { label: '1/x', action: 'reciprocal', cls: 'op' },
       { label: '=', action: 'equals', cls: 'equals', span: 2 },
     );

@@ -51,6 +51,10 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
     const key = (action, value) => click('#button-area button[data-action="' + action + '"]' +
       (value === undefined ? '' : '[data-value="' + value + '"]'));
 
+    // 0. Brand bar stays SynthelicZ-native (no third-party TI-82 name, no solar strip)
+    assert.equal(await page.eval('document.querySelector(".calc-solar")'), null);
+    assert.equal(await page.eval('/ti-?82/i.test(document.body.textContent)'), false);
+
     // 1. Expression line & memory indicator (#251)
     assert.equal(await page.eval('document.getElementById("ind-mode").textContent'), 'STD');
     assert.equal(await page.eval('document.getElementById("ind-memory").classList.contains("hidden")'), true);
@@ -77,6 +81,16 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
         const disp = document.getElementById('display');
         const expr = document.getElementById('display-expr');
         const buttons = Array.from(document.querySelectorAll('#button-area button'));
+        const pills = Array.from(document.querySelectorAll('.selector-group:not(.hidden), #angle-toggle:not(.hidden)'))
+          .filter(el => el.offsetParent !== null)
+          .map(el => {
+            const label = el.querySelector('.radio-label');
+            return {
+              cls: el.className || el.id,
+              bg: getComputedStyle(el).backgroundColor,
+              fg: getComputedStyle(label || el).color
+            };
+          });
         return {
           vp,
           overflowY: document.documentElement.scrollHeight > window.innerHeight + 1,
@@ -84,6 +98,7 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
           lcdBg: getComputedStyle(lcd).backgroundColor,
           dispFg: getComputedStyle(disp).color,
           exprFg: getComputedStyle(expr).color,
+          pills,
           buttons: buttons.map(b => {
             const r = b.getBoundingClientRect();
             const cs = getComputedStyle(b);
@@ -108,12 +123,31 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
       assert.ok(dispRatio >= 4.5, `${themeName}/${modeName} LCD display contrast ${dispRatio.toFixed(2)} < 4.5`);
       assert.ok(exprRatio >= 4.5, `${themeName}/${modeName} LCD expr contrast ${exprRatio.toFixed(2)} < 4.5`);
 
+      for (const p of report.pills) {
+        const ratio = contrastRatio(parseRgb(p.fg), parseRgb(p.bg));
+        assert.ok(ratio >= 4.5, `${themeName}/${modeName} selector pill "${p.cls}" contrast ${ratio.toFixed(2)} < 4.5 (${p.fg} on ${p.bg})`);
+      }
+
       for (const b of report.buttons) {
         assert.ok(b.inView, `${themeName}/${modeName} button "${b.label}" clipped outside viewport`);
         if (!b.disabled) {
           const ratio = contrastRatio(parseRgb(b.fg), parseRgb(b.bg));
           assert.ok(ratio >= 4.5, `${themeName}/${modeName} button "${b.label}" (${b.cls}) contrast ${ratio.toFixed(2)} < 4.5 (${b.fg} on ${b.bg})`);
         }
+      }
+
+      const bgByLabel = new Map(report.buttons.map(b => [b.label, b.bg]));
+      if (modeName === 'standard') {
+        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('\u221A')]);
+        assert.equal(distinct.size, 6, `${themeName}/standard categories must have distinct tints: ${JSON.stringify([...distinct])}`);
+      } else if (modeName === 'scientific') {
+        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('sin'), bgByLabel.get('ln'), bgByLabel.get('(')]);
+        assert.equal(distinct.size, 8, `${themeName}/scientific categories must have distinct tints: ${JSON.stringify([...distinct])}`);
+        assert.equal(bgByLabel.get('sin'), bgByLabel.get('\u03C0'), `${themeName}/scientific trig and pi share category tint`);
+        assert.equal(bgByLabel.get('log'), bgByLabel.get('e'), `${themeName}/scientific powers/logs/radix/Euler share category tint`);
+      } else if (modeName === 'programmer') {
+        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('CE'), bgByLabel.get('='), bgByLabel.get('A'), bgByLabel.get('AND')]);
+        assert.equal(distinct.size, 6, `${themeName}/programmer categories must have distinct tints: ${JSON.stringify([...distinct])}`);
       }
     }
 
