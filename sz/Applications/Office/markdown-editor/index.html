@@ -93,14 +93,42 @@
 
   <div class="ribbon-group">
     <div class="ribbon-group-content">
-      <div class="rb-row">
-        <button class="rb-btn rb-fmt" data-action="insert-heading" title="Heading">H</button>
-        <button class="rb-btn rb-fmt" data-action="insert-bold" title="Bold (Ctrl+B)"><b>B</b></button>
-        <button class="rb-btn rb-fmt" data-action="insert-italic" title="Italic (Ctrl+I)"><i>I</i></button>
-        <button class="rb-btn rb-fmt" data-action="insert-code" title="Inline Code">&lt;/&gt;</button>
+      <div class="rb-stack">
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-heading" title="Heading">H</button>
+          <button class="rb-btn rb-fmt" data-action="insert-bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="rb-btn rb-fmt" data-action="insert-italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="rb-btn rb-fmt" data-action="insert-strikethrough" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
+          <button class="rb-btn rb-fmt" data-action="insert-code" title="Inline Code (Ctrl+E)">&lt;/&gt;</button>
+        </div>
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-list" title="Bullet List">&#8226; List</button>
+          <button class="rb-btn rb-fmt" data-action="insert-olist" title="Numbered List">1. List</button>
+          <button class="rb-btn rb-fmt" data-action="insert-task-list" title="Task List">&#9745; Task</button>
+        </div>
       </div>
     </div>
-    <div class="ribbon-group-label">Format</div>
+    <div class="ribbon-group-label">Format &amp; Lists</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-link" title="Hyperlink (Ctrl+K)">&#128279; Link</button>
+          <button class="rb-btn rb-fmt" data-action="insert-image" title="Image">&#128247; Image</button>
+          <button class="rb-btn rb-fmt" data-action="insert-table" title="Table">&#9638; Table</button>
+        </div>
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-blockquote" title="Blockquote">&gt; Quote</button>
+          <button class="rb-btn rb-fmt" data-action="insert-code-block" title="Code Block">&#9114; Code Block</button>
+          <button class="rb-btn rb-fmt" data-action="insert-hr" title="Horizontal Rule">&#8213; Rule</button>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Insert</div>
   </div>
 
   <div class="ribbon-sep"></div>
@@ -141,6 +169,9 @@
         </button>
         <button class="rb-btn rb-btn-sm" data-action="insert-olist" title="Numbered List">
           <span class="rb-icon">1.</span><span class="rb-label">Numbered List</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-task-list" title="Task List">
+          <span class="rb-icon">&#9745;</span><span class="rb-label">Task List</span>
         </button>
       </div>
     </div>
@@ -272,6 +303,7 @@
 <script src="../../zoom-control.js?v=77bcb947"></script>
 <script src="../../shared/ribbon.js?v=ba8b291c"></script>
 <script src="../../shared/dialog.js?v=5f2ff829"></script>
+<script src="markdown-parser.js"></script>
 <script src="controller.js?v=cafdc017"></script>
 </body>
 </html>

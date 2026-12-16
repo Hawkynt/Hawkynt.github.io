@@ -61,129 +61,8 @@
     preview.innerHTML = markdownToHtml(source.value);
   }
 
-  // Links and images may only lead to web pages, mail addresses, anchors
-  // and relative paths; images may also be inline data images.
-  function safeUrl(url, isImage) {
-    const t = url.trim();
-    const m = /^([a-z][a-z0-9+.\-]*):/i.exec(t.replace(/[\u0000-\u0020]/g, ''));
-    if (!m)
-      return t;
-    const scheme = m[1].toLowerCase();
-    if (scheme === 'http' || scheme === 'https' || (!isImage && scheme === 'mailto'))
-      return t;
-    if (isImage && /^data:image\/(png|gif|jpe?g|webp|bmp);/i.test(t))
-      return t;
-    return '#';
-  }
-
   function markdownToHtml(md) {
-    if (!md)
-      return '';
-
-    let html = md;
-
-    // Escape HTML entities, quotes included so nothing breaks out of an attribute
-    html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-    // Code, link targets and images are set aside so emphasis and lists leave them untouched
-    const stash = [];
-    const keep = (markup, block) => {
-      stash.push(markup);
-      return (block ? '\u0001B' : '\u0001I') + (stash.length - 1) + '\u0002';
-    };
-
-    // Fenced code blocks (``` ... ```)
-    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => keep('<pre><code>' + code.replace(/\n$/, '') + '</code></pre>', true));
-
-    // Inline code
-    html = html.replace(/`([^`]+)`/g, (_, code) => keep('<code>' + code + '</code>', false));
-
-    // Horizontal rule
-    html = html.replace(/^(?:---|\*\*\*|___)$/gm, '<hr>');
-
-    // Headers
-    html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
-    html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
-    html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
-    html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
-    html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
-    html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
-
-    // Blockquotes
-    html = html.replace(/^&gt;\s+(.+)$/gm, '<blockquote>$1</blockquote>');
-
-    // Images
-    html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, url) => keep('<img src="' + safeUrl(url, true) + '" alt="' + alt + '">', false));
-
-    // Links
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, text, url) => keep('<a href="' + safeUrl(url, false) + '" target="_blank" rel="noopener noreferrer">', false) + text + '</a>');
-
-    // Bold + italic
-    html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
-    html = html.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
-
-    // Bold
-    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/__(.+?)__/g, '<strong>$1</strong>');
-
-    // Italic
-    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    html = html.replace(/_(.+?)_/g, '<em>$1</em>');
-
-    // Strikethrough
-    html = html.replace(/~~(.+?)~~/g, '<del>$1</del>');
-
-    // Tables
-    html = html.replace(/^(\|.+\|)\n(\|[-:| ]+\|)\n((?:\|.+\|\n?)*)/gm, (_, headerLine, sepLine, bodyLines) => {
-      const headers = headerLine.split('|').filter(c => c.trim());
-      const rows = bodyLines.trim().split('\n');
-      let table = '<table><thead><tr>';
-      for (const h of headers)
-        table += '<th>' + h.trim() + '</th>';
-      table += '</tr></thead><tbody>';
-      for (const row of rows) {
-        const cells = row.split('|').filter(c => c.trim());
-        table += '<tr>';
-        for (const c of cells)
-          table += '<td>' + c.trim() + '</td>';
-        table += '</tr>';
-      }
-      table += '</tbody></table>';
-      return table;
-    });
-
-    // Unordered lists
-    html = html.replace(/(?:^[*\-+]\s+.+$\n?)+/gm, (block) => {
-      const items = block.trim().split('\n');
-      const lis = items.map(line => '<li>' + line.replace(/^[*\-+]\s+/, '') + '</li>');
-      return '<ul>' + lis.join('') + '</ul>';
-    });
-
-    // Ordered lists
-    html = html.replace(/(?:^\d+\.\s+.+$\n?)+/gm, (block) => {
-      const items = block.trim().split('\n');
-      const lis = items.map(line => '<li>' + line.replace(/^\d+\.\s+/, '') + '</li>');
-      return '<ol>' + lis.join('') + '</ol>';
-    });
-
-    // Paragraphs: wrap remaining lines that aren't already tags
-    const lines = html.split('\n');
-    const result = [];
-    for (let i = 0; i < lines.length; ++i) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (trimmed === '') {
-        result.push('');
-        continue;
-      }
-      if (/^(<(h[1-6]|hr|pre|ul|ol|li|blockquote|table|thead|tbody|tr|th|td|div|p)|\u0001B\d+\u0002$)/.test(trimmed)) {
-        result.push(line);
-        continue;
-      }
-      result.push('<p>' + trimmed + '</p>');
-    }
-
-    return result.join('\n').replace(/\u0001[BI](\d+)\u0002/g, (_, i) => stash[+i]);
+    return SZ.MarkdownParser.markdownToHtml(md);
   }
 
   // -----------------------------------------------------------------------
@@ -216,19 +95,21 @@
       case 'view-split': setViewMode('split'); break;
       case 'view-source': setViewMode('source-only'); break;
       case 'view-preview': setViewMode('preview-only'); break;
-      case 'insert-heading': insertAtCursor('# '); break;
+      case 'insert-heading': prefixSelectedLines('# '); break;
       case 'insert-bold': wrapSelection('**'); break;
       case 'insert-italic': wrapSelection('*'); break;
+      case 'insert-strikethrough': wrapSelection('~~'); break;
       case 'insert-code': wrapSelection('`'); break;
       case 'insert-link': insertLink(); break;
       case 'insert-image': insertImage(); break;
-      case 'insert-list': insertAtCursor('- '); break;
-      case 'insert-olist': insertAtCursor('1. '); break;
-      case 'insert-hr': insertAtCursor('\n---\n'); break;
-      case 'insert-blockquote': insertAtCursor('> '); break;
-      case 'insert-code-block': wrapSelection('\n```\n', '\n```\n'); break;
+      case 'insert-list': prefixSelectedLines('- '); break;
+      case 'insert-olist': prefixSelectedLines((_, idx) => (idx + 1) + '. '); break;
+      case 'insert-task-list': prefixSelectedLines('- [ ] '); break;
+      case 'insert-hr': insertBlock('---'); break;
+      case 'insert-blockquote': prefixSelectedLines('> '); break;
+      case 'insert-code-block': wrapSelection('```\n', '\n```', 'code'); break;
       case 'insert-table':
-        insertAtCursor('\n| Header 1 | Header 2 | Header 3 |\n| --- | --- | --- |\n| Cell 1 | Cell 2 | Cell 3 |\n');
+        insertBlock('| Header 1 | Header 2 | Header 3 |\n| --- | --- | --- |\n| Cell 1 | Cell 2 | Cell 3 |');
         break;
       case 'print': window.print(); break;
       case 'export-html': doExportHtml(); break;
@@ -295,15 +176,56 @@
     source.focus();
   }
 
-  function wrapSelection(wrap, wrapEnd) {
+  function insertBlock(blockText) {
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    const before = source.value.slice(0, start);
+    const after = source.value.slice(end);
+    const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+    const trail = after.length > 0 && !after.startsWith('\n') ? '\n' : '\n';
+    source.setRangeText(lead + blockText + trail, start, end, 'end');
+    source.dispatchEvent(new Event('input'));
+    source.focus();
+  }
+
+  function prefixSelectedLines(prefixOrFn) {
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    const text = source.value;
+    if (start === end) {
+      const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+      const prefix = typeof prefixOrFn === 'function' ? prefixOrFn('', 0) : prefixOrFn;
+      source.setRangeText(prefix, lineStart, lineStart, 'end');
+      source.setSelectionRange(start + prefix.length, start + prefix.length);
+      source.dispatchEvent(new Event('input'));
+      source.focus();
+      return;
+    }
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    let lineEnd = text.indexOf('\n', end);
+    if (lineEnd === -1)
+      lineEnd = text.length;
+    const block = text.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+    const prefixed = lines.map((line, idx) => {
+      const prefix = typeof prefixOrFn === 'function' ? prefixOrFn(line, idx) : prefixOrFn;
+      return prefix + line;
+    }).join('\n');
+    source.setRangeText(prefixed, lineStart, lineEnd, 'select');
+    source.dispatchEvent(new Event('input'));
+    source.focus();
+  }
+
+  function wrapSelection(wrap, wrapEnd, placeholder) {
     const start = source.selectionStart;
     const end = source.selectionEnd;
     const selected = source.value.substring(start, end);
     const endWrap = wrapEnd || wrap;
-    const replacement = wrap + (selected || 'text') + endWrap;
+    const fallback = placeholder || 'text';
+    const replacement = wrap + (selected || fallback) + endWrap;
     source.setRangeText(replacement, start, end, 'select');
     if (!selected)
-      source.setSelectionRange(start + wrap.length, start + wrap.length + 4);
+      source.setSelectionRange(start + wrap.length, start + wrap.length + fallback.length);
     source.dispatchEvent(new Event('input'));
     source.focus();
   }
@@ -315,6 +237,12 @@
     const text = selected || 'link text';
     const md = '[' + text + '](url)';
     source.setRangeText(md, start, end, 'end');
+    if (selected) {
+      const urlStart = start + 1 + text.length + 2;
+      source.setSelectionRange(urlStart, urlStart + 3);
+    } else {
+      source.setSelectionRange(start + 1, start + 1 + text.length);
+    }
     source.dispatchEvent(new Event('input'));
     source.focus();
   }
@@ -326,6 +254,12 @@
     const alt = selected || 'alt text';
     const md = '![' + alt + '](url)';
     source.setRangeText(md, start, end, 'end');
+    if (selected) {
+      const urlStart = start + 2 + alt.length + 2;
+      source.setSelectionRange(urlStart, urlStart + 3);
+    } else {
+      source.setSelectionRange(start + 2, start + 2 + alt.length);
+    }
     source.dispatchEvent(new Event('input'));
     source.focus();
   }
@@ -532,10 +466,19 @@
   // Keyboard shortcuts
   // -----------------------------------------------------------------------
   document.addEventListener('keydown', (e) => {
-    if (!e.ctrlKey)
+    if (!(e.ctrlKey || e.metaKey) || e.altKey)
       return;
 
-    switch (e.key.toLowerCase()) {
+    const key = e.key.toLowerCase();
+    if (e.shiftKey) {
+      if (key === 'x') {
+        e.preventDefault();
+        handleAction('insert-strikethrough');
+      }
+      return;
+    }
+
+    switch (key) {
       case 'n':
         e.preventDefault();
         handleAction('new');
@@ -559,6 +502,10 @@
       case 'k':
         e.preventDefault();
         handleAction('insert-link');
+        break;
+      case 'e':
+        e.preventDefault();
+        handleAction('insert-code');
         break;
       case 'p':
         e.preventDefault();
