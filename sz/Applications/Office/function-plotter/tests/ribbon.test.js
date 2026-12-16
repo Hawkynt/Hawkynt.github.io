@@ -70,20 +70,12 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       `Home ribbon overflows at 420x500: ${JSON.stringify(narrowOverflow)}`);
     await page.viewport(700, 500);
 
-    // Quick Insert category-tinted chips have >= 4.5:1 contrast in light mode
-    const lightChips = await page.eval(() =>
-      [...document.querySelectorAll('#ribbon-home [data-insert]')].map(el => ({
-        text: el.textContent.trim(),
-        fg: getComputedStyle(el).color,
-        bg: getComputedStyle(el).backgroundColor
-      }))
-    );
-    for (const chip of lightChips) {
-      const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
-      assert.ok(ratio >= 4.5, `Light Quick Insert chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
-    }
+    // No duplicate [data-insert] snippets across ribbon tabs (Home stays focused on workspace & viewport)
+    const allInserts = await page.eval('[...document.querySelectorAll("#ribbonHost [data-insert]")].map(el => el.dataset.insert)');
+    assert.equal(new Set(allInserts).size, allInserts.length, 'Ribbon must not duplicate math insert buttons');
+    assert.equal(await page.eval('document.querySelectorAll("#ribbon-home [data-insert]").length'), 0, 'Home tab has no duplicate math chips');
 
-    // Quick Insert inserts into active expression editor at caret
+    // Dedicated Trig & Hyp and Math tabs expose grouped functions and insert at caret
     await page.viewport(700, 500);
     await page.eval(() => {
       const input = document.querySelector('.expr-input');
@@ -91,14 +83,7 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       input.focus();
       input.setSelectionRange(0, 0);
     });
-    const sinPt = await page.eval(() => {
-      const r = document.querySelector('#ribbon-home [data-insert="sin()"]').getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    await page.click(sinPt.x, sinPt.y);
-    assert.equal(await page.eval('document.querySelector(".expr-input").value'), 'sin()');
 
-    // Dedicated Trig & Hyp and Math tabs expose grouped functions (Trig & Co, Arcus, Hyperbolic, Area Hyp, Logs, Euler & Powers, etc.)
     const switchTab = async tab => {
       const pt = await page.eval(name => {
         const r = document.querySelector(`.ribbon-tab[data-tab="${name}"]`).getBoundingClientRect();
@@ -129,6 +114,13 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       ['Trig & Co', 'Arcus', 'Hyperbolic', 'Area Hyp']
     );
     await verifyActiveTabChips('Light Trig & Hyp');
+    const sinPt = await page.eval(() => {
+      const r = document.querySelector('#ribbon-trig [data-insert="sin()"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.click(sinPt.x, sinPt.y);
+    assert.equal(await page.eval('document.querySelector(".expr-input").value'), 'sin()');
+
     const arsinhPt = await page.eval(() => {
       const r = document.querySelector('#ribbon-trig [data-insert="arsinh()"]').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -181,24 +173,6 @@ test('Function Plotter shared ribbon UI, Quick Insert, layout, and dark mode (#2
       'Dark ribbon button contrast too low: ' + JSON.stringify(darkColors));
     assert.ok(contrastRatio(parseRgb(darkColors.activeFg), parseRgb(darkColors.activeBg)) >= 4.5,
       'Dark ribbon active button contrast too low: ' + JSON.stringify(darkColors));
-
-    // Switch back to Home tab in dark mode and verify Quick Insert chip contrast >= 4.5:1
-    const homeTabPt = await page.eval(() => {
-      const r = document.querySelector('.ribbon-tab[data-tab="home"]').getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    await page.click(homeTabPt.x, homeTabPt.y);
-    const darkChips = await page.eval(() =>
-      [...document.querySelectorAll('#ribbon-home [data-insert]')].map(el => ({
-        text: el.textContent.trim(),
-        fg: getComputedStyle(el).color,
-        bg: getComputedStyle(el).backgroundColor
-      }))
-    );
-    for (const chip of darkChips) {
-      const ratio = contrastRatio(parseRgb(chip.fg), parseRgb(chip.bg));
-      assert.ok(ratio >= 4.5, `Dark Quick Insert chip "${chip.text}" contrast ${ratio.toFixed(2)} < 4.5`);
-    }
 
     await switchTab('trig');
     await verifyActiveTabChips('Dark Trig & Hyp');
