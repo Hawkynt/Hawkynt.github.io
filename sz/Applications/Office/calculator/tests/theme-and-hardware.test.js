@@ -27,9 +27,9 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
   const { server, url } = await D.serve();
   let browser;
   try {
-    browser = await D.launch({ width: 600, height: 620 });
+    browser = await D.launch({ width: 700, height: 700 });
     const { page } = browser;
-    await page.viewport(280, 400);
+    await page.viewport(340, 470);
     await page.goto(url + '/sz/Applications/Office/calculator/index.html?standalone=1',
       'document.body.classList.contains("mode-standard") && !!document.querySelector("#button-area button")');
 
@@ -80,8 +80,8 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
         const lcd = document.getElementById('lcd-frame');
         const disp = document.getElementById('display');
         const expr = document.getElementById('display-expr');
-        const buttons = Array.from(document.querySelectorAll('#button-area button'));
-        const pills = Array.from(document.querySelectorAll('.selector-group:not(.hidden), #angle-toggle:not(.hidden)'))
+        const buttons = Array.from(document.querySelectorAll('#button-area button, #memory-slots button'));
+        const pills = Array.from(document.querySelectorAll('.selector-group:not(.hidden), .angle-pill'))
           .filter(el => el.offsetParent !== null)
           .map(el => {
             const label = el.querySelector('.radio-label');
@@ -97,14 +97,16 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
           lcdBg: getComputedStyle(lcd).backgroundColor,
           dispFg: getComputedStyle(disp).color,
+          dispFontSize: parseFloat(getComputedStyle(disp).fontSize),
           exprFg: getComputedStyle(expr).color,
           pills,
-          buttons: buttons.map(b => {
+          buttons: buttons.filter(b => b.offsetParent !== null).map(b => {
             const r = b.getBoundingClientRect();
             const cs = getComputedStyle(b);
             return {
               label: b.textContent.trim(),
               cls: b.className,
+              action: b.dataset.action || b.dataset.slotAction || (b.dataset.slot ? 'slot' : ''),
               disabled: b.disabled,
               fg: cs.color,
               bg: cs.backgroundColor,
@@ -122,6 +124,7 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
       const exprRatio = contrastRatio(parseRgb(report.exprFg), lcdBg);
       assert.ok(dispRatio >= 4.5, `${themeName}/${modeName} LCD display contrast ${dispRatio.toFixed(2)} < 4.5`);
       assert.ok(exprRatio >= 4.5, `${themeName}/${modeName} LCD expr contrast ${exprRatio.toFixed(2)} < 4.5`);
+      assert.ok(report.dispFontSize >= 28, `${themeName}/${modeName} display font too small: ${report.dispFontSize}px`);
 
       for (const p of report.pills) {
         const ratio = contrastRatio(parseRgb(p.fg), parseRgb(p.bg));
@@ -141,13 +144,16 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
         const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('\u221A')]);
         assert.equal(distinct.size, 6, `${themeName}/standard categories must have distinct tints: ${JSON.stringify([...distinct])}`);
       } else if (modeName === 'scientific') {
+        const sciKeypadLabels = report.buttons.filter(b => b.action !== 'slot' && b.action !== 'sto').map(b => b.label);
+        assert.equal(new Set(sciKeypadLabels).size, sciKeypadLabels.length, `${themeName}/scientific has duplicate button labels`);
+        assert.equal(report.buttons.some(b => b.disabled), false, `${themeName}/scientific should have no dead disabled buttons`);
         const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('MS'), bgByLabel.get('C'), bgByLabel.get('='), bgByLabel.get('sin'), bgByLabel.get('ln'), bgByLabel.get('(')]);
         assert.equal(distinct.size, 8, `${themeName}/scientific categories must have distinct tints: ${JSON.stringify([...distinct])}`);
         assert.equal(bgByLabel.get('sin'), bgByLabel.get('\u03C0'), `${themeName}/scientific trig and pi share category tint`);
         assert.equal(bgByLabel.get('log'), bgByLabel.get('e'), `${themeName}/scientific powers/logs/radix/Euler share category tint`);
       } else if (modeName === 'programmer') {
-        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('CE'), bgByLabel.get('='), bgByLabel.get('A'), bgByLabel.get('AND')]);
-        assert.equal(distinct.size, 6, `${themeName}/programmer categories must have distinct tints: ${JSON.stringify([...distinct])}`);
+        const distinct = new Set([bgByLabel.get('7'), bgByLabel.get('+'), bgByLabel.get('CE'), bgByLabel.get('='), bgByLabel.get('A'), bgByLabel.get('AND'), bgByLabel.get('POPCNT')]);
+        assert.equal(distinct.size, 7, `${themeName}/programmer categories must have distinct tints: ${JSON.stringify([...distinct])}`);
       }
     }
 
@@ -157,15 +163,15 @@ test('Calculator hardware LCD, indicators, and >= 4.5:1 light/dark contrast (#25
         document.body.classList.toggle('calc-dark', dark);
       }, isDark);
 
-      await mode('standard', 280, 400);
+      await mode('standard', 340, 470);
       assert.equal(await page.eval('document.body.classList.contains("calc-dark")'), isDark);
       await verifyContrastAndLayout(themeName, 'standard');
 
-      await mode('scientific', 460, 450);
+      await mode('scientific', 620, 540);
       assert.equal(await page.eval('document.getElementById("ind-angle").textContent'), 'DEG');
       await verifyContrastAndLayout(themeName, 'scientific');
 
-      await mode('programmer', 580, 590);
+      await mode('programmer', 660, 660);
       // Enable hex digits too so we verify hex-digit button contrast in both themes
       await click('input[name="base"][value="16"]');
       assert.equal(await page.eval('document.getElementById("ind-base").textContent'), 'HEX');

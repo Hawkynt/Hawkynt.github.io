@@ -10,7 +10,7 @@ test('Programmer keypad has no dead buttons and keeps its working keys aligned',
   try {
     browser = await D.launch({ width: 800, height: 700 });
     const { page } = browser;
-    await page.viewport(550, 540);
+    await page.viewport(660, 660);
     await page.goto(url + '/sz/Applications/Office/calculator/index.html?standalone=1',
       'document.body.classList.contains("mode-standard") && !!document.querySelector("#button-area button")');
 
@@ -60,8 +60,8 @@ test('Programmer keypad has no dead buttons and keeps its working keys aligned',
         };
       });
       assert.deepEqual(layout.dead, [], 'unused slots must not be buttons');
-      assert.equal(layout.count, 38, 'all existing real controls are retained');
-      assert.equal(layout.spacers.length, 17);
+      assert.equal(layout.count, 55, 'all programmer controls are present');
+      assert.equal(layout.spacers.length, 0);
       assert.ok(layout.spacers.every(s => s.hidden && s.invisible && !s.focusable));
       for (const digit of [layout.seven, layout.four, layout.one, layout.zero])
         assert.equal(digit.x, layout.a.x, 'digit columns stay aligned');

@@ -5,6 +5,7 @@
   const display = document.getElementById('display');
   const displayExpr = document.getElementById('display-expr');
   const indMemory = document.getElementById('ind-memory');
+  const indSto = document.getElementById('ind-sto');
   const indParen = document.getElementById('ind-paren');
   const indAngle = document.getElementById('ind-angle');
   const indBase = document.getElementById('ind-base');
@@ -15,6 +16,8 @@
   const bitDisplayEl = document.getElementById('bit-display');
   const programmerSelectors = document.getElementById('programmer-selectors');
   const angleToggle = document.getElementById('angle-toggle');
+  const memorySlotsEl = document.getElementById('memory-slots');
+  const stoBtn = document.getElementById('btn-sto');
 
   // -----------------------------------------------------------------------
   // State
@@ -31,6 +34,8 @@
   let waitingForOperand = false;
   let resetOnNextDigit = false;
   let memory = 0n;
+  const memorySlots = { A: 0n, B: 0n, C: 0n, D: 0n, E: 0n, F: 0n };
+  let storeSlotPending = false;
   let hasError = false;
 
   // Scientific state
@@ -54,9 +59,8 @@
 
   function clampToWordSize(val) {
     const mask = WORD_MASKS[wordSize];
-    let big = BigInt(Math.trunc(val));
-    big = big & mask;
-    return big;
+    const big = typeof val === 'bigint' ? val : BigInt(Math.trunc(val));
+    return big & mask;
   }
 
   function bigIntToSigned(big) {
@@ -64,22 +68,39 @@
     big = big & mask;
     const signBit = 1n << BigInt(wordSize - 1);
     if (big & signBit)
-      return Number(big - (mask + 1n));
-    return Number(big);
+      return big - (mask + 1n);
+    return big;
+  }
+
+  function parseBigIntBase(str, base) {
+    const clean = String(str || '').trim().toUpperCase();
+    if (!clean) return 0n;
+    const neg = clean[0] === '-';
+    const digits = neg ? clean.slice(1) : clean;
+    if (!digits) return 0n;
+    const b = BigInt(base);
+    let acc = 0n;
+    for (let i = 0; i < digits.length; ++i) {
+      const code = digits.charCodeAt(i);
+      let d;
+      if (code >= 48 && code <= 57) d = code - 48;
+      else if (code >= 65 && code <= 70) d = code - 55;
+      else return 0n;
+      if (d >= base) return 0n;
+      acc = acc * b + BigInt(d);
+    }
+    return neg ? -acc : acc;
   }
 
   function getCurrentIntValue() {
     if (hasError)
-      return 0;
-    const parsed = parseInt(currentValue, currentBase);
-    if (isNaN(parsed))
-      return 0;
-    return bigIntToSigned(clampToWordSize(parsed));
+      return 0n;
+    return bigIntToSigned(clampToWordSize(parseBigIntBase(currentValue, currentBase)));
   }
 
   function formatIntForBase(val, base) {
     const mask = WORD_MASKS[wordSize];
-    let big = BigInt(Math.trunc(val)) & mask;
+    const big = (typeof val === 'bigint' ? val : BigInt(Math.trunc(val))) & mask;
     return big.toString(base).toUpperCase();
   }
 
@@ -96,16 +117,17 @@
     '+': '+',
     pow: '^',
     yroot: 'y\u221A',
+    logbase: 'log_',
     mod: 'mod'
   };
   const OP_PRECEDENCE = {
     OR: 1, NOR: 1,
-    XOR: 2,
+    XOR: 2, NXOR: 2,
     AND: 3, NAND: 3,
-    LSH: 4, RSH: 4, ROL: 4, ROR: 4,
+    LSH: 4, RSH: 4, ARSH: 4, ROL: 4, ROR: 4,
     '+': 5, '-': 5,
     '*': 6, '/': 6, mod: 6,
-    pow: 7, yroot: 7
+    pow: 7, yroot: 7, logbase: 7
   };
 
   function getPrecedence(op) {
@@ -215,6 +237,10 @@
       displayExpr.textContent = expressionText;
     if (indMemory)
       indMemory.classList.toggle('hidden', memory === 0 || memory === 0n);
+    if (indSto)
+      indSto.classList.toggle('hidden', !storeSlotPending || currentMode !== 'scientific');
+    if (stoBtn && stoBtn.classList)
+      stoBtn.classList.toggle('active', storeSlotPending);
     if (indParen) {
       indParen.classList.toggle('hidden', parenStack.length === 0);
       indParen.textContent = parenStack.length > 0 ? '(' + parenStack.length : '';
@@ -245,12 +271,11 @@
     display.textContent = currentMode !== 'programmer' && resetOnNextDigit && /^-?\d+$/.test(text)
       ? formatIntegerDisplay(text) : text;
 
-    const container = document.getElementById('display-container');
-    const maxWidth = container.clientWidth - 8;
-    let fontSize = 20;
+    const availableWidth = display.clientWidth || (document.getElementById('display-container').clientWidth - 8);
+    let fontSize = 34;
     display.style.fontSize = fontSize + 'px';
 
-    while (display.scrollWidth > maxWidth && fontSize > 8) {
+    while (availableWidth > 0 && display.scrollWidth > availableWidth + 1 && fontSize > 14) {
       --fontSize;
       display.style.fontSize = fontSize + 'px';
     }
@@ -267,13 +292,15 @@
     document.getElementById('base-dec').textContent = formatIntForBase(val, 10);
     document.getElementById('base-oct').textContent = formatIntForBase(val, 8);
     document.getElementById('base-bin').textContent = formatIntForBase(val, 2);
+    for (const row of document.querySelectorAll('.base-row[data-base]'))
+      row.classList.toggle('active', parseInt(row.dataset.base, 10) === currentBase);
     updateBitDisplay();
   }
 
   function updateBitDisplay() {
     const val = getCurrentIntValue();
     const mask = WORD_MASKS[wordSize];
-    const big = BigInt(Math.trunc(val)) & mask;
+    const big = (typeof val === 'bigint' ? val : BigInt(Math.trunc(val))) & mask;
 
     bitDisplayEl.innerHTML = '';
     for (let g = wordSize - 4; g >= 0; g -= 4) {
@@ -307,9 +334,9 @@
   }
 
   function toggleBit(bitIndex) {
-    let val = getCurrentIntValue();
+    const val = getCurrentIntValue();
     const mask = WORD_MASKS[wordSize];
-    let big = BigInt(Math.trunc(val)) & mask;
+    let big = (typeof val === 'bigint' ? val : BigInt(Math.trunc(val))) & mask;
     big ^= (1n << BigInt(bitIndex));
     const signed = bigIntToSigned(big);
     setEntry(formatIntForBase(signed, currentBase));
@@ -386,6 +413,11 @@
   // Standard operations
   // -----------------------------------------------------------------------
   function performOperation(op, a, b) {
+    // Bitwise binary operations (programmer mode) use exact BigInt word semantics
+    const bitwiseOps = ['AND', 'OR', 'XOR', 'NXOR', 'NAND', 'NOR', 'LSH', 'RSH', 'ARSH', 'ROL', 'ROR'];
+    if (bitwiseOps.includes(op))
+      return performBitwiseOp(op, a, b);
+
     // Only whole-number operations use exact integer arithmetic. Non-integral
     // division and mixed operands use the existing floating-point path.
     if (typeof a === 'bigint' && typeof b === 'bigint') {
@@ -395,18 +427,13 @@
         case '*': return a * b;
         case '/':
           if (b === 0n) return NaN;
-          if (a % b === 0n) return a / b;
+          if (currentMode === 'programmer' || a % b === 0n) return a / b;
           break;
         case 'mod': return b === 0n ? NaN : a % b;
       }
     }
     a = Number(a);
     b = Number(b);
-
-    // Bitwise binary operations (programmer mode)
-    const bitwiseOps = ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'LSH', 'RSH', 'ROL', 'ROR'];
-    if (bitwiseOps.includes(op))
-      return performBitwiseOp(op, a, b);
 
     switch (op) {
       case '+': return a + b;
@@ -422,38 +449,123 @@
       case 'yroot':
         if (b === 0) return NaN;
         return Math.pow(a, 1 / b);
+      case 'logbase':
+        if (a <= 0 || b <= 0 || b === 1) return NaN;
+        return Math.log(a) / Math.log(b);
       default: return b;
     }
   }
 
   // -----------------------------------------------------------------------
-  // Programmer bitwise operations
+  // Programmer bitwise operations (exact wordSize BigInt semantics)
   // -----------------------------------------------------------------------
   function performBitwiseOp(op, a, b) {
     const mask = WORD_MASKS[wordSize];
-    let ba = BigInt(Math.trunc(a)) & mask;
-    let bb = (b !== undefined) ? BigInt(Math.trunc(b)) & mask : 0n;
+    const ba = (typeof a === 'bigint' ? a : BigInt(Math.trunc(a))) & mask;
+    const bb = (b !== undefined) ? ((typeof b === 'bigint' ? b : BigInt(Math.trunc(b))) & mask) : 0n;
+    const ws = BigInt(wordSize);
     let result;
 
     switch (op) {
       case 'AND': result = ba & bb; break;
       case 'OR': result = ba | bb; break;
       case 'XOR': result = ba ^ bb; break;
+      case 'NXOR': result = (~(ba ^ bb)) & mask; break;
       case 'NOT': result = (~ba) & mask; break;
       case 'NAND': result = (~(ba & bb)) & mask; break;
       case 'NOR': result = (~(ba | bb)) & mask; break;
-      case 'LSH': result = (ba << bb) & mask; break;
-      case 'RSH': result = ba >> bb; break;
+      case 'LSH': result = bb >= ws ? 0n : (ba << bb) & mask; break;
+      case 'RSH': result = bb >= ws ? 0n : ba >> bb; break;
+      case 'ARSH': {
+        const signBit = 1n << (ws - 1n);
+        const signedBa = (ba & signBit) ? (ba - (mask + 1n)) : ba;
+        const shift = bb >= ws ? (ws - 1n) : bb;
+        result = (signedBa >> shift) & mask;
+        break;
+      }
       case 'ROL': {
-        const ws = BigInt(wordSize);
         const shift = bb % ws;
-        result = ((ba << shift) | (ba >> (ws - shift))) & mask;
+        result = shift === 0n ? ba : ((ba << shift) | (ba >> (ws - shift))) & mask;
         break;
       }
       case 'ROR': {
-        const ws = BigInt(wordSize);
         const shift = bb % ws;
-        result = ((ba >> shift) | (ba << (ws - shift))) & mask;
+        result = shift === 0n ? ba : ((ba >> shift) | (ba << (ws - shift))) & mask;
+        break;
+      }
+      case 'POPCNT': {
+        let count = 0n;
+        let v = ba;
+        while (v > 0n) {
+          v &= (v - 1n);
+          ++count;
+        }
+        result = count;
+        break;
+      }
+      case 'ZCNT': {
+        let ones = 0n;
+        let v = ba;
+        while (v > 0n) {
+          v &= (v - 1n);
+          ++ones;
+        }
+        result = ws - ones;
+        break;
+      }
+      case 'LZCNT': {
+        let count = 0n;
+        for (let i = wordSize - 1; i >= 0; --i) {
+          if ((ba >> BigInt(i)) & 1n) break;
+          ++count;
+        }
+        result = count;
+        break;
+      }
+      case 'TZCNT': {
+        let count = 0n;
+        for (let i = 0; i < wordSize; ++i) {
+          if ((ba >> BigInt(i)) & 1n) break;
+          ++count;
+        }
+        result = count;
+        break;
+      }
+      case 'LOCNT': {
+        let count = 0n;
+        for (let i = wordSize - 1; i >= 0; --i) {
+          if (!((ba >> BigInt(i)) & 1n)) break;
+          ++count;
+        }
+        result = count;
+        break;
+      }
+      case 'TOCNT': {
+        let count = 0n;
+        for (let i = 0; i < wordSize; ++i) {
+          if (!((ba >> BigInt(i)) & 1n)) break;
+          ++count;
+        }
+        result = count;
+        break;
+      }
+      case 'BITREV': {
+        let rev = 0n;
+        for (let i = 0; i < wordSize; ++i) {
+          if ((ba >> BigInt(i)) & 1n)
+            rev |= (1n << BigInt(wordSize - 1 - i));
+        }
+        result = rev;
+        break;
+      }
+      case 'BSWAP': {
+        const bytes = wordSize / 8;
+        let swapped = 0n;
+        for (let i = 0; i < bytes; ++i) {
+          const byteVal = (ba >> BigInt(i * 8)) & 0xFFn;
+          swapped |= (byteVal << BigInt((bytes - 1 - i) * 8));
+        }
+        result = swapped & mask;
         break;
       }
       default: result = ba; break;
@@ -798,7 +910,48 @@
     updateDisplay();
   }
 
-  function handleMemoryClear() { memory = 0n; updateLcdMeta(); }
+  function updateMemorySlotUI() {
+    for (const btn of document.querySelectorAll('.mem-slot-btn[data-slot]')) {
+      const slot = btn.dataset.slot;
+      const val = memorySlots[slot];
+      const hasVal = val !== 0 && val !== 0n;
+      btn.classList.toggle('has-value', hasVal);
+      btn.title = 'Register ' + slot + ' = ' + formatDisplayOperand(val) + ' (click to recall, or press STO first to store)';
+    }
+  }
+
+  function handleMemorySlot(slot) {
+    if (!(slot in memorySlots)) return;
+    if (storeSlotPending) {
+      if (!hasError)
+        memorySlots[slot] = parseCurrentValue();
+      storeSlotPending = false;
+      updateMemorySlotUI();
+      updateLcdMeta();
+      return;
+    }
+    if (hasError) {
+      clearError();
+      resetExpressionState();
+    }
+    setResult(memorySlots[slot]);
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
+    resetOnNextDigit = true;
+    updateDisplay();
+  }
+
+  function handleMemoryClear() {
+    memory = 0n;
+    if (storeSlotPending) {
+      for (const slot of Object.keys(memorySlots))
+        memorySlots[slot] = 0n;
+      storeSlotPending = false;
+      updateMemorySlotUI();
+    }
+    updateLcdMeta();
+  }
 
   function handleMemoryRecall() {
     if (hasError) {
@@ -835,11 +988,15 @@
   // Scientific handlers
   // -----------------------------------------------------------------------
   function toRadians(val) {
-    return angleUnit === 'deg' ? val * Math.PI / 180 : val;
+    if (angleUnit === 'deg') return val * Math.PI / 180;
+    if (angleUnit === 'grad') return val * Math.PI / 200;
+    return val;
   }
 
   function fromRadians(val) {
-    return angleUnit === 'deg' ? val * 180 / Math.PI : val;
+    if (angleUnit === 'deg') return val * 180 / Math.PI;
+    if (angleUnit === 'grad') return val * 200 / Math.PI;
+    return val;
   }
 
   function handleScientific(action) {
@@ -861,9 +1018,25 @@
         result = fromRadians(Math.acos(current));
         break;
       case 'atan': result = fromRadians(Math.atan(current)); break;
+      case 'sinh': result = Math.sinh(current); break;
+      case 'cosh': result = Math.cosh(current); break;
+      case 'tanh': result = Math.tanh(current); break;
+      case 'asinh': result = Math.asinh(current); break;
+      case 'acosh':
+        if (current < 1) { setError(); return; }
+        result = Math.acosh(current);
+        break;
+      case 'atanh':
+        if (current <= -1 || current >= 1) { setError(); return; }
+        result = Math.atanh(current);
+        break;
       case 'log':
         if (current <= 0) { setError(); return; }
         result = Math.log10(current);
+        break;
+      case 'log2':
+        if (current <= 0) { setError(); return; }
+        result = Math.log2(current);
         break;
       case 'ln':
         if (current <= 0) { setError(); return; }
@@ -871,6 +1044,7 @@
         break;
       case 'exp': result = Math.exp(current); break;
       case '10x': result = Math.pow(10, current); break;
+      case '2x': result = Math.pow(2, current); break;
       case 'x2': result = operand * operand; break;
       case 'x3': result = operand * operand * operand; break;
       case 'cbrt': result = Math.cbrt(current); break;
@@ -1023,9 +1197,9 @@
   // Mode switching
   // -----------------------------------------------------------------------
   const MODE_SIZES = {
-    standard: { width: 280, height: 400 },
-    scientific: { width: 460, height: 450 },
-    programmer: { width: 580, height: 590 }
+    standard: { width: 340, height: 470 },
+    scientific: { width: 620, height: 540 },
+    programmer: { width: 660, height: 660 }
   };
 
   const MODE_TITLES = {
@@ -1075,6 +1249,7 @@
     }
 
     // Reset operator state but keep display value
+    storeSlotPending = false;
     resetExpressionState();
     resetOnNextDigit = true;
 
@@ -1137,178 +1312,181 @@
   }
 
   function getScientificButtons() {
-    // 8-column grid: 4 sci columns on left, 4 standard columns on right
-    // We interleave rows: each row is [sci1, sci2, sci3, sci4, std1, std2, std3, std4]
+    // 9-column grid: 5 scientific columns on left (3 trig/hyp + 2 power/log), 4 standard columns on right
     const rows = [];
 
-    // Row 1: sci functions + memory
+    // Row 1: memory + editing
     rows.push(
-      { label: 'MC', action: 'memory-clear', cls: 'special' },
-      { label: 'MR', action: 'memory-recall', cls: 'special' },
-      { label: 'M+', action: 'memory-add', cls: 'special' },
-      { label: 'M\u2212', action: 'memory-subtract', cls: 'special' },
-      { label: 'MS', action: 'memory-store', cls: 'special' },
-      { label: '\u2190', action: 'backspace', cls: 'op clear-key' },
-      { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
-      { label: 'C', action: 'clear', cls: 'op clear-key' },
+      { label: 'MC', action: 'memory-clear', cls: 'special', title: 'Memory Clear (press STO first to clear A–F)' },
+      { label: 'MR', action: 'memory-recall', cls: 'special', title: 'Memory Recall' },
+      { label: 'MS', action: 'memory-store', cls: 'special', title: 'Memory Store' },
+      { label: 'M+', action: 'memory-add', cls: 'special', title: 'Memory Add' },
+      { label: 'M\u2212', action: 'memory-subtract', cls: 'special', title: 'Memory Subtract' },
+      { label: '\u2190', action: 'backspace', cls: 'op clear-key', title: 'Backspace' },
+      { label: 'CE', action: 'clear-entry', cls: 'op clear-key', title: 'Clear Entry' },
+      { label: 'C', action: 'clear', cls: 'op clear-key', title: 'Clear All' },
+      { label: '\u00B1', action: 'negate', cls: 'op', title: 'Negate' },
     );
 
-    // Row 2: trig + editing
+    // Row 2: trig + square/sqrt + brackets/mod/div
     rows.push(
-      { label: 'sin', action: 'scientific', value: 'sin', cls: 'sci cat-trig' },
-      { label: 'cos', action: 'scientific', value: 'cos', cls: 'sci cat-trig' },
-      { label: 'tan', action: 'scientific', value: 'tan', cls: 'sci cat-trig' },
-      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci cat-power' },
-      { label: '\u00B1', action: 'negate', cls: 'op' },
-      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren' },
-      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren' },
-      { label: 'mod', action: 'operator', value: 'mod', cls: 'op' },
+      { label: 'sin', action: 'scientific', value: 'sin', cls: 'sci cat-trig', title: 'Sine' },
+      { label: 'cos', action: 'scientific', value: 'cos', cls: 'sci cat-trig', title: 'Cosine' },
+      { label: 'tan', action: 'scientific', value: 'tan', cls: 'sci cat-trig', title: 'Tangent' },
+      { label: 'x\u00B2', action: 'scientific', value: 'x2', cls: 'sci cat-power', title: 'Square' },
+      { label: '\u221Ax', action: 'sqrt', cls: 'sci cat-power', title: 'Square root' },
+      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren', title: 'Open bracket' },
+      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren', title: 'Close bracket' },
+      { label: 'mod', action: 'operator', value: 'mod', cls: 'op', title: 'Modulo' },
+      { label: '\u00F7', action: 'operator', value: '/', cls: 'op', title: 'Divide' },
     );
 
-    // Row 3: inverse trig + 7 8 9 /
+    // Row 3: arcus trig + cube/cbrt + 7 8 9 *
     rows.push(
-      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci cat-trig' },
-      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci cat-trig' },
-      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci cat-trig' },
-      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci cat-trig' },
+      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci cat-trig', title: 'Arcsine' },
+      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci cat-trig', title: 'Arccosine' },
+      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci cat-trig', title: 'Arctangent' },
+      { label: 'x\u00B3', action: 'scientific', value: 'x3', cls: 'sci cat-power', title: 'Cube' },
+      { label: '\u00B3\u221Ax', action: 'scientific', value: 'cbrt', cls: 'sci cat-power', title: 'Cube root' },
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
-      { label: '\u00F7', action: 'operator', value: '/', cls: 'op' },
+      { label: '\u00D7', action: 'operator', value: '*', cls: 'op', title: 'Multiply' },
     );
 
-    // Row 4: log/exp + 4 5 6 *
+    // Row 4: hyperbolic + power/yroot + 4 5 6 -
     rows.push(
-      { label: 'log', action: 'scientific', value: 'log', cls: 'sci cat-power' },
-      { label: 'ln', action: 'scientific', value: 'ln', cls: 'sci cat-power' },
-      { label: 'e\u02E3', action: 'scientific', value: 'exp', cls: 'sci cat-power' },
-      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci cat-power' },
+      { label: 'sinh', action: 'scientific', value: 'sinh', cls: 'sci cat-trig', title: 'Hyperbolic sine' },
+      { label: 'cosh', action: 'scientific', value: 'cosh', cls: 'sci cat-trig', title: 'Hyperbolic cosine' },
+      { label: 'tanh', action: 'scientific', value: 'tanh', cls: 'sci cat-trig', title: 'Hyperbolic tangent' },
+      { label: 'x\u02B8', action: 'operator', value: 'pow', cls: 'sci cat-power', title: 'x raised to power y' },
+      { label: '\u02B8\u221Ax', action: 'operator', value: 'yroot', cls: 'sci cat-power', title: 'y-th root of x' },
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
-      { label: '\u00D7', action: 'operator', value: '*', cls: 'op' },
+      { label: '\u2212', action: 'operator', value: '-', cls: 'op', title: 'Subtract' },
     );
 
-    // Row 5: power + 1 2 3 -
+    // Row 5: area hyperbolic + log10/10^x + 1 2 3 +
     rows.push(
-      { label: 'x\u00B2', action: 'scientific', value: 'x2', cls: 'sci cat-power' },
-      { label: 'x\u00B3', action: 'scientific', value: 'x3', cls: 'sci cat-power' },
-      { label: 'x\u02B8', action: 'operator', value: 'pow', cls: 'sci cat-power' },
-      { label: '10\u02E3', action: 'scientific', value: '10x', cls: 'sci cat-power' },
+      { label: 'arsinh', action: 'scientific', value: 'asinh', cls: 'sci cat-trig', title: 'Area hyperbolic sine' },
+      { label: 'arcosh', action: 'scientific', value: 'acosh', cls: 'sci cat-trig', title: 'Area hyperbolic cosine' },
+      { label: 'artanh', action: 'scientific', value: 'atanh', cls: 'sci cat-trig', title: 'Area hyperbolic tangent' },
+      { label: 'log', action: 'scientific', value: 'log', cls: 'sci cat-power', title: 'Base-10 logarithm' },
+      { label: '10\u02E3', action: 'scientific', value: '10x', cls: 'sci cat-power', title: '10 raised to x' },
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
-      { label: '\u2212', action: 'operator', value: '-', cls: 'op' },
+      { label: '+', action: 'operator', value: '+', cls: 'op', title: 'Add' },
     );
 
-    // Row 6: roots/abs + 0 . % +
+    // Row 6: constants/reciprocal + ln/e^x + 0 (span 2) . %
     rows.push(
-      { label: '\u221Ax', action: 'sqrt', cls: 'sci cat-power' },
-      { label: '\u00B3\u221Ax', action: 'scientific', value: 'cbrt', cls: 'sci cat-power' },
-      { label: '\u02B8\u221Ax', action: 'operator', value: 'yroot', cls: 'sci cat-power' },
-      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci cat-power' },
-      { label: '0', action: 'digit', value: '0' },
+      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci cat-trig', title: 'Pi' },
+      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci cat-power', title: 'Euler number e' },
+      { label: '1/x', action: 'reciprocal', cls: 'op', title: 'Reciprocal' },
+      { label: 'ln', action: 'scientific', value: 'ln', cls: 'sci cat-power', title: 'Natural logarithm' },
+      { label: 'e\u02E3', action: 'scientific', value: 'exp', cls: 'sci cat-power', title: 'e raised to x' },
+      { label: '0', action: 'digit', value: '0', span: 2 },
       { label: '.', action: 'decimal' },
-      { label: '%', action: 'percent', cls: 'op' },
-      { label: '+', action: 'operator', value: '+', cls: 'op' },
+      { label: '%', action: 'percent', cls: 'op', title: 'Percent' },
     );
 
-    // Row 7: 1/x + = (span 2)
+    // Row 7: factorial/abs/log2/2^x/log_y(x) + = (span 4)
     rows.push(
-      { label: '1/x', action: 'reciprocal', cls: 'op' },
-      { label: '', action: 'none', cls: 'sci', disabled: true },
-      { label: '', action: 'none', cls: 'sci', disabled: true },
-      { label: '', action: 'none', cls: 'sci', disabled: true },
-      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
-      { label: '1/x', action: 'reciprocal', cls: 'op' },
-      { label: '=', action: 'equals', cls: 'equals', span: 2 },
+      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci cat-power', title: 'Factorial' },
+      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci cat-power', title: 'Absolute value' },
+      { label: 'log\u2082', action: 'scientific', value: 'log2', cls: 'sci cat-power', title: 'Base-2 logarithm' },
+      { label: '2\u02E3', action: 'scientific', value: '2x', cls: 'sci cat-power', title: '2 raised to x' },
+      { label: 'log\u1D67x', action: 'operator', value: 'logbase', cls: 'sci cat-power', title: 'Logarithm of x with base y' },
+      { label: '=', action: 'equals', cls: 'equals', span: 4, title: 'Evaluate' },
     );
 
     return rows;
   }
 
   function getProgrammerButtons() {
-    // 8-column grid: 4 bitwise columns on left, 4 standard columns on right
+    // 8-column grid: 4 bitwise/bit-op columns on left, 4 standard/hex columns on right
     const rows = [];
 
-    // Row 1: bitwise ops + editing
+    // Row 1: primary logic gates + editing
     rows.push(
-      { label: 'AND', action: 'bitwise-binary', value: 'AND', cls: 'prog' },
-      { label: 'OR', action: 'bitwise-binary', value: 'OR', cls: 'prog' },
-      { label: 'NOT', action: 'bitwise-unary', value: 'NOT', cls: 'prog' },
-      { label: 'XOR', action: 'bitwise-binary', value: 'XOR', cls: 'prog' },
-      { label: '\u2190', action: 'backspace', cls: 'op clear-key' },
-      { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
-      { label: 'C', action: 'clear', cls: 'op clear-key' },
-      { label: '\u00B1', action: 'negate', cls: 'op' },
+      { label: 'AND', action: 'bitwise-binary', value: 'AND', cls: 'prog', title: 'Bitwise AND' },
+      { label: 'OR', action: 'bitwise-binary', value: 'OR', cls: 'prog', title: 'Bitwise OR' },
+      { label: 'XOR', action: 'bitwise-binary', value: 'XOR', cls: 'prog', title: 'Bitwise XOR' },
+      { label: 'NOT', action: 'bitwise-unary', value: 'NOT', cls: 'prog', title: 'Bitwise NOT' },
+      { label: '\u2190', action: 'backspace', cls: 'op clear-key', title: 'Backspace' },
+      { label: 'CE', action: 'clear-entry', cls: 'op clear-key', title: 'Clear Entry' },
+      { label: 'C', action: 'clear', cls: 'op clear-key', title: 'Clear All' },
+      { label: '\u00B1', action: 'negate', cls: 'op', title: 'Two\'s complement negate' },
     );
 
-    // Row 2: more bitwise + A B C /
+    // Row 2: inverted logic gates + mod + A B C /
     rows.push(
-      { label: 'NAND', action: 'bitwise-binary', value: 'NAND', cls: 'prog' },
-      { label: 'NOR', action: 'bitwise-binary', value: 'NOR', cls: 'prog' },
-      { label: 'LSH', action: 'bitwise-binary', value: 'LSH', cls: 'prog' },
-      { label: 'RSH', action: 'bitwise-binary', value: 'RSH', cls: 'prog' },
+      { label: 'NAND', action: 'bitwise-binary', value: 'NAND', cls: 'prog', title: 'Bitwise NAND' },
+      { label: 'NOR', action: 'bitwise-binary', value: 'NOR', cls: 'prog', title: 'Bitwise NOR' },
+      { label: 'NXOR', action: 'bitwise-binary', value: 'NXOR', cls: 'prog', title: 'Bitwise NXOR / XNOR' },
+      { label: 'mod', action: 'operator', value: 'mod', cls: 'prog', title: 'Modulo' },
       { label: 'A', action: 'digit', value: 'A', cls: 'hex-digit', id: 'hex-a' },
       { label: 'B', action: 'digit', value: 'B', cls: 'hex-digit', id: 'hex-b' },
       { label: 'C', action: 'digit', value: 'C', cls: 'hex-digit', id: 'hex-c' },
-      { label: '\u00F7', action: 'operator', value: '/', cls: 'op' },
+      { label: '\u00F7', action: 'operator', value: '/', cls: 'op', title: 'Integer divide' },
     );
 
-    // Row 3: rotate + D E F *
+    // Row 3: shifts & rotates + D E F *
     rows.push(
-      { label: 'ROL', action: 'bitwise-binary', value: 'ROL', cls: 'prog' },
-      { label: 'ROR', action: 'bitwise-binary', value: 'ROR', cls: 'prog' },
-      { label: 'mod', action: 'operator', value: 'mod', cls: 'prog' },
-      { spacer: true },
+      { label: 'LSH', action: 'bitwise-binary', value: 'LSH', cls: 'prog', title: 'Logical left shift' },
+      { label: 'RSH', action: 'bitwise-binary', value: 'RSH', cls: 'prog', title: 'Logical right shift' },
+      { label: 'ARSH', action: 'bitwise-binary', value: 'ARSH', cls: 'prog', title: 'Arithmetic (sign-extending) right shift' },
+      { label: 'ROL', action: 'bitwise-binary', value: 'ROL', cls: 'prog', title: 'Rotate left' },
       { label: 'D', action: 'digit', value: 'D', cls: 'hex-digit', id: 'hex-d' },
       { label: 'E', action: 'digit', value: 'E', cls: 'hex-digit', id: 'hex-e' },
       { label: 'F', action: 'digit', value: 'F', cls: 'hex-digit', id: 'hex-f' },
-      { label: '\u00D7', action: 'operator', value: '*', cls: 'op' },
+      { label: '\u00D7', action: 'operator', value: '*', cls: 'op', title: 'Multiply' },
     );
 
-    // Row 4: empty + 7 8 9 -
+    // Row 4: rotate/swap/bitrev/popcnt + 7 8 9 -
     rows.push(
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
+      { label: 'ROR', action: 'bitwise-binary', value: 'ROR', cls: 'prog', title: 'Rotate right' },
+      { label: 'BSWAP', action: 'bitwise-unary', value: 'BSWAP', cls: 'cat-bitcount', title: 'Byte swap (endianness)' },
+      { label: 'BITREV', action: 'bitwise-unary', value: 'BITREV', cls: 'cat-bitcount', title: 'Reverse bit order' },
+      { label: 'POPCNT', action: 'bitwise-unary', value: 'POPCNT', cls: 'cat-bitcount', title: 'Population count (1-bits)' },
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
-      { label: '\u2212', action: 'operator', value: '-', cls: 'op' },
+      { label: '\u2212', action: 'operator', value: '-', cls: 'op', title: 'Subtract' },
     );
 
-    // Row 5: empty + 4 5 6 +
+    // Row 5: leading/trailing zero & one counts + 4 5 6 +
     rows.push(
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
+      { label: 'LZCNT', action: 'bitwise-unary', value: 'LZCNT', cls: 'cat-bitcount', title: 'Leading zero count' },
+      { label: 'TZCNT', action: 'bitwise-unary', value: 'TZCNT', cls: 'cat-bitcount', title: 'Trailing zero count' },
+      { label: 'LOCNT', action: 'bitwise-unary', value: 'LOCNT', cls: 'cat-bitcount', title: 'Leading one count' },
+      { label: 'TOCNT', action: 'bitwise-unary', value: 'TOCNT', cls: 'cat-bitcount', title: 'Trailing one count' },
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
-      { label: '+', action: 'operator', value: '+', cls: 'op' },
+      { label: '+', action: 'operator', value: '+', cls: 'op', title: 'Add' },
     );
 
-    // Row 6: empty + 1 2 3 =
+    // Row 6: brackets + memory + 1 2 3 =
     rows.push(
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
+      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren', title: 'Open bracket' },
+      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren', title: 'Close bracket' },
+      { label: 'MC', action: 'memory-clear', cls: 'special', title: 'Memory Clear' },
+      { label: 'MR', action: 'memory-recall', cls: 'special', title: 'Memory Recall' },
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
-      { label: '=', action: 'equals', cls: 'equals' },
+      { label: '=', action: 'equals', cls: 'equals', title: 'Evaluate' },
     );
 
-    // Row 7: empty + 0 (span 2) . =
+    // Row 7: memory + zcnt + 0 (span 2) . %
     rows.push(
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
-      { spacer: true },
+      { label: 'MS', action: 'memory-store', cls: 'special', title: 'Memory Store' },
+      { label: 'M+', action: 'memory-add', cls: 'special', title: 'Memory Add' },
+      { label: 'M\u2212', action: 'memory-subtract', cls: 'special', title: 'Memory Subtract' },
+      { label: 'ZCNT', action: 'bitwise-unary', value: 'ZCNT', cls: 'cat-bitcount', title: 'Zero bit count (0-bits)' },
       { label: '0', action: 'digit', value: '0', span: 2 },
       { label: '.', action: 'decimal', disabled: true },
       { label: '%', action: 'percent', cls: 'op', disabled: true },
@@ -1346,6 +1524,8 @@
         btn.disabled = true;
       if (def.id)
         btn.id = def.id;
+      if (def.title)
+        btn.title = def.title;
 
       btn.textContent = def.label;
       btn.dataset.action = def.action;
@@ -1427,6 +1607,21 @@
       updateLcdMeta();
     }
   });
+
+  // Scientific memory register slots A-F
+  if (memorySlotsEl && memorySlotsEl.addEventListener) {
+    memorySlotsEl.addEventListener('pointerdown', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.mem-slot-btn') : null;
+      if (!btn) return;
+      e.preventDefault();
+      if (btn.dataset.slotAction === 'sto') {
+        storeSlotPending = !storeSlotPending;
+        updateLcdMeta();
+      } else if (btn.dataset.slot) {
+        handleMemorySlot(btn.dataset.slot);
+      }
+    });
+  }
 
   // -----------------------------------------------------------------------
   // Keyboard support
