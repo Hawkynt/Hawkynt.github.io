@@ -886,11 +886,16 @@
     return parts.join('\n');
   }
 
+  function updateLineCount() {
+    const isForm = viewMode === 'form';
+    statusLines.hidden = !isForm;
+    statusLines.textContent = isForm ? 'Ln ' + generateMarkdown().split('\n').length : '';
+  }
+
   function updatePreview() {
+    updateLineCount();
     if (!showPreview) return;
     previewContent.innerHTML = renderPreviewHtml();
-    const md = generateMarkdown();
-    statusLines.textContent = 'Ln ' + md.split('\n').length;
   }
 
   // -----------------------------------------------------------------------
@@ -2125,6 +2130,7 @@
 
     if (mode === 'wizard') renderWizard();
     else renderForm();
+    updateLineCount();
   }
 
   function togglePreview() {

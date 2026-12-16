@@ -129,7 +129,8 @@ Format validation does not establish that an address is deliverable or a link ex
 
 ### User Interface
 - [x] As a user, I can resize the split view with a draggable splitter (20-80% range) so that I can allocate space between the editor and preview
-- [x] As a user, I can see the line count of the generated Markdown in the status bar so that I have document metrics
+- [x] As a user, I can see the line count of the generated Markdown in the Form mode status bar so that I have document metrics
+- [x] As a user, I see only completeness and warnings in the Wizard mode status bar, without a line counter for the hidden Markdown source
 - [x] As a user, I can use keyboard shortcuts (Ctrl+N/O/S/Z/Y) so that I can work efficiently
 
 ### Planned Features
