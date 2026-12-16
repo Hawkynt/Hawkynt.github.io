@@ -52,6 +52,8 @@
         <div class="ribbon-tab-bar">
           <button class="ribbon-file-btn" id="ribbon-file-btn">&#128193; File</button>
           <button class="ribbon-tab active" data-tab="home">&#127968; Home</button>
+          <button class="ribbon-tab" data-tab="trig">&#128208; Trig &amp; Hyp</button>
+          <button class="ribbon-tab" data-tab="math">&sum; Math</button>
           <button class="ribbon-tab" data-tab="view">&#128065;&#65039; View</button>
         </div>
       </div>
@@ -151,6 +153,167 @@
             </button>
           </div>
           <div class="ribbon-group-label">Viewport &amp; Theme</div>
+        </div>
+      </div>
+
+      <!-- Trig & Hyperbolic Tab -->
+      <div class="ribbon-panel" data-panel="trig" id="ribbon-trig">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="sin()" data-caret="4" title="Sine sin(x)">sin</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="cos()" data-caret="4" title="Cosine cos(x)">cos</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="tan()" data-caret="4" title="Tangent tan(x)">tan</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="csc()" data-caret="4" title="Cosecant csc(x)">csc</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="sec()" data-caret="4" title="Secant sec(x)">sec</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="cot()" data-caret="4" title="Cotangent cot(x)">cot</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Trig &amp; Co</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="asin()" data-caret="5" title="Arc sine asin(x)">asin</button>
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="acos()" data-caret="5" title="Arc cosine acos(x)">acos</button>
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="atan()" data-caret="5" title="Arc tangent atan(x)">atan</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="acsc()" data-caret="5" title="Arc cosecant acsc(x)">acsc</button>
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="asec()" data-caret="5" title="Arc secant asec(x)">asec</button>
+                <button class="rb-btn rb-fmt rb-chip-arc" data-insert="acot()" data-caret="5" title="Arc cotangent acot(x)">acot</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Arcus</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="sinh()" data-caret="5" title="Hyperbolic sine sinh(x)">sinh</button>
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="cosh()" data-caret="5" title="Hyperbolic cosine cosh(x)">cosh</button>
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="tanh()" data-caret="5" title="Hyperbolic tangent tanh(x)">tanh</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="csch()" data-caret="5" title="Hyperbolic cosecant csch(x)">csch</button>
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="sech()" data-caret="5" title="Hyperbolic secant sech(x)">sech</button>
+                <button class="rb-btn rb-fmt rb-chip-hyp" data-insert="coth()" data-caret="5" title="Hyperbolic cotangent coth(x)">coth</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Hyperbolic</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="arsinh()" data-caret="7" title="Area hyperbolic sine arsinh(x)">arsinh</button>
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="arcosh()" data-caret="7" title="Area hyperbolic cosine arcosh(x)">arcosh</button>
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="artanh()" data-caret="7" title="Area hyperbolic tangent artanh(x)">artanh</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="arcsch()" data-caret="7" title="Area hyperbolic cosecant arcsch(x)">arcsch</button>
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="arsech()" data-caret="7" title="Area hyperbolic secant arsech(x)">arsech</button>
+                <button class="rb-btn rb-fmt rb-chip-area" data-insert="arcoth()" data-caret="7" title="Area hyperbolic cotangent arcoth(x)">arcoth</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Area Hyp</div>
+        </div>
+      </div>
+
+      <!-- Math Tab -->
+      <div class="ribbon-panel" data-panel="math" id="ribbon-math">
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-log" data-insert="ln()" data-caret="3" title="Natural logarithm ln(x)">ln</button>
+                <button class="rb-btn rb-fmt rb-chip-log" data-insert="log10()" data-caret="6" title="Base-10 logarithm log10(x)">log&#8321;&#8320;</button>
+                <button class="rb-btn rb-fmt rb-chip-log" data-insert="log2()" data-caret="5" title="Base-2 logarithm log2(x)">log&#8322;</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-log" data-insert="log()" data-caret="4" title="Natural logarithm log(x)">log</button>
+                <button class="rb-btn rb-fmt rb-chip-log" data-insert="logn(, )" data-caret="5" title="Logarithm base b: logn(x, b)">logn</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Logs</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="exp()" data-caret="4" title="Euler exponential exp(x)">exp</button>
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="e" data-caret="1" title="Euler's number e">e</button>
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="^2" data-caret="2" title="Square ^2">x&sup2;</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="pow(, )" data-caret="4" title="Power pow(x, y)">pow</button>
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="^" data-caret="1" title="Exponentiation operator ^">x&#x02B8;</button>
+                <button class="rb-btn rb-fmt rb-chip-euler" data-insert="!" data-caret="1" title="Factorial / Gamma x!">x!</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Euler &amp; Powers</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="sqrt()" data-caret="5" title="Square root sqrt(x)">&#8730;x</button>
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="cbrt()" data-caret="5" title="Cube root cbrt(x)">&#8731;x</button>
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="hypot(, )" data-caret="6" title="Hypotenuse hypot(x, y)">hypot</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="||" data-caret="1" title="Absolute value bars |x|">|x|</button>
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="abs()" data-caret="4" title="Absolute value abs(x)">abs</button>
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="sign()" data-caret="5" title="Sign function sign(x)">sign</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Roots &amp; Norm</div>
+        </div>
+
+        <div class="ribbon-sep"></div>
+
+        <div class="ribbon-group">
+          <div class="ribbon-group-content">
+            <div class="rb-stack">
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="floor()" data-caret="6" title="Round down floor(x)">floor</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="ceil()" data-caret="5" title="Round up ceil(x)">ceil</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="round()" data-caret="6" title="Round round(x)">round</button>
+              </div>
+              <div class="rb-row">
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="trunc()" data-caret="6" title="Truncate trunc(x)">trunc</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert=" mod " data-caret="5" title="Modulo operator mod">mod</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="pi" data-caret="2" title="Pi constant">&pi;</button>
+              </div>
+            </div>
+          </div>
+          <div class="ribbon-group-label">Rounding &amp; Const</div>
         </div>
       </div>
 

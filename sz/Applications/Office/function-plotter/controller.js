@@ -1489,6 +1489,16 @@ function closeReferencePopup() {
   }
 }
 
+const FUNCTION_GROUPS = [
+  ['\uD83D\uDCD0 Trig & Co', ['sin', 'cos', 'tan', 'csc', 'sec', 'cot']],
+  ['\u21A9\uFE0F Arcus', ['asin', 'acos', 'atan', 'atan2', 'acsc', 'asec', 'acot']],
+  ['\u3030\uFE0F Hyperbolic', ['sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth']],
+  ['\uD83D\uDD04 Area Hyperbolic', ['asinh', 'acosh', 'atanh', 'acsch', 'asech', 'acoth']],
+  ['\uD83D\uDCCA Logs', ['ln', 'log', 'log10', 'log2', 'logn']],
+  ['\u26A1 Euler & Powers', ['exp', 'pow', 'sqrt', 'cbrt', 'hypot']],
+  ['\uD83D\uDD22 Rounding & Sign', ['abs', 'sign', 'floor', 'ceil', 'round', 'trunc']]
+];
+
 function showReferencePopup(kind, textarea, func, anchorBtn) {
   closeReferencePopup();
 
@@ -1505,21 +1515,28 @@ function showReferencePopup(kind, textarea, func, anchorBtn) {
   list.className = 'ref-popup-list';
 
   if (kind === 'functions') {
-    for (const name of [...FUNCTION_NAMES].sort()) {
-      const meta = FUNCTION_METADATA[name];
-      const row = document.createElement('div');
-      row.className = 'ref-popup-item';
-      row.innerHTML = `<span class="ref-popup-name">${escapeHtml(name)}</span><span class="ref-popup-desc">${escapeHtml(meta[0])}</span>`;
-      row.title = `${meta[0]}. Domain: ${meta[1]}`;
-      row.addEventListener('click', () => {
-        insertAtCaret(textarea, `${name}()`, name.length + 1);
-        func.expression = textarea.value;
-        parseFunction(func);
-        renderFunctionList();
-        analyzeActiveFunction();
-        draw();
-      });
-      list.appendChild(row);
+    for (const [groupLabel, names] of FUNCTION_GROUPS) {
+      const header = document.createElement('div');
+      header.className = 'ref-popup-group';
+      header.textContent = groupLabel;
+      list.appendChild(header);
+      for (const name of names) {
+        const meta = FUNCTION_METADATA[name];
+        if (!meta) continue;
+        const row = document.createElement('div');
+        row.className = 'ref-popup-item';
+        row.innerHTML = `<span class="ref-popup-name">${escapeHtml(name)}</span><span class="ref-popup-desc">${escapeHtml(meta[0])}</span>`;
+        row.title = `${meta[0]}. Domain: ${meta[1]}`;
+        row.addEventListener('click', () => {
+          insertAtCaret(textarea, `${name}()`, name.length + 1);
+          func.expression = textarea.value;
+          parseFunction(func);
+          renderFunctionList();
+          analyzeActiveFunction();
+          draw();
+        });
+        list.appendChild(row);
+      }
     }
   } else {
     for (const name of [...CONSTANT_NAMES].sort()) {
