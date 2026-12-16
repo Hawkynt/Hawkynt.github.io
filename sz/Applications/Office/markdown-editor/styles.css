@@ -83,10 +83,17 @@ body {
 .preview-pane p { margin: 6px 0; }
 .preview-pane ul, .preview-pane ol { margin: 6px 0; padding-left: 24px; }
 .preview-pane li { margin: 2px 0; }
+.preview-pane li.task-list-item { list-style: none; margin-left: -18px; }
+.preview-pane li.task-list-item input[type="checkbox"] { margin-right: 4px; vertical-align: middle; }
 .preview-pane blockquote { border-left: 3px solid var(--sz-color-button-shadow); padding-left: 12px; color: var(--sz-color-gray-text); margin: 6px 0; }
 .preview-pane code { background: var(--sz-color-button-face); padding: 1px 4px; font-family: Consolas, monospace; font-size: 12px; border-radius: 2px; }
 .preview-pane pre { background: var(--sz-color-button-face); padding: 8px; font-family: Consolas, monospace; font-size: 12px; overflow-x: auto; margin: 6px 0; border-radius: 3px; }
 .preview-pane pre code { background: transparent; padding: 0; }
+.preview-pane .hl-kw { color: #005cc5; font-weight: 600; }
+.preview-pane .hl-str { color: #22863a; }
+.preview-pane .hl-num { color: #b05a00; }
+.preview-pane .hl-cmt { color: var(--sz-color-gray-text); font-style: italic; }
+.preview-pane .hl-attr { color: #6f42c1; }
 .preview-pane table { border-collapse: collapse; margin: 6px 0; }
 .preview-pane th, .preview-pane td { border: 1px solid var(--sz-color-button-shadow); padding: 4px 8px; font-size: 12px; }
 .preview-pane th { background: var(--sz-color-button-face); }
