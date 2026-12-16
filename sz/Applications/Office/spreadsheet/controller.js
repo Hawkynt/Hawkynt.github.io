@@ -5910,7 +5910,7 @@
 
   // ── Module initialization ────────────────────────────────────────
   FormulaEngine.init({
-    S, cellKey, parseKey, colName, colIndex, getCellRaw, getCellValue,
+    S, cellKey, parseKey, colName, colIndex, getCellRaw, getCellValue, getCellError,
     getSheets: () => sheets,
     getActiveSheetIdx: () => activeSheetIdx,
     setActiveSheetIdx: (v) => { activeSheetIdx = v; },

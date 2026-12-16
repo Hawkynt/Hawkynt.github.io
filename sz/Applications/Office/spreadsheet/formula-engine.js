@@ -3,7 +3,10 @@
   const SS = window.SpreadsheetApp || (window.SpreadsheetApp = {});
 
   let _S, _cellKey, _parseKey, _colName, _colIndex, _getCellRaw, _getCellValue;
-  let _getSheets, _getActiveSheetIdx, _setActiveSheetIdx;
+  let _getSheets, _getActiveSheetIdx, _setActiveSheetIdx, _getCellError;
+  const DIV_ZERO = Symbol('division by zero');
+  const DIV_ZERO_VALUE = '#DIV/0!';
+  const DIV_ZERO_TOKEN = '__spreadsheetDivZero';
 
   function init(ctx) {
     _S = ctx.S;
@@ -13,6 +16,7 @@
     _colIndex = ctx.colIndex;
     _getCellRaw = ctx.getCellRaw;
     _getCellValue = ctx.getCellValue;
+    _getCellError = ctx.getCellError;
     _getSheets = ctx.getSheets;
     _getActiveSheetIdx = ctx.getActiveSheetIdx;
     _setActiveSheetIdx = ctx.setActiveSheetIdx;
@@ -25,7 +29,7 @@
     try {
       result.value = _evalExpression(expr, deps, selfKey);
     } catch (e) {
-      result.value = '#ERROR!';
+      result.value = e === DIV_ZERO ? DIV_ZERO_VALUE : '#ERROR!';
       result.error = true;
     }
     return result;
@@ -51,9 +55,8 @@
       if (si < 0) return '0';
       const saved = _getActiveSheetIdx();
       _setActiveSheetIdx(si);
-      const val = _resolveRef(ref, deps, selfKey);
-      _setActiveSheetIdx(saved);
-      return val;
+      try { return _resolveRef(ref, deps, selfKey); }
+      finally { _setActiveSheetIdx(saved); }
     });
 
     processed = processed.replace(/\b([A-Z]+)(\d+)\b/gi, (match, col, row) => {
@@ -62,13 +65,63 @@
       deps.push(key);
       const parsed = _parseKey(key);
       if (!parsed) return '0';
-      return _cellValueToJS(_getCellValue(parsed.col, parsed.row));
+      return _cellValueToJS(_readCellValue(parsed.col, parsed.row));
     });
 
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
 
-    const fn = new Function('"use strict"; return (' + processed + ');');
-    return fn();
+    const fn = new Function('__checkedDivisor', DIV_ZERO_TOKEN, '"use strict"; return (' + _guardDivisions(processed) + ');');
+    return fn(_checkedDivisor, _throwDivZero);
+  }
+
+  function _throwDivZero() { throw DIV_ZERO; }
+
+  function _checkedDivisor(value) {
+    if (Number(value) === 0) _throwDivZero();
+    return value;
+  }
+
+  // At this point functions, references and percentages have been substituted.
+  // Wrap only the right operand of each division, preserving JS precedence,
+  // associativity, whitespace and string literals. A final Infinity/NaN check
+  // would miss errors masked by later arithmetic or comparisons.
+  function _guardDivisions(expr) {
+    const tokens = [...expr.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|\*\*|[^\s]/g)];
+    const before = [], after = [];
+    const operandEnd = start => {
+      let i = start;
+      while (tokens[i] && ['+', '-', '!', '~'].includes(tokens[i][0])) ++i;
+      if (!tokens[i]) return -1;
+      if (tokens[i][0] === '(') {
+        let depth = 1;
+        while (++i < tokens.length && depth) {
+          if (tokens[i][0] === '(') ++depth;
+          else if (tokens[i][0] === ')') --depth;
+          if (!depth) break;
+        }
+        if (depth) return -1;
+      }
+      if (tokens[i + 1]?.[0] === '**') return operandEnd(i + 2);
+      return i;
+    };
+
+    for (let i = 0; i < tokens.length; ++i) {
+      if (tokens[i][0] === DIV_ZERO_TOKEN)
+        after[i] = '()' + (after[i] || '');
+      if (tokens[i][0] !== '/') continue;
+      const end = operandEnd(i + 1);
+      if (end < 0) continue; // Let the evaluator report malformed syntax.
+      before[i + 1] = '__checkedDivisor(' + (before[i + 1] || '');
+      after[end] = (after[end] || '') + ')';
+    }
+
+    let result = '', offset = 0;
+    for (let i = 0; i < tokens.length; ++i) {
+      const token = tokens[i];
+      result += expr.slice(offset, token.index) + (before[i] || '') + token[0] + (after[i] || '');
+      offset = token.index + token[0].length;
+    }
+    return result + expr.slice(offset);
   }
 
   function _resolveRef(ref, deps, selfKey) {
@@ -78,12 +131,18 @@
       deps.push(key);
       const p = _parseKey(key);
       if (!p) return '0';
-      return _cellValueToJS(_getCellValue(p.col, p.row));
+      return _cellValueToJS(_readCellValue(p.col, p.row));
     }
     return '0';
   }
 
+  function _readCellValue(col, row) {
+    const value = _getCellValue(col, row);
+    return value === DIV_ZERO_VALUE && _getCellError(col, row) ? DIV_ZERO : value;
+  }
+
   function _cellValueToJS(val) {
+    if (val === DIV_ZERO) return DIV_ZERO_TOKEN;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'string' && val !== '') {
       const n = Number(val);
@@ -99,7 +158,12 @@
       if (!match) break;
       const fn = match[1].toUpperCase();
       const args = match[2];
-      const replacement = _evalFunction(fn, args, deps, selfKey);
+      let replacement;
+      try { replacement = _evalFunction(fn, args, deps, selfKey); }
+      catch (e) {
+        if (e !== DIV_ZERO) throw e;
+        replacement = DIV_ZERO_TOKEN;
+      }
       expr = expr.substring(0, match.index) + replacement + expr.substring(match.index + match[0].length);
     }
     return expr;
@@ -122,7 +186,7 @@
 
   function _evalSub(expr, deps, selfKey) {
     try { return _evalExpression(expr.trim(), deps, selfKey); }
-    catch { return 0; }
+    catch (e) { if (e === DIV_ZERO) throw e; return 0; }
   }
 
   function _evalSubStr(expr, deps, selfKey) {
@@ -152,13 +216,16 @@
           for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
             const key = _cellKey(c, r);
             if (key !== selfKey) deps.push(key);
-            values.push(_getCellValue(c, r));
+            values.push(_readCellValue(c, r));
           }
       } else {
-        const val = _evalSub(trimmed, deps, selfKey);
+        let val;
+        try { val = _evalSub(trimmed, deps, selfKey); }
+        catch (e) { if (e !== DIV_ZERO) throw e; val = DIV_ZERO; }
         values.push(typeof val === 'number' ? val : (typeof val === 'string' && val !== '' ? (isNaN(Number(val)) ? val : Number(val)) : val));
       }
     }
+    if (values.includes(DIV_ZERO)) _throwDivZero();
     return values;
   }
 
@@ -184,10 +251,11 @@
       for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
         const key = _cellKey(c, r);
         if (key !== selfKey) deps.push(key);
-        row.push(_getCellValue(c, r));
+        row.push(_readCellValue(c, r));
       }
       rows.push(row);
     }
+    if (rows.some(row => row.includes(DIV_ZERO))) _throwDivZero();
     return rows;
   }
 
@@ -362,7 +430,7 @@
       case 'TRUE': return 'true';
       case 'FALSE': return 'false';
       case 'IFERROR': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (typeof v === 'string' && v.startsWith('#')) return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
-      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
+      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch (e) { if (e === DIV_ZERO) throw e; return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
       case 'IFS': { const p = a(); for (let i = 0; i < p.length - 1; i += 2) { const c = _evalSub(p[i], deps, selfKey); if (c && c !== 0 && c !== '0' && c !== false) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); } return '"#N/A"'; }
       case 'SWITCH': { const p = a(); const v = _evalSub(p[0], deps, selfKey); for (let i = 1; i < p.length - 1; i += 2) if (_evalSub(p[i], deps, selfKey) == v) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); return p.length % 2 === 0 ? _cellValueToJS(_evalSub(p[p.length - 1], deps, selfKey)) : '"#N/A"'; }
 
@@ -399,7 +467,7 @@
         if (h === 1 && w === 1) {
           const key = _cellKey(newCol, newRow);
           if (key !== selfKey) deps.push(key);
-          return _cellValueToJS(_getCellValue(newCol, newRow));
+          return _cellValueToJS(_readCellValue(newCol, newRow));
         }
 
         // Multi-cell range -- build ref and resolve like SUM would
@@ -409,7 +477,7 @@
         const rangeVals = _collectRangeNumericValues(rangeRef, deps, selfKey);
         return String(rangeVals.reduce((s, v) => s + v, 0));
       }
-      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); const p = _parseKey(ref); if (!p) return '0'; deps.push(ref); return _cellValueToJS(_getCellValue(p.col, p.row)); }
+      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); const p = _parseKey(ref); if (!p) return '0'; deps.push(ref); return _cellValueToJS(_readCellValue(p.col, p.row)); }
       case 'CHOOSE': { const p = a(); const idx = _evalSubNum(p[0], deps, selfKey); return (idx >= 1 && idx < p.length) ? _cellValueToJS(_evalSub(p[idx], deps, selfKey)) : '0'; }
       case 'ROW': { if (!args.trim()) return String(_parseKey(selfKey)?.row + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.row + 1 : 0); }
       case 'COLUMN': { if (!args.trim()) return String(_parseKey(selfKey)?.col + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.col + 1 : 0); }
@@ -474,7 +542,7 @@
       case 'ISLOGICAL': { const v = _evalSub(args, deps, selfKey); return String(v === true || v === false); }
       case 'TYPE': { const v = _evalSub(args, deps, selfKey); if (typeof v === 'number') return '1'; if (typeof v === 'string') return '2'; if (typeof v === 'boolean') return '4'; return '0'; }
       case 'NA': return '"#N/A"';
-      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch { return '1'; } }
+      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch (e) { return e === DIV_ZERO ? '2' : '1'; } }
 
       // ── Dynamic Array / Lookup ──
       case 'XLOOKUP': {
