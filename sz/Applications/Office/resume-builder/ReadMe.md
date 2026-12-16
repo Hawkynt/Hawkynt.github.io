@@ -32,6 +32,19 @@ State is managed as a flat `currentData` object keyed by section IDs. Every fiel
 - [x] As a user, I can use a form mode with collapsible fieldsets for direct editing so that I can quickly jump to any section
 - [x] As a user, I can collapse and expand form sections by clicking section headers so that I can focus on one area at a time
 
+### Wizard contrast
+
+Given Resume Builder in Wizard mode at the default window size, when the
+active Wizard toggle and the current "Step n of m" indicator are displayed,
+then their text must have a contrast ratio of at least 4.5:1 against the
+background actually behind it ([WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)).
+The selected mode must remain visually distinct, including when a desktop
+skin draws buttons using a filled border image. Switching modes and advancing
+steps must preserve the same readability; normal inactive buttons retain
+their skin styling. When a skin's preferred foreground is below 4.5:1,
+use the higher-contrast black or white foreground on the existing skin
+background. Reevaluate the contrast when the desktop changes themes.
+
 ### Resume Content
 - [x] As a user, I can enter personal information (name, title, email, phone, location, website, LinkedIn, GitHub) so that my contact details appear on the resume
 - [x] As a user, I can add work experience entries with dates, location, and bullet-point descriptions so that my job history is documented
@@ -145,8 +158,17 @@ No build step. Open `index.html` directly in a browser or launch from the SZ des
 
 Automated preview link regression: `node --test sz/Applications/Office/resume-builder/tests/preview-links.test.js` from the repository root.
 
+The wizard contrast regression uses the existing SZ Playwright dependency.
+From `sz/`, run:
+
+```sh
+npm ci
+npx playwright install chromium
+node --test Applications/Office/resume-builder/tests/wizard-contrast.test.js
+```
+
 Browser-based manual verification:
-1. Open Resume Builder from Start Menu
+1. Open Resume Builder from Start Menu (default LUNAX skin); verify the selected mode and step counter meet the contrast requirement
 2. Wizard: select template, fill personal info, experience, education, skills, finish
 3. Form mode: all sections as collapsible fieldsets, live preview updates
 4. Switch templates: preview layout changes
