@@ -548,6 +548,7 @@
   function getCellValue(col, row) { const d = S().cellData[cellKey(col, row)]; return d ? d.value : ''; }
   function getCellError(col, row) { const d = S().cellData[cellKey(col, row)]; return d ? d.error : false; }
   function getFormat(col, row) { return S().cellFormats[cellKey(col, row)] || {}; }
+  function getDisplayFormat(col, row) { return FormulaEngine.getEffectiveFormat(getCellRaw(col, row), getFormat(col, row)); }
 
   function setFormat(col, row, props) {
     const key = cellKey(col, row);
@@ -592,70 +593,50 @@
   }
 
   function recalcDependents(key) {
-    const sheet = S();
-    const visited = new Set();
-    const queue = [key];
-    while (queue.length > 0) {
-      const k = queue.shift();
-      const dependents = sheet.depGraph[k];
-      if (!dependents) continue;
-      for (const dep of [...dependents]) {
-        if (visited.has(dep)) {
-          // Circular reference detected
-          const d = sheet.cellData[dep];
-          if (d) { d.value = '#CIRC!'; d.error = true; }
-          continue;
-        }
-        visited.add(dep);
-        const d = sheet.cellData[dep];
-        if (d && typeof d.raw === 'string' && d.raw.startsWith('=')) {
-          if (d.deps)
-            for (const oldDep of d.deps) {
-              const s = sheet.depGraph[oldDep];
-              if (s) s.delete(dep);
-            }
-          const result = evaluateFormula(d.raw.substring(1), dep);
-          d.value = result.value;
-          d.error = result.error;
-          d.deps = result.deps;
-          for (const newDep of result.deps) {
-            if (!sheet.depGraph[newDep]) sheet.depGraph[newDep] = new Set();
-            sheet.depGraph[newDep].add(dep);
-          }
-          queue.push(dep);
-        }
-      }
+    const saved = activeSheetIdx;
+    let order;
+    try {
+      order = FormulaEngine.recalculateDependents(saved, key, dep => {
+        activeSheetIdx = dep.sheetIdx;
+        recalcFormulaCell(dep.key);
+      });
+    } finally {
+      activeSheetIdx = saved;
     }
-    for (const dep of visited) {
-      const parsed = parseKey(dep);
+    for (const dep of order) {
+      if (dep.sheetIdx !== saved) continue;
+      const parsed = parseKey(dep.key);
       if (parsed) renderCellContent(parsed.col, parsed.row);
     }
+    updateCellStatus();
   }
 
   function evaluateFormula(expr, selfKey) {
     return FormulaEngine.evaluateFormula(expr, selfKey);
   }
 
-  function recalcAll() {
+  function recalcFormulaCell(key) {
     const sheet = S();
-    for (const key in sheet.cellData) {
-      const d = sheet.cellData[key];
-      if (d && typeof d.raw === 'string' && d.raw.startsWith('=')) {
-        if (d.deps)
-          for (const dep of d.deps) {
-            const s = sheet.depGraph[dep];
-            if (s) s.delete(key);
-          }
-        const result = evaluateFormula(d.raw.substring(1), key);
-        d.value = result.value;
-        d.error = result.error;
-        d.deps = result.deps;
-        for (const dep of result.deps) {
-          if (!sheet.depGraph[dep]) sheet.depGraph[dep] = new Set();
-          sheet.depGraph[dep].add(key);
-        }
+    const d = sheet.cellData[key];
+    if (!d || typeof d.raw !== 'string' || !d.raw.startsWith('=')) return;
+    if (d.deps)
+      for (const oldDep of d.deps) {
+        const dependents = sheet.depGraph[oldDep];
+        if (dependents) dependents.delete(key);
       }
+    const result = evaluateFormula(d.raw.substring(1), key);
+    d.value = result.value;
+    d.error = result.error;
+    d.deps = result.deps;
+    for (const dep of result.deps) {
+      if (!sheet.depGraph[dep]) sheet.depGraph[dep] = new Set();
+      sheet.depGraph[dep].add(key);
     }
+  }
+
+  function recalcAll() {
+    for (const key in S().cellData)
+      recalcFormulaCell(key);
   }
 
   // ── Number formatting ──────────────────────────────────────────────
@@ -671,7 +652,7 @@
       catch { return String(val); }
     }
 
-    if (nfmt === 'general') return String(val);
+    if (nfmt === 'general') return FormulaEngine.formatNumberCustom(val, 'General');
 
     const num = typeof val === 'number' ? val : parseFloat(val);
     if (isNaN(num) && nfmt !== 'text') return String(val);
@@ -688,8 +669,7 @@
         return '$' + s;
       }
       case 'percent': return (num * 100).toFixed(decimals) + '%';
-      case 'date': { const d = new Date(num); return isNaN(d.getTime()) ? String(val) : d.toLocaleDateString(); }
-      case 'time': { const d = new Date(num); return isNaN(d.getTime()) ? String(val) : d.toLocaleTimeString(); }
+      case 'date': case 'time': case 'datetime': return FormulaEngine.formatSerialDisplay(val, nfmt);
       case 'scientific': return num.toExponential(decimals);
       case 'fraction': { const whole = Math.floor(Math.abs(num)); const frac = Math.abs(num) - whole; if (frac === 0) return String(num < 0 ? -whole : whole); let bestNum = 0, bestDen = 1, bestErr = frac; for (let d = 1; d <= 100; ++d) { const n = Math.round(frac * d); const err = Math.abs(frac - n / d); if (err < bestErr) { bestErr = err; bestNum = n; bestDen = d; } } const sign = num < 0 ? '-' : ''; return whole ? sign + whole + ' ' + bestNum + '/' + bestDen : sign + bestNum + '/' + bestDen; }
       case 'text': return String(val);
@@ -1123,7 +1103,7 @@
               return abCol + newC + abRow + newR;
             });
             const evalExpr = adjusted.startsWith('=') ? adjusted.substring(1) : adjusted;
-            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row));
+            const result = FormulaEngine.evaluateFormula(evalExpr, cellKey(col, row), false);
             if (result.value === true || result.value === 1 || result.value === 'TRUE') {
               if (rule.fmtBgColor) td.style.backgroundColor = rule.fmtBgColor;
               if (rule.fmtTextColor) td.style.color = rule.fmtTextColor;
@@ -1158,7 +1138,7 @@
     const data = S().cellData[key];
     const val = getCellValue(col, row);
     const err = getCellError(col, row);
-    const fmt = getFormat(col, row);
+    const fmt = getDisplayFormat(col, row);
     let display;
 
     // Remove any existing hyperlink element
@@ -1288,6 +1268,7 @@
     else formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
     updateToolbarState();
     updateStatusSummary();
+    updateCellStatus();
 
     // Fill handle on active cell
     document.querySelectorAll('.fill-handle').forEach(h => h.remove());
@@ -1302,7 +1283,7 @@
   }
 
   function updateToolbarState() {
-    const fmt = getFormat(activeCell.col, activeCell.row);
+    const fmt = getDisplayFormat(activeCell.col, activeCell.row);
     document.getElementById('btn-bold').classList.toggle('active', !!fmt.bold);
     document.getElementById('btn-italic').classList.toggle('active', !!fmt.italic);
     document.getElementById('btn-underline').classList.toggle('active', !!fmt.underline);
@@ -1327,6 +1308,13 @@
       if (lockLabel)
         lockLabel.textContent = Protection.isCellLocked(activeCell.col, activeCell.row) ? 'Unlock Cell' : 'Lock Cell';
     }
+  }
+
+  function updateCellStatus() {
+    if (isEditing) return;
+    // Keep the warning visible when Enter or Tab moves away from the edited cell.
+    const circular = Object.values(S().cellData).some(data => data.error && data.value === '#CIRC!');
+    statusCell.textContent = circular ? 'Circular reference' : 'Ready';
   }
 
   function updateStatusSummary() {
@@ -1431,10 +1419,11 @@
     if (S().inlineCharts.length)
       renderAllInlineCharts();
     formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
+    updateToolbarState();
     // Show array formula braces in formula bar
     const data = S().cellData[cellKey(activeCell.col, activeCell.row)];
     if (data && data.isArray) formulaInput.value = '{' + formulaInput.value + '}';
-    statusCell.textContent = 'Ready';
+    updateCellStatus();
     // S3: Flash Fill pattern detection after editing
     attemptFlashFill(activeCell.col, activeCell.row);
   }
@@ -1470,7 +1459,7 @@
     td.classList.remove('editing');
     renderCellContent(activeCell.col, activeCell.row);
     formulaInput.value = getCellRaw(activeCell.col, activeCell.row);
-    statusCell.textContent = 'Ready';
+    updateCellStatus();
   }
 
   // ── Navigation ─────────────────────────────────────────────────────
@@ -1687,7 +1676,7 @@
     for (let r = 0; r < totalRows(); ++r) {
       const val = getCellValue(col, r);
       if (val === '') continue;
-      const display = formatDisplayValue(val, getFormat(col, r));
+      const display = formatDisplayValue(val, getDisplayFormat(col, r));
       const w = ctx.measureText(display).width + 10;
       if (w > maxWidth) maxWidth = w;
     }
@@ -1703,7 +1692,7 @@
     for (let c = 0; c < totalCols(); ++c) {
       const val = getCellValue(c, row);
       if (val === '') continue;
-      const fmt = getFormat(c, row);
+      const fmt = getDisplayFormat(c, row);
       const display = formatDisplayValue(val, fmt);
       if (fmt.wrapText) {
         const colW = getColWidth(c) - 8;
@@ -1921,7 +1910,7 @@
 
   // ── Keyboard ───────────────────────────────────────────────────────
   document.addEventListener('keydown', (e) => {
-    if (e.target === formulaInput || e.target.closest('.find-panel') || e.target.closest('.dialog')) return;
+    if (e.target === cellRefInput || e.target === formulaInput || e.target.closest('.find-panel') || e.target.closest('.dialog')) return;
     if (isEditing) return;
     if (e.ctrlKey) {
       switch (e.key.toLowerCase()) {
@@ -2022,7 +2011,7 @@
     } else if (e.key === 'Escape') { e.preventDefault(); formulaInput.value = getCellRaw(activeCell.col, activeCell.row); gridScroll.focus(); }
   });
   formulaInput.addEventListener('focus', () => { statusCell.textContent = 'Edit'; });
-  formulaInput.addEventListener('blur', () => { statusCell.textContent = 'Ready'; });
+  formulaInput.addEventListener('blur', updateCellStatus);
 
   // ── Formula autocomplete ──────────────────────────────────────────
   const acPopup = document.getElementById('formula-autocomplete');
@@ -3347,11 +3336,6 @@
     for (const key in S().cellData)
       if (S().cellData[key].error) errors.push(key);
 
-    // Also check for circular references
-    const circErrors = detectCircularReferences();
-    for (const key of circErrors)
-      if (!errors.includes(key)) errors.push(key);
-
     if (!errors.length) {
       body.innerHTML = '<p style="padding:8px;">No errors found.</p>';
     } else {
@@ -3378,43 +3362,6 @@
     document.getElementById('error-panel-close').onclick = () => {
       panel.classList.remove('visible');
     };
-  }
-
-  function detectCircularReferences() {
-    const sheet = S();
-    const circCells = [];
-
-    for (const key in sheet.cellData) {
-      const d = sheet.cellData[key];
-      if (!d || typeof d.raw !== 'string' || !d.raw.startsWith('=')) continue;
-
-      // Walk the dependency chain from this cell and see if we visit it again
-      const visited = new Set();
-      const queue = d.deps ? [...d.deps] : [];
-      let isCircular = false;
-
-      while (queue.length > 0) {
-        const dep = queue.shift();
-        if (dep === key) { isCircular = true; break; }
-        if (visited.has(dep)) continue;
-        visited.add(dep);
-        const depData = sheet.cellData[dep];
-        if (depData && depData.deps)
-          for (const dd of depData.deps)
-            queue.push(dd);
-      }
-
-      if (isCircular) {
-        circCells.push(key);
-        // Mark the cell with a #CIRC! error
-        d.value = '#CIRC!';
-        d.error = true;
-        const p = parseKey(key);
-        if (p) renderCellContent(p.col, p.row);
-      }
-    }
-
-    return circCells;
   }
 
   // ── Evaluate Formula Dialog ────────────────────────────────────────
@@ -4929,16 +4876,12 @@
   let calendarPopup = null;
 
   function isDateValue(col, row) {
-    const fmt = getFormat(col, row);
-    if (fmt.numberFmt === 'date') return true;
+    const fmt = getDisplayFormat(col, row);
+    if (fmt.numberFmt === 'date' || fmt.numberFmt === 'datetime') return true;
     const val = getCellValue(col, row);
     if (typeof val === 'string' && val.trim()) {
       const d = new Date(val);
       if (!isNaN(d.getTime()) && /\d/.test(val) && /[-/]/.test(val)) return true;
-    }
-    if (typeof val === 'number') {
-      const raw = getCellRaw(col, row);
-      if (typeof raw === 'string' && raw.startsWith('=') && /DATE|TODAY|NOW|EDATE|EOMONTH/i.test(raw)) return true;
     }
     return false;
   }
@@ -4949,8 +4892,11 @@
     const currentVal = getCellValue(col, row);
     let initDate = new Date();
     if (currentVal) {
-      const d = new Date(currentVal);
-      if (!isNaN(d.getTime())) initDate = d;
+      const d = typeof currentVal === 'number' ? FormulaEngine.serialToDate(currentVal) : new Date(currentVal);
+      if (!isNaN(d.getTime())) {
+        if (typeof currentVal === 'number') initDate = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+        else initDate = d;
+      }
     }
 
     let viewYear = initDate.getFullYear();
@@ -5409,7 +5355,7 @@
         const d = S().cellData[key];
         let refs = [];
         if (action === 'trace-precedents' && d && d.deps) refs = [...d.deps];
-        else if (action === 'trace-dependents' && S().depGraph[key]) refs = [...S().depGraph[key]];
+        else if (action === 'trace-dependents') refs = [...FormulaEngine.getDependents(S().depGraph, key)];
         if (refs.length) {
           multiSelections = [];
           for (const ref of refs) { const p = parseKey(ref); if (p) multiSelections.push({ c1: p.col, r1: p.row, c2: p.col, r2: p.row }); }
@@ -5690,7 +5636,7 @@
             document.getElementById('fcp-' + t.dataset.fctab).classList.add('active');
           };
         });
-        const fmt = getFormat(activeCell.col, activeCell.row);
+        const fmt = getDisplayFormat(activeCell.col, activeCell.row);
         document.getElementById('fc-numfmt').value = fmt.numberFmt || 'general';
         document.getElementById('fc-decimals').value = fmt.decimals || 2;
         document.getElementById('fc-halign').value = fmt.align || '';
@@ -5910,10 +5856,9 @@
 
   // ── Module initialization ────────────────────────────────────────
   FormulaEngine.init({
-    S, cellKey, parseKey, colName, colIndex, getCellRaw, getCellValue,
+    S, cellKey, parseKey, colName, colIndex, getCellRaw, getCellValue, getCellError,
     getSheets: () => sheets,
     getActiveSheetIdx: () => activeSheetIdx,
-    setActiveSheetIdx: (v) => { activeSheetIdx = v; },
   });
   ChartEngine.init({
     S, cellKey, parseKey, colName, colIndex, getCellValue,
@@ -5966,7 +5911,7 @@
     setDirty: () => { dirty = true; updateTitle(); },
     rebuildGrid,
     getActiveCell: () => activeCell, getSelectionRect, User32,
-    getCellRaw, getCellValue, getFormat, formatDisplayValue,
+    getCellRaw, getCellValue, getFormat: getDisplayFormat, formatDisplayValue,
     totalRows, totalCols, getColWidth, DEFAULT_ROW_HEIGHT,
     currentFileName: () => currentFileName,
   });
