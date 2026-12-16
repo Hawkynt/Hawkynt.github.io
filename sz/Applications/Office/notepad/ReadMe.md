@@ -96,6 +96,12 @@ A plain-text editor built around a textarea with a synchronized overlay for synt
 - [x] As a user, I can convert selected text or entire document to Sentence case so that I can fix capitalization
 - [x] As a user, I can toggle the case of selected text or entire document so that I can quickly swap casing
 
+#### Title Case acceptance criteria
+
+- Given `it's an o'neil test` selected, when Title Case is applied, then the selection becomes `It's An O'Neil Test` and text outside it is unchanged.
+- Given English contraction or possessive endings (`'s`, `'t`, `'d`, `'m`, `'re`, `'ve`, `'ll`), when Title Case is applied, then those complete suffixes retain their existing case, including chained contractions and both straight and curly apostrophes (`’`). Other apostrophe-separated word parts are capitalised as before (e.g. `o'neil` becomes `O'Neil`).
+- Given no selection, when Title Case is applied, then the same conversion affects the entire document. Ordinary word boundaries (including hyphens and whitespace), existing interior casing, punctuation, and other case conversion commands are unchanged.
+
 ### Text Statistics
 - [x] As a user, I can view a text statistics dialog showing character count, character count without spaces, word count, line count, sentence count, paragraph count, average word length, longest line length, and unique word count so that I can analyze my document
 
