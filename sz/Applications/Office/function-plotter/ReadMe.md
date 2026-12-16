@@ -19,6 +19,15 @@ The Function Plotter brings a full-featured graphing calculator experience to th
 ### Design Reference
 Inspired by desktop graphing tools such as GeoGebra and the TI-84 graphing calculator interface, with additional curve analysis features drawn from the German mathematical tradition of Kurvendiskussion.
 
+### Layout and Responsive Behavior
+
+- Given a fresh Function Plotter at its default 700 × 500 desktop window size, when the application opens, then the sidebar and graph are side by side, both default function editors are fully visible without scrolling, and the menu and status bar remain within the window.
+- Given a window wide enough for a sidebar and usable graph, when the window is resized, then the graph fills the space beside the sidebar and its canvas stays within the available area.
+- Given an expression containing parameter t, when its parameter controls appear, then the heading and inputs remain reachable by scrolling the sidebar if necessary; adding more functions must not obscure or clip any controls permanently.
+- Given a narrow window (520 CSS pixels or less), when the layout stacks, then the graph and status bar remain visible and the sidebar can scroll to every function and parameter control.
+
+Layout regression tests use the desktop's existing Playwright development dependency. From `sz/`, run `npm ci`, `npx playwright install chromium`, then `node --test Applications/Office/function-plotter/tests/layout.test.js`.
+
 ### Technical Constraints
 - Runs inside an iframe within the »SynthelicZ« desktop shell
 - Pure HTML, CSS, and JavaScript with no external frameworks or build steps
