@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Professional email signature generator with 4 HTML templates, photo upload, social media icon integration, and live preview in a mock email interface. Outputs table-based inline-styled HTML compatible with all major email clients.
+Professional email signature generator with 4 HTML templates, photo upload, social media link integration, and live preview in a mock email interface. Outputs table-based inline-styled HTML compatible with all major email clients.
 
 ## How It Works
 
-A split-pane interface with a form panel on the left (personal info, contact details, photo, social links, accent color) and a live preview on the right rendered inside a mock email chrome. Signatures use HTML tables with inline styles for maximum email client compatibility. Social icons are loaded from the Simple Icons CDN.
+A split-pane interface with a form panel on the left (personal info, contact details, photo, social links, accent color) and a live preview on the right rendered inside a mock email chrome. Signatures use HTML tables with inline styles for maximum email client compatibility. Social profiles are rendered as ordinary HTML text links, without external images.
 
 ## Architecture
 
@@ -44,8 +44,16 @@ A split-pane interface with a form panel on the left (personal info, contact det
 ### Social Media (14 platforms)
 - LinkedIn, Twitter/X, GitHub, Instagram, Facebook, YouTube
 - Mastodon, Discord, Stack Overflow, Dribbble, Behance, Medium, Twitch, TikTok
-- Icons loaded from Simple Icons CDN with configurable color
-- Toggle social icon visibility from View tab
+- Readable platform-name links in the template's social-link color; no image loading is required
+- Toggle social link visibility from View tab
+
+### Social-link compatibility (issue #199)
+
+- Given a populated social profile URL, when any of the four templates is previewed, copied as HTML, or exported, then the signature contains a visible, clickable platform name with the original URL (HTML-escaped). No social link requires SVG, PNG, CSS-generated content, or a remote image request.
+- Given multiple populated profiles, when a signature is generated, then each platform appears in the existing order and with the template's existing social-link color and placement (including both rows in the Bold template).
+- Given an empty profile field, when a signature is generated, then no link is emitted for that platform. Given the existing View-tab social visibility toggle is off, then all HTML social links are hidden.
+- Given the plain-text export, when it is copied, then the existing platform-name and URL format is preserved.
+- Text links are intentional: even hosted PNGs may be blocked by recipient image settings. See [linked SVG support](https://www.caniemail.com/features/image-svg/) and [Outlook signature hyperlinks](https://support.microsoft.com/en-us/outlook/mail/how-to-add-and-change-an-email-signature-in-outlook).
 
 ### Link destinations
 
@@ -128,8 +136,8 @@ Reference: [LinkedIn public profile URLs](https://www.linkedin.com/help/linkedin
 
 ### Social Media
 - [x] As a user, I can add links for 14 social media platforms (LinkedIn, Twitter/X, GitHub, Instagram, Facebook, YouTube, Mastodon, Discord, Stack Overflow, Dribbble, Behance, Medium, Twitch, TikTok) so that recipients can find me online
-- [x] As a user, I can see social media icons appear automatically from the Simple Icons CDN so that links are visually recognizable
-- [x] As a user, I can toggle social icon visibility from the View tab so that I can show or hide them as needed
+- [x] As a user, I can see readable, clickable platform names without loading remote images so that recipients can identify the links in their email client
+- [x] As a user, I can toggle social link visibility from the View tab so that I can show or hide them as needed
 
 ### Accent Color
 - [x] As a user, I can customize the accent color via a color picker or hex input so that the signature matches my brand colors
