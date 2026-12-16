@@ -43,6 +43,57 @@
   // -----------------------------------------------------------------------
   // Utility
   // -----------------------------------------------------------------------
+  // Public profile URL prefixes for platforms with directly addressable handles.
+  const SOCIAL_PROFILE_PREFIXES = {
+    linkedin: 'https://www.linkedin.com/in/',
+    twitter: 'https://x.com/',
+    github: 'https://github.com/',
+    instagram: 'https://instagram.com/',
+    facebook: 'https://facebook.com/',
+    youtube: 'https://youtube.com/@',
+    dribbble: 'https://dribbble.com/',
+    behance: 'https://behance.net/',
+    medium: 'https://medium.com/@',
+    twitch: 'https://twitch.tv/',
+    tiktok: 'https://tiktok.com/@'
+  };
+
+  function normalizeWebUrl(value) {
+    if (!value || /[\s\\\x00-\x1f\x7f]/.test(value)) return '';
+    let url = value;
+    if (url.startsWith('//'))
+      url = 'https:' + url;
+    else if (!/^https?:\/\//i.test(url)) {
+      // Only a host (optionally with port, path, query or fragment) can be
+      // promoted to HTTPS; never reinterpret an arbitrary scheme or path.
+      if (!/^[\w.-]+\.[\w.-]+(?::\d+)?(?:[/?#]|$)/.test(url)) return '';
+      url = 'https://' + url;
+    }
+    if (!/^https?:\/\/[^/?#]/i.test(url)) return '';
+    try {
+      const parsed = new URL(url);
+      return parsed.hostname ? url : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function normalizeSocialUrl(platform, value) {
+    // A dotted username by itself is still a handle, not a bare web host.
+    if (/^https?:\/\//i.test(value) || value.startsWith('//') ||
+        /^[\w.-]+\.[\w.-]+(?::\d+)?[/?#]/.test(value))
+      return normalizeWebUrl(value);
+
+    const handle = value.replace(/^@/, '');
+    if (platform === 'stackoverflow')
+      return /^[1-9]\d*$/.test(handle) ? 'https://stackoverflow.com/users/' + handle : '';
+
+    const prefix = SOCIAL_PROFILE_PREFIXES[platform];
+    if (!prefix || !/^[\p{L}\p{N}\p{M}_.-]+$/u.test(handle) || handle === '.' || handle === '..')
+      return '';
+    return prefix + encodeURIComponent(handle);
+  }
+
   function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -128,7 +179,7 @@
   // Gather form data
   // -----------------------------------------------------------------------
   function getData() {
-    return {
+    const data = {
       name: inpName.value.trim(),
       title: inpTitle.value.trim(),
       company: inpCompany.value.trim(),
@@ -156,6 +207,10 @@
       template: currentTemplate,
       frame: photoFrame
     };
+    data.websiteUrl = normalizeWebUrl(data.website);
+    for (const key of Object.keys(SOCIAL_SLUGS))
+      data[key] = normalizeSocialUrl(key, data[key]);
+    return data;
   }
 
   // -----------------------------------------------------------------------
@@ -261,8 +316,8 @@
       html += contactLine('\u260E', d.phone, 'tel:' + d.phone.replace(/[\s()-]/g, ''));
     if (d.mobile)
       html += contactLine('\u{1F4F1}', d.mobile, 'tel:' + d.mobile.replace(/[\s()-]/g, ''));
-    if (d.website)
-      html += contactLine('\u{1F310}', d.website, d.website.startsWith('http') ? d.website : 'https://' + d.website);
+    if (d.websiteUrl)
+      html += contactLine('\u{1F310}', d.website, d.websiteUrl);
 
     // Social
     if (links.length)
@@ -304,9 +359,8 @@
     if (d.email) contactParts.push('<a href="mailto:' + escapeHtml(d.email) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.email) + '</a>');
     if (d.phone) contactParts.push('<a href="tel:' + d.phone.replace(/[\s()-]/g, '') + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.phone) + '</a>');
     if (d.mobile) contactParts.push('<a href="tel:' + d.mobile.replace(/[\s()-]/g, '') + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.mobile) + '</a>');
-    if (d.website) {
-      const wHref = d.website.startsWith('http') ? d.website : 'https://' + d.website;
-      contactParts.push('<a href="' + escapeHtml(wHref) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.website) + '</a>');
+    if (d.websiteUrl) {
+      contactParts.push('<a href="' + escapeHtml(d.websiteUrl) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.website) + '</a>');
     }
     if (contactParts.length)
       html += '<tr><td style="text-align:center;font-size:12px;color:#555555;padding:6px 0;line-height:20px;">' + contactParts.join(' &nbsp;|&nbsp; ') + '</td></tr>';
@@ -343,9 +397,8 @@
     if (d.email) contactBits.push('<a href="mailto:' + escapeHtml(d.email) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.email) + '</a>');
     if (d.phone) contactBits.push(escapeHtml(d.phone));
     if (d.mobile) contactBits.push(escapeHtml(d.mobile));
-    if (d.website) {
-      const wHref = d.website.startsWith('http') ? d.website : 'https://' + d.website;
-      contactBits.push('<a href="' + escapeHtml(wHref) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.website) + '</a>');
+    if (d.websiteUrl) {
+      contactBits.push('<a href="' + escapeHtml(d.websiteUrl) + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.website) + '</a>');
     }
     if (contactBits.length)
       html += '<br><span style="font-size:11px;color:#888888;">' + contactBits.join(' | ') + '</span>';
@@ -399,9 +452,8 @@
       html += '<tr><td style="font-size:12px;padding:1px 0;color:#555555;">\u260E <a href="tel:' + d.phone.replace(/[\s()-]/g, '') + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.phone) + '</a></td></tr>';
     if (d.mobile)
       html += '<tr><td style="font-size:12px;padding:1px 0;color:#555555;">\u{1F4F1} <a href="tel:' + d.mobile.replace(/[\s()-]/g, '') + '" style="color:#555555;text-decoration:none;">' + escapeHtml(d.mobile) + '</a></td></tr>';
-    if (d.website) {
-      const wHref = d.website.startsWith('http') ? d.website : 'https://' + d.website;
-      html += '<tr><td style="font-size:12px;padding:1px 0;color:#555555;">\u{1F310} <a href="' + escapeHtml(wHref) + '" style="color:' + escapeHtml(accent) + ';text-decoration:none;">' + escapeHtml(d.website) + '</a></td></tr>';
+    if (d.websiteUrl) {
+      html += '<tr><td style="font-size:12px;padding:1px 0;color:#555555;">\u{1F310} <a href="' + escapeHtml(d.websiteUrl) + '" style="color:' + escapeHtml(accent) + ';text-decoration:none;">' + escapeHtml(d.website) + '</a></td></tr>';
     }
 
     if (bottomLinks.length)
@@ -458,7 +510,7 @@
     if (d.email) lines.push('Email: ' + d.email);
     if (d.phone) lines.push('Phone: ' + d.phone);
     if (d.mobile) lines.push('Mobile: ' + d.mobile);
-    if (d.website) lines.push('Web: ' + d.website);
+    if (d.websiteUrl) lines.push('Web: ' + d.websiteUrl);
     for (const key of Object.keys(SOCIAL_SLUGS)) {
       if (d[key])
         lines.push((SOCIAL_LABELS[key] || key) + ': ' + d[key]);
