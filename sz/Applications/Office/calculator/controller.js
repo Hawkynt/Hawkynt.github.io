@@ -5,6 +5,7 @@
   const display = document.getElementById('display');
   const displayExpr = document.getElementById('display-expr');
   const indMemory = document.getElementById('ind-memory');
+  const indParen = document.getElementById('ind-paren');
   const indAngle = document.getElementById('ind-angle');
   const indBase = document.getElementById('ind-base');
   const indWordSize = document.getElementById('ind-wordsize');
@@ -22,8 +23,12 @@
   let currentValue = '0';
   let currentResult = null; // Unformatted result, or null while editing an entry.
   let expressionText = '';
-  let accumulator = null;
-  let pendingOp = null;
+  let valStack = [];
+  let opStack = [];
+  let exprTokens = [];
+  let lastOperandExpr = null;
+  let hasTypedOperand = false;
+  let waitingForOperand = false;
   let resetOnNextDigit = false;
   let memory = 0n;
   let hasError = false;
@@ -93,6 +98,69 @@
     yroot: 'y\u221A',
     mod: 'mod'
   };
+  const OP_PRECEDENCE = {
+    OR: 1, NOR: 1,
+    XOR: 2,
+    AND: 3, NAND: 3,
+    LSH: 4, RSH: 4, ROL: 4, ROR: 4,
+    '+': 5, '-': 5,
+    '*': 6, '/': 6, mod: 6,
+    pow: 7, yroot: 7
+  };
+
+  function getPrecedence(op) {
+    return OP_PRECEDENCE[op] || 5;
+  }
+
+  function isRightAssociative(op) {
+    return op === 'pow';
+  }
+
+  function normalizeResult(val) {
+    return currentMode === 'programmer' ? bigIntToSigned(clampToWordSize(val)) : val;
+  }
+
+  function resetExpressionState() {
+    valStack = [];
+    opStack = [];
+    exprTokens = [];
+    lastOperandExpr = null;
+    hasTypedOperand = false;
+    expressionText = '';
+    waitingForOperand = false;
+    parenStack.length = 0;
+  }
+
+  function buildExpressionText(suffix) {
+    const parts = [];
+    for (const frame of parenStack) {
+      if (frame.exprTokens.length > 0)
+        parts.push(frame.exprTokens.join(' '));
+      parts.push('(');
+    }
+    if (exprTokens.length > 0)
+      parts.push(exprTokens.join(' '));
+    if (suffix)
+      parts.push(suffix);
+    return parts.join(' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+  }
+
+  function reduceStacks(rhs, minPrecedence, rightAssoc) {
+    let val = rhs;
+    while (opStack.length > 0) {
+      const topOp = opStack[opStack.length - 1];
+      const topPrec = getPrecedence(topOp);
+      if (rightAssoc ? topPrec <= minPrecedence : topPrec < minPrecedence)
+        break;
+      opStack.pop();
+      const lhs = valStack.pop();
+      const res = performOperation(topOp, lhs, val);
+      if (!isValidResult(res))
+        return { error: true };
+      val = normalizeResult(res);
+    }
+    return { error: false, value: val };
+  }
 
   function parseCssColor(str) {
     if (!str) return null;
@@ -147,6 +215,10 @@
       displayExpr.textContent = expressionText;
     if (indMemory)
       indMemory.classList.toggle('hidden', memory === 0 || memory === 0n);
+    if (indParen) {
+      indParen.classList.toggle('hidden', parenStack.length === 0);
+      indParen.textContent = parenStack.length > 0 ? '(' + parenStack.length : '';
+    }
     if (indAngle) {
       indAngle.classList.toggle('hidden', currentMode !== 'scientific');
       indAngle.textContent = angleUnit.toUpperCase();
@@ -241,6 +313,9 @@
     big ^= (1n << BigInt(bitIndex));
     const signed = bigIntToSigned(big);
     setEntry(formatIntForBase(signed, currentBase));
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -393,8 +468,7 @@
     if (hasError) {
       clearError();
       setEntry('0');
-      accumulator = null;
-      pendingOp = null;
+      resetExpressionState();
     }
 
     if (currentMode === 'programmer') {
@@ -404,11 +478,15 @@
     }
 
     if (resetOnNextDigit) {
-      if (!pendingOp)
+      if (opStack.length === 0 && parenStack.length === 0)
         expressionText = '';
       setEntry('0');
       resetOnNextDigit = false;
     }
+
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
 
     if (currentValue === '0' && digit !== '0')
       setEntry(digit.toUpperCase());
@@ -437,20 +515,26 @@
     if (hasError) {
       clearError();
       setEntry('0.');
-      accumulator = null;
-      pendingOp = null;
+      resetExpressionState();
       updateDisplay();
       return;
     }
 
     if (resetOnNextDigit) {
-      if (!pendingOp)
+      if (opStack.length === 0 && parenStack.length === 0)
         expressionText = '';
       setEntry('0.');
+      lastOperandExpr = null;
+      hasTypedOperand = true;
+      waitingForOperand = false;
       resetOnNextDigit = false;
       updateDisplay();
       return;
     }
+
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
 
     if (!currentValue.includes('.'))
       setEntry(currentValue + '.');
@@ -491,28 +575,53 @@
     if (hasError)
       return;
 
-    const current = parseCurrentValue();
+    const opSymbol = OP_SYMBOLS[op] || op;
+    const prec = getPrecedence(op);
+    const rightAssoc = isRightAssociative(op);
 
-    if (accumulator !== null && pendingOp && !resetOnNextDigit) {
-      const result = performOperation(pendingOp, accumulator, current);
-      if (!isValidResult(result)) {
-        setEntry('Error');
-        expressionText = '';
-        hasError = true;
-        accumulator = null;
-        pendingOp = null;
-        resetOnNextDigit = true;
-        updateDisplay('Error');
+    if (waitingForOperand && opStack.length > 0) {
+      opStack.pop();
+      const prevVal = valStack.pop();
+      if (exprTokens.length > 0)
+        exprTokens.pop();
+
+      const reduced = reduceStacks(prevVal, prec, rightAssoc);
+      if (reduced.error) {
+        setError();
         return;
       }
-      accumulator = (currentMode === 'programmer') ? bigIntToSigned(clampToWordSize(result)) : result;
-      setResult(accumulator);
-      resetOnNextDigit = true;
-    } else
-      accumulator = current;
 
-    pendingOp = op;
-    expressionText = formatDisplayOperand(accumulator) + ' ' + (OP_SYMBOLS[op] || op);
+      valStack.push(reduced.value);
+      opStack.push(op);
+      exprTokens.push(opSymbol);
+      if (reduced.value !== prevVal)
+        setResult(reduced.value);
+      expressionText = buildExpressionText();
+      hasTypedOperand = false;
+      waitingForOperand = true;
+      resetOnNextDigit = true;
+      updateDisplay();
+      return;
+    }
+
+    const current = parseCurrentValue();
+    exprTokens.push(lastOperandExpr || formatDisplayOperand(current));
+    lastOperandExpr = null;
+
+    const reduced = reduceStacks(current, prec, rightAssoc);
+    if (reduced.error) {
+      setError();
+      return;
+    }
+
+    valStack.push(reduced.value);
+    opStack.push(op);
+    exprTokens.push(opSymbol);
+    if (reduced.value !== current)
+      setResult(reduced.value);
+    expressionText = buildExpressionText();
+    hasTypedOperand = false;
+    waitingForOperand = true;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -521,41 +630,54 @@
     if (hasError)
       return;
 
-    const current = parseCurrentValue();
-
-    if (accumulator !== null && pendingOp) {
-      const lhsText = formatDisplayOperand(accumulator);
-      const rhsText = formatDisplayOperand(current);
-      const opText = OP_SYMBOLS[pendingOp] || pendingOp;
-      const result = performOperation(pendingOp, accumulator, current);
-      if (!isValidResult(result)) {
-        setEntry('Error');
-        expressionText = '';
-        hasError = true;
-        accumulator = null;
-        pendingOp = null;
+    if (opStack.length === 0 && parenStack.length === 0) {
+      if (lastOperandExpr) {
+        expressionText = lastOperandExpr + ' =';
+        lastOperandExpr = null;
+        hasTypedOperand = false;
         resetOnNextDigit = true;
-        updateDisplay('Error');
+        updateDisplay();
+      }
+      return;
+    }
+
+    let val = parseCurrentValue();
+    const rhsExpr = lastOperandExpr || formatDisplayOperand(val);
+    const closingParens = ')'.repeat(parenStack.length);
+    const finalExpr = buildExpressionText(rhsExpr + closingParens + ' =');
+
+    for (;;) {
+      const reduced = reduceStacks(val, 0, false);
+      if (reduced.error) {
+        setError();
         return;
       }
-      const finalResult = (currentMode === 'programmer') ? bigIntToSigned(clampToWordSize(result)) : result;
-      expressionText = lhsText + ' ' + opText + ' ' + rhsText + ' =';
-      setResult(finalResult);
-      accumulator = null;
-      pendingOp = null;
-      resetOnNextDigit = true;
-      updateDisplay();
+      val = reduced.value;
+      if (parenStack.length === 0)
+        break;
+      const frame = parenStack.pop();
+      valStack = frame.valStack;
+      opStack = frame.opStack;
+      exprTokens = frame.exprTokens;
     }
+
+    valStack = [];
+    opStack = [];
+    exprTokens = [];
+    lastOperandExpr = null;
+    hasTypedOperand = false;
+    waitingForOperand = false;
+    expressionText = finalExpr;
+    setResult(val);
+    resetOnNextDigit = true;
+    updateDisplay();
   }
 
   function handleClear() {
     setEntry('0');
-    expressionText = '';
-    accumulator = null;
-    pendingOp = null;
+    resetExpressionState();
     resetOnNextDigit = false;
     hasError = false;
-    parenStack.length = 0;
     updateDisplay();
   }
 
@@ -565,6 +687,9 @@
       return;
     }
     setEntry('0');
+    lastOperandExpr = null;
+    hasTypedOperand = false;
+    waitingForOperand = false;
     resetOnNextDigit = false;
     updateDisplay();
   }
@@ -584,6 +709,10 @@
   function handleNegate() {
     if (hasError)
       return;
+
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
 
     if (currentMode === 'programmer') {
       const val = getCurrentIntValue();
@@ -616,11 +745,19 @@
       return;
 
     const current = Number(parseCurrentValue());
-    if (accumulator !== null && pendingOp)
-      setResult(Number(accumulator) * current / 100);
-    else
+    if (opStack.length > 0) {
+      const topOp = opStack[opStack.length - 1];
+      const topVal = valStack[valStack.length - 1];
+      if (topOp === '+' || topOp === '-')
+        setResult(Number(topVal) * current / 100);
+      else
+        setResult(current / 100);
+    } else
       setResult(current / 100);
 
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -631,14 +768,14 @@
 
     const current = Number(parseCurrentValue());
     if (current < 0) {
-      setEntry('Error');
-      hasError = true;
-      resetOnNextDigit = true;
-      updateDisplay('Error');
+      setError();
       return;
     }
 
     setResult(Math.sqrt(current));
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -649,14 +786,14 @@
 
     const current = Number(parseCurrentValue());
     if (current === 0) {
-      setEntry('Error');
-      hasError = true;
-      resetOnNextDigit = true;
-      updateDisplay('Error');
+      setError();
       return;
     }
 
     setResult(1 / current);
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -666,10 +803,12 @@
   function handleMemoryRecall() {
     if (hasError) {
       clearError();
-      accumulator = null;
-      pendingOp = null;
+      resetExpressionState();
     }
     setResult(memory);
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -742,38 +881,55 @@
         break;
       case 'pi':
         setResult(Math.PI);
+        lastOperandExpr = null;
+        hasTypedOperand = true;
+        waitingForOperand = false;
         resetOnNextDigit = true;
         updateDisplay();
         return;
       case 'euler':
         setResult(Math.E);
+        lastOperandExpr = null;
+        hasTypedOperand = true;
+        waitingForOperand = false;
         resetOnNextDigit = true;
         updateDisplay();
         return;
       case 'paren-open':
-        parenStack.push({ accumulator, pendingOp });
-        accumulator = null;
-        pendingOp = null;
-        resetOnNextDigit = true;
-        return;
-      case 'paren-close':
-        if (parenStack.length === 0) return;
-        handleEquals();
-        const frame = parenStack.pop();
-        const val = parseCurrentValue();
-        if (frame.pendingOp) {
-          const r = performOperation(frame.pendingOp, frame.accumulator, val);
-          if (!isValidResult(r)) { setError(); return; }
-          setResult(r);
-          accumulator = null;
-          pendingOp = null;
-        } else {
-          accumulator = frame.accumulator;
-          pendingOp = frame.pendingOp;
-        }
+        if (hasTypedOperand)
+          handleOperator('*');
+        parenStack.push({ valStack, opStack, exprTokens });
+        valStack = [];
+        opStack = [];
+        exprTokens = [];
+        lastOperandExpr = null;
+        hasTypedOperand = false;
+        waitingForOperand = false;
+        setEntry('0');
+        expressionText = buildExpressionText();
         resetOnNextDigit = true;
         updateDisplay();
         return;
+      case 'paren-close': {
+        if (parenStack.length === 0) return;
+        const innerVal = parseCurrentValue();
+        const rhsText = lastOperandExpr || formatDisplayOperand(innerVal);
+        const innerExpr = (exprTokens.length > 0 ? exprTokens.join(' ') + ' ' : '') + rhsText;
+        const reduced = reduceStacks(innerVal, 0, false);
+        if (reduced.error) { setError(); return; }
+        const frame = parenStack.pop();
+        valStack = frame.valStack;
+        opStack = frame.opStack;
+        exprTokens = frame.exprTokens;
+        lastOperandExpr = '(' + innerExpr + ')';
+        setResult(reduced.value);
+        hasTypedOperand = true;
+        waitingForOperand = false;
+        resetOnNextDigit = true;
+        expressionText = buildExpressionText(lastOperandExpr);
+        updateDisplay();
+        return;
+      }
       default: return;
     }
 
@@ -783,6 +939,9 @@
     }
 
     setResult(result);
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -790,8 +949,7 @@
   function setError() {
     setEntry('Error');
     hasError = true;
-    accumulator = null;
-    pendingOp = null;
+    resetExpressionState();
     resetOnNextDigit = true;
     updateDisplay('Error');
   }
@@ -812,6 +970,9 @@
     const current = getCurrentIntValue();
     const result = performBitwiseOp(op, current);
     setEntry(formatIntForBase(result, currentBase));
+    lastOperandExpr = null;
+    hasTypedOperand = true;
+    waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
   }
@@ -914,10 +1075,8 @@
     }
 
     // Reset operator state but keep display value
-    accumulator = null;
-    pendingOp = null;
+    resetExpressionState();
     resetOnNextDigit = true;
-    parenStack.length = 0;
 
     // Rebuild buttons for the new mode
     buildButtons();
@@ -947,30 +1106,33 @@
       { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
       { label: 'C', action: 'clear', cls: 'op clear-key' },
       { label: '\u00B1', action: 'negate', cls: 'op' },
-      // Row 3: 7 8 9 /
+      // Row 3: brackets + root/reciprocal
+      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren' },
+      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren' },
+      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
+      { label: '1/x', action: 'reciprocal', cls: 'op' },
+      // Row 4: 7 8 9 /
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
       { label: '\u00F7', action: 'operator', value: '/', cls: 'op' },
-      // Row 4: 4 5 6 *
+      // Row 5: 4 5 6 *
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
       { label: '\u00D7', action: 'operator', value: '*', cls: 'op' },
-      // Row 5: 1 2 3 -
+      // Row 6: 1 2 3 -
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
       { label: '\u2212', action: 'operator', value: '-', cls: 'op' },
-      // Row 6: 0 . % +
+      // Row 7: 0 . % +
       { label: '0', action: 'digit', value: '0' },
       { label: '.', action: 'decimal' },
       { label: '%', action: 'percent', cls: 'op' },
       { label: '+', action: 'operator', value: '+', cls: 'op' },
-      // Row 7: sqrt 1/x = (span 2)
-      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
-      { label: '1/x', action: 'reciprocal', cls: 'op' },
-      { label: '=', action: 'equals', cls: 'equals', span: 2 },
+      // Row 8: = (full-width hardware enter bar)
+      { label: '=', action: 'equals', cls: 'equals', span: 4 },
     ];
   }
 
@@ -1311,10 +1473,10 @@
     } else if (key === 'F9') {
       e.preventDefault();
       handleNegate();
-    } else if (key === '(' && currentMode === 'scientific') {
+    } else if (key === '(' || key === '[') {
       e.preventDefault();
       handleScientific('paren-open');
-    } else if (key === ')' && currentMode === 'scientific') {
+    } else if (key === ')' || key === ']') {
       e.preventDefault();
       handleScientific('paren-close');
     }
