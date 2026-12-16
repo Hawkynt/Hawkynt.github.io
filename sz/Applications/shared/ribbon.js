@@ -67,7 +67,7 @@
           next = tabs[tabs.length - 1];
         else if (e.key === 'ArrowDown') {
           const panel = document.getElementById('ribbon-' + tabs[i].dataset.tab);
-          const first = panel && panel.querySelector('button:not([disabled]), select, input, [tabindex="0"]');
+          const first = panel && [...panel.querySelectorAll('button:not([disabled]), select, input, [tabindex="0"]')].find(el => el.getClientRects().length);
           if (first) {
             e.preventDefault();
             first.focus();

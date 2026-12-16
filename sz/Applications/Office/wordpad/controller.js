@@ -454,6 +454,125 @@
   new SZ.Ribbon({ onAction: handleAction });
   SZ.Dialog.wireAll();
 
+  function initResponsiveHomeRibbon() {
+    const panel = document.getElementById('ribbon-home');
+    const groups = [...panel.querySelectorAll('.ribbon-group')].map(group => {
+      const content = group.querySelector('.ribbon-group-content');
+      const label = group.querySelector('.ribbon-group-label').textContent.trim();
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rb-btn wp-ribbon-toggle';
+      button.textContent = label + ' ▾';
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-expanded', 'false');
+      content.id = 'wp-ribbon-group-' + label.toLowerCase();
+      button.setAttribute('aria-controls', content.id);
+      button.hidden = true;
+      if (content.querySelector('.rb-row'))
+        content.classList.add('wp-ribbon-rows');
+      group.insertBefore(button, content);
+      return { group, content, button, label };
+    });
+
+    let open = null;
+
+    function closeGroup(restoreFocus = false) {
+      if (!open)
+        return;
+      const { group, button, content } = open;
+      open = null;
+      group.classList.remove('wp-ribbon-open');
+      button.setAttribute('aria-expanded', 'false');
+      content.style.left = '';
+      if (restoreFocus)
+        button.focus();
+    }
+
+    for (const entry of groups) {
+      const { group, content, button } = entry;
+      button.addEventListener('pointerdown', e => e.preventDefault());
+      button.addEventListener('click', () => {
+        if (open === entry) {
+          closeGroup();
+          return;
+        }
+        closeGroup();
+        open = entry;
+        group.classList.add('wp-ribbon-open');
+        button.setAttribute('aria-expanded', 'true');
+        const panelBounds = panel.getBoundingClientRect();
+        const left = group.getBoundingClientRect().left - panelBounds.left;
+        content.style.left = Math.max(4, Math.min(left, panel.clientWidth - content.offsetWidth - 4)) + 'px';
+      });
+    }
+
+    document.addEventListener('pointerdown', e => {
+      if (open && !open.group.contains(e.target))
+        closeGroup();
+    });
+    document.addEventListener('focusin', e => {
+      if (open && !open.group.contains(e.target))
+        closeGroup();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && open) {
+        e.preventDefault();
+        closeGroup(open.group.contains(document.activeElement));
+      }
+    });
+
+    // Keep the most frequently used formatting controls expanded for as long
+    // as possible. Measure the actual groups rather than hard-coding widths.
+    const collapseOrder = ['Styles', 'Clipboard', 'Paragraph', 'Font', 'Editing'];
+    function layout() {
+      const focused = document.activeElement;
+      const focusedGroup = groups.find(entry => entry.group.contains(focused));
+      closeGroup();
+      if (!panel.clientWidth)
+        return;
+      panel.classList.remove('wp-ribbon-wrap');
+      for (const { group, button } of groups) {
+        group.classList.remove('wp-ribbon-compact');
+        button.hidden = true;
+      }
+
+      const last = groups[groups.length - 1].group;
+      const fits = () => last.getBoundingClientRect().right <= panel.getBoundingClientRect().right - 4;
+      for (const label of collapseOrder) {
+        if (fits())
+          break;
+        const { group, button } = groups.find(entry => entry.label === label);
+        group.classList.add('wp-ribbon-compact');
+        button.hidden = false;
+      }
+      if (!fits())
+        panel.classList.add('wp-ribbon-wrap');
+
+      if (focusedGroup && !focused.getClientRects().length) {
+        if (!focusedGroup.button.hidden)
+          focusedGroup.button.focus();
+        else {
+          const first = focusedGroup.content.querySelector('button, select, input');
+          if (first)
+            first.focus();
+        }
+      }
+    }
+
+    layout();
+    window.addEventListener('resize', layout);
+    // A hidden tab has no measurable width; measure it when it is shown again.
+    if (typeof ResizeObserver !== 'undefined') {
+      let width = panel.clientWidth;
+      new ResizeObserver(() => {
+        if (width !== panel.clientWidth) {
+          width = panel.clientWidth;
+          layout();
+        }
+      }).observe(panel);
+    }
+  }
+
   // Prevent ribbon buttons from stealing editor focus
   for (const btn of document.querySelectorAll('.rb-btn[data-action], .rb-btn[data-cmd]'))
     btn.addEventListener('pointerdown', (e) => e.preventDefault());
@@ -6119,6 +6238,7 @@
   ShapeTools.init(ctx);
   SpellCheck.init(ctx);
   StylesGallery.init(ctx);
+  initResponsiveHomeRibbon();
   EquationEditor.init(ctx);
   AutoCorrect.init(ctx);
   FieldCodes.init(ctx);
