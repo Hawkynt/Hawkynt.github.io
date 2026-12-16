@@ -138,6 +138,8 @@ details:not([open]) > .panel-toggle::before {
 }
 
 .function-card {
+  flex-shrink: 0;
+  min-width: 0;
   border: 1px solid var(--fp-border);
   background: color-mix(in srgb, var(--fp-panel) 82%, #fff 18%);
   padding: 6px;
@@ -218,8 +220,12 @@ details:not([open]) > .panel-toggle::before {
 
 .error-text {
   color: var(--fp-error);
-  min-height: 15px;
   margin-top: 4px;
+  overflow-wrap: break-word;
+}
+
+.error-text:empty {
+  margin-top: 0;
 }
 
 /* ── Reference Insert Buttons ── */
@@ -511,6 +517,7 @@ body.dark {
   --fp-grid-major: rgba(210, 213, 219, 0.35);
   --fp-grid-minor: rgba(210, 213, 219, 0.15);
   --fp-canvas: #13161a;
+  --fp-error: #ff8a80;
   --fp-menu: #252a31;
   --fp-menu-text: #e4e4e4;
 }
@@ -560,6 +567,6 @@ body.dark .autocomplete {
   }
 
   .function-list {
-    max-height: 20vh;
+    max-height: 35vh;
   }
 }

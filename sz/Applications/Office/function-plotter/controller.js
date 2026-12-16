@@ -182,7 +182,7 @@ function tokenize(expression) {
     if (/[0-9.]/.test(char)) {
       const match = source.slice(position).match(/^(?:\d*\.\d+|\d+\.?\d*)/);
       if (!match)
-        return { error: `Invalid number at ${position + 1}`, position };
+        return { error: 'Invalid number', position };
       tokens.push({ t: 'n', v: match[0], p: position });
       position += match[0].length;
       continue;
@@ -195,7 +195,7 @@ function tokenize(expression) {
       continue;
     }
 
-    return { error: `Unexpected "${char}" at ${position + 1}`, position };
+    return { error: `Unexpected "${char}"`, position };
   }
 
   return { tokens };
@@ -275,30 +275,30 @@ function groupSignedPowers(tokens, jsParts) {
 }
 
 function compile(expression) {
-  const input = String(expression || '').trim();
-  if (!input)
-    return { error: 'Expression is empty', position: 0 };
+  const input = String(expression || '');
+  if (!input.trim())
+    return { error: 'Expression is empty', position: -1 };
 
   const tokenResult = tokenize(input);
   if (!tokenResult.tokens)
     return { error: tokenResult.error, position: tokenResult.position };
 
   const normalized = normalizeTokens(tokenResult.tokens);
-  let parenDepth = 0;
+  const openParens = [];
   let hasParameter = false;
   const jsParts = [];
 
   for (const token of normalized) {
     if (token.t === 'o') {
-      ++parenDepth;
+      openParens.push(token.p);
       jsParts.push('(');
       continue;
     }
 
     if (token.t === 'c') {
-      --parenDepth;
-      if (parenDepth < 0)
+      if (!openParens.length)
         return { error: 'Unexpected ")"', position: token.p };
+      openParens.pop();
       jsParts.push(')');
       continue;
     }
@@ -337,8 +337,8 @@ function compile(expression) {
     }
   }
 
-  if (parenDepth !== 0)
-    return { error: 'Missing closing parenthesis', position: input.length - 1 };
+  if (openParens.length)
+    return { error: 'Missing closing parenthesis', position: openParens[openParens.length - 1] };
 
   groupSignedPowers(normalized, jsParts);
   const jsCode = jsParts.join(' ');
@@ -347,7 +347,7 @@ function compile(expression) {
     fn(0, 0, MATH_LIBRARY);
     return { ok: 1, jsCode, fn, hasParameter };
   } catch (err) {
-    return { error: `Parse error: ${err.message}`, position: 0 };
+    return { error: `Parse error: ${err.message}`, position: -1 };
   }
 }
 
@@ -697,7 +697,9 @@ function syntaxHighlight(expression, errorPosition) {
 
     const escaped = escapeHtml(token.v);
 
-    if (token.t === 'n')
+    if (errorPosition >= token.p && errorPosition < token.p + token.v.length)
+      output += `<span class="err-token">${escaped}</span>`;
+    else if (token.t === 'n')
       output += `<span class="num-token">${escaped}</span>`;
     else if (token.t === 'id') {
       const id = token.v.toLowerCase();
@@ -1046,7 +1048,7 @@ function parseFunction(func) {
   const result = compile(func.expression);
   if (result.error) {
     func.error = result.error;
-    func.errorPosition = result.position ?? 0;
+    func.errorPosition = result.position ?? -1;
     func.compiled = null;
     func.hasParameter = /\bt\b/i.test(func.expression);
   } else {
@@ -1064,6 +1066,8 @@ function addFunction(expression = '') {
   if (state.activeId === null)
     state.activeId = func.id;
   renderFunctionList();
+  if (func.error)
+    document.getElementById(`expr-error-${func.id}`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   analyzeActiveFunction();
   draw();
 }
@@ -1427,6 +1431,14 @@ function insertAtCaret(textarea, text, caretOffset) {
 
 // -- UI Rendering --
 
+function updateExpressionError(func, textarea, errorText) {
+  textarea.classList.toggle('invalid', !!func.error);
+  textarea.setAttribute('aria-invalid', String(!!func.error));
+  errorText.textContent = func.error && func.errorPosition >= 0
+    ? `${func.error} (character ${func.errorPosition + 1})`
+    : func.error;
+}
+
 function renderFunctionList() {
   hideAutocomplete();
   closeReferencePopup();
@@ -1480,8 +1492,6 @@ function renderFunctionList() {
     const textarea = document.createElement('textarea');
     textarea.className = 'expr-input';
     textarea.placeholder = 'e.g. sin(x)';
-    if (func.error)
-      textarea.classList.add('invalid');
     textarea.spellcheck = false;
     textarea.value = func.expression;
 
@@ -1499,7 +1509,10 @@ function renderFunctionList() {
 
     const errorText = document.createElement('div');
     errorText.className = 'error-text';
-    errorText.textContent = func.error;
+    errorText.id = `expr-error-${func.id}`;
+    errorText.setAttribute('aria-live', 'polite');
+    textarea.setAttribute('aria-describedby', errorText.id);
+    updateExpressionError(func, textarea, errorText);
 
     // Family panel for parameter t
     const familyPanel = document.createElement('div');
@@ -1580,9 +1593,10 @@ function renderFunctionList() {
       func.expression = textarea.value;
       parseFunction(func);
       highlight.innerHTML = syntaxHighlight(func.expression, func.errorPosition);
-      textarea.classList.toggle('invalid', !!func.error);
-      errorText.textContent = func.error;
+      updateExpressionError(func, textarea, errorText);
       familyPanel.hidden = !func.hasParameter;
+      if (func.error)
+        errorText.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       updateAutocomplete(func, textarea);
       analyzeActiveFunction();
       draw();
