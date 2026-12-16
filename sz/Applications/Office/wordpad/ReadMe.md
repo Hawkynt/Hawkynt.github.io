@@ -154,6 +154,16 @@ Modeled after Microsoft WordPad with visual and functional influences from Micro
 - [x] As a user, I can access the File backstage for file operations
 - [x] As a user, I can see a Quick Access Toolbar with Save, Undo, Redo, and Print
 
+#### Responsive Home ribbon (#207)
+
+- **Given** WordPad opens with a client width of about 694 px, **when** Home is selected, **then** Clipboard, Font, Paragraph, Styles and Editing are all reachable without horizontal ribbon scrolling. A group may be shown in full or as a named compact button.
+- **Given** the window is narrowed or widened, **when** the available width changes, **then** groups collapse as needed and expand again when space permits, without losing commands or changing the document. At very narrow widths compact buttons may wrap rather than disappear.
+- **Given** a collapsed group, **when** its button is activated, **then** the original controls appear in a dropdown within the client width and remain functional, including font controls, paragraph options and every style in the gallery. Opening another group, clicking outside, pressing Escape or resizing dismisses the dropdown.
+- **Given** keyboard navigation from the Home tab, **when** the user enters the ribbon, **then** focus goes to the first visible control; compact buttons support keyboard activation and expose their expanded state.
+
+Browser regression: `node --test sz/Applications/Office/wordpad/tests/home-ribbon.test.js` from the repository root (requires the existing `sz` Playwright dependency and Chromium).
+
+
 ### Status Bar
 - [x] As a user, I can see the word count in the status bar updated in real time as I type
 - [x] As a user, I can see the character count in the status bar updated in real time as I type
