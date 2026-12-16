@@ -42,6 +42,15 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can press Backspace to delete the last digit
 - [x] As a user, I can see "Error" displayed for invalid operations (division by zero, sqrt of negative)
 
+#### Exact integer arithmetic
+
+- Standard and Scientific arithmetic must parse whole-number entries directly as integers without passing through binary64. Addition, subtraction, multiplication and divisible integer division retain the exact integer result; non-integral division and floating-point/scientific functions retain their existing approximate semantics.
+- Given a cleared calculator, when entering `99999999 × 99999999 =`, then the display shows `9999999800000001`. Negative products and operands above the safe-integer limit behave identically.
+- Given an exact integer result, when chaining arithmetic, negating it, storing/recalling it from memory or switching between Standard and Scientific, then the exact value remains available.
+- Integer results with up to 16 magnitude digits display in full; longer results display correctly rounded scientific notation within the display budget, without replacing the underlying integer. Editing or clearing starts a new entry.
+- Programmer mode retains its existing word-size and base semantics. Mixed fractional calculations continue using binary64.
+- Reference: [ECMAScript BigInt arithmetic](https://tc39.es/ecma262/2025/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-bigint-type).
+
 ### Memory Operations
 
 - [x] As a user, I can store the current value in memory (MS)
@@ -86,6 +95,13 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can click individual bits in the bit display to toggle them
 - [x] As a user, I can see the decimal point and percent buttons disabled in Programmer mode
 
+#### Keypad acceptance criteria
+
+- Given Programmer mode, when the keypad is displayed, then every visible button has a non-empty label and a calculator action. Unused grid cells are invisible, non-interactive spacers, not buttons or focus targets.
+- Given any of HEX, DEC, OCT or BIN, when that base is selected, then digit keys unavailable in that base remain visibly disabled and labelled; decimal point and percent remain disabled in all four bases.
+- Given the existing eight-column programmer layout, when unused cells are hidden, then the bitwise keys, digits and arithmetic keys retain their grid positions, including the double-width zero key.
+- Given a switch to Standard or Scientific and back to Programmer, then the keypad is rebuilt without blank programmer buttons and enabled controls still perform their existing actions.
+
 ### Mode Switching
 
 - [x] As a user, I can switch modes via the View menu (Standard, Scientific, Programmer)
@@ -98,6 +114,15 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 - [x] As a user, I can see the display auto-shrink its font size to fit long numbers
 - [x] As a user, I can see numbers formatted with up to 16 significant digits
 - [x] As a user, I can see very large or small numbers displayed in exponential notation
+
+#### Calculation precision
+
+- Standard and Scientific modes retain the unformatted JavaScript Number result for subsequent calculations, including after equals, unary operations, memory recall and parentheses. The existing display formatting (including its digit budget and exponential notation) rounds only the presentation.
+- Entering or editing a new number, clearing an entry or clearing an error discards the previous calculated value. Programmer mode continues to use its existing integer/base conversion rules.
+- Given a cleared calculator, when entering `1 ÷ 3 = × 3 =`, then the display shows `1`. The same applies to a negative dividend and to chaining without the first equals.
+- Given a computed fraction, when storing and recalling it from memory or applying a unary operation, then subsequent arithmetic uses its unformatted value.
+- Given an explicitly entered `0.99999999999999`, when multiplying it by `1`, then it remains `0.99999999999999`; small nonzero values are not snapped to zero or integers.
+- Arithmetic remains IEEE 754 binary64, not arbitrary-precision decimal or rational arithmetic (see [ECMAScript Number](https://tc39.es/ecma262/2026/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-number-type)).
 
 ### Keyboard Support
 
