@@ -1009,6 +1009,26 @@
       case 'sin': result = Math.sin(toRadians(current)); break;
       case 'cos': result = Math.cos(toRadians(current)); break;
       case 'tan': result = Math.tan(toRadians(current)); break;
+      case 'csc': {
+        const s = Math.sin(toRadians(current));
+        if (Math.abs(s) < 1e-15) { setError(); return; }
+        result = 1 / s;
+        break;
+      }
+      case 'sec': {
+        const c = Math.cos(toRadians(current));
+        if (Math.abs(c) < 1e-15) { setError(); return; }
+        result = 1 / c;
+        break;
+      }
+      case 'cot': {
+        const rad = toRadians(current);
+        const s = Math.sin(rad);
+        if (Math.abs(s) < 1e-15) { setError(); return; }
+        const c = Math.cos(rad);
+        result = Math.abs(c) < 1e-15 ? 0 : c / s;
+        break;
+      }
       case 'asin':
         if (current < -1 || current > 1) { setError(); return; }
         result = fromRadians(Math.asin(current));
@@ -1018,9 +1038,29 @@
         result = fromRadians(Math.acos(current));
         break;
       case 'atan': result = fromRadians(Math.atan(current)); break;
+      case 'acsc':
+        if (Math.abs(current) < 1) { setError(); return; }
+        result = fromRadians(Math.asin(1 / current));
+        break;
+      case 'asec':
+        if (Math.abs(current) < 1) { setError(); return; }
+        result = fromRadians(Math.acos(1 / current));
+        break;
+      case 'acot':
+        result = current === 0 ? fromRadians(Math.PI / 2) : fromRadians(Math.atan(1 / current));
+        break;
       case 'sinh': result = Math.sinh(current); break;
       case 'cosh': result = Math.cosh(current); break;
       case 'tanh': result = Math.tanh(current); break;
+      case 'csch':
+        if (current === 0) { setError(); return; }
+        result = 1 / Math.sinh(current);
+        break;
+      case 'sech': result = 1 / Math.cosh(current); break;
+      case 'coth':
+        if (current === 0) { setError(); return; }
+        result = Math.cosh(current) / Math.sinh(current);
+        break;
       case 'asinh': result = Math.asinh(current); break;
       case 'acosh':
         if (current < 1) { setError(); return; }
@@ -1029,6 +1069,18 @@
       case 'atanh':
         if (current <= -1 || current >= 1) { setError(); return; }
         result = Math.atanh(current);
+        break;
+      case 'acsch':
+        if (current === 0) { setError(); return; }
+        result = Math.asinh(1 / current);
+        break;
+      case 'asech':
+        if (current <= 0 || current > 1) { setError(); return; }
+        result = Math.acosh(1 / current);
+        break;
+      case 'acoth':
+        if (Math.abs(current) <= 1) { setError(); return; }
+        result = 0.5 * Math.log((current + 1) / (current - 1));
         break;
       case 'log':
         if (current <= 0) { setError(); return; }
@@ -1049,6 +1101,36 @@
       case 'x3': result = operand * operand * operand; break;
       case 'cbrt': result = Math.cbrt(current); break;
       case 'abs': result = operand < 0 ? -operand : operand; break;
+      case 'sign': result = Math.sign(current); break;
+      case 'floor': result = Math.floor(current); break;
+      case 'ceil': result = Math.ceil(current); break;
+      case 'round': result = Math.round(current); break;
+      case 'trunc': result = Math.trunc(current); break;
+      case 'frac': result = current - Math.trunc(current); break;
+      case 'rand':
+        setResult(Math.random());
+        lastOperandExpr = null;
+        hasTypedOperand = true;
+        waitingForOperand = false;
+        resetOnNextDigit = true;
+        updateDisplay();
+        return;
+      case 'tau':
+        setResult(2 * Math.PI);
+        lastOperandExpr = null;
+        hasTypedOperand = true;
+        waitingForOperand = false;
+        resetOnNextDigit = true;
+        updateDisplay();
+        return;
+      case 'phi':
+        setResult((1 + Math.sqrt(5)) / 2);
+        lastOperandExpr = null;
+        hasTypedOperand = true;
+        waitingForOperand = false;
+        resetOnNextDigit = true;
+        updateDisplay();
+        return;
       case 'factorial':
         if (current < 0 || current !== Math.floor(current) || current > 170) { setError(); return; }
         result = factorial(current);
@@ -1198,7 +1280,7 @@
   // -----------------------------------------------------------------------
   const MODE_SIZES = {
     standard: { width: 340, height: 470 },
-    scientific: { width: 620, height: 540 },
+    scientific: { width: 740, height: 540 },
     programmer: { width: 660, height: 660 }
   };
 
@@ -1312,27 +1394,33 @@
   }
 
   function getScientificButtons() {
-    // 9-column grid: 5 scientific columns on left (3 trig/hyp + 2 power/log), 4 standard columns on right
+    // 12-column grid: 6 trig/arc/hyp/area + 2 power/log + 4 standard columns
     const rows = [];
 
-    // Row 1: memory + editing
+    // Row 1: memory + constants/reciprocal + editing
     rows.push(
       { label: 'MC', action: 'memory-clear', cls: 'special', title: 'Memory Clear (press STO first to clear A–F)' },
       { label: 'MR', action: 'memory-recall', cls: 'special', title: 'Memory Recall' },
       { label: 'MS', action: 'memory-store', cls: 'special', title: 'Memory Store' },
       { label: 'M+', action: 'memory-add', cls: 'special', title: 'Memory Add' },
       { label: 'M\u2212', action: 'memory-subtract', cls: 'special', title: 'Memory Subtract' },
+      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci cat-trig', title: 'Pi' },
+      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci cat-power', title: 'Euler number e' },
+      { label: '1/x', action: 'reciprocal', cls: 'op', title: 'Reciprocal' },
       { label: '\u2190', action: 'backspace', cls: 'op clear-key', title: 'Backspace' },
       { label: 'CE', action: 'clear-entry', cls: 'op clear-key', title: 'Clear Entry' },
       { label: 'C', action: 'clear', cls: 'op clear-key', title: 'Clear All' },
       { label: '\u00B1', action: 'negate', cls: 'op', title: 'Negate' },
     );
 
-    // Row 2: trig + square/sqrt + brackets/mod/div
+    // Row 2: trig & co-trig + square/sqrt + brackets/mod/div
     rows.push(
       { label: 'sin', action: 'scientific', value: 'sin', cls: 'sci cat-trig', title: 'Sine' },
       { label: 'cos', action: 'scientific', value: 'cos', cls: 'sci cat-trig', title: 'Cosine' },
       { label: 'tan', action: 'scientific', value: 'tan', cls: 'sci cat-trig', title: 'Tangent' },
+      { label: 'csc', action: 'scientific', value: 'csc', cls: 'sci cat-trig', title: 'Cosecant (1/sin)' },
+      { label: 'sec', action: 'scientific', value: 'sec', cls: 'sci cat-trig', title: 'Secant (1/cos)' },
+      { label: 'cot', action: 'scientific', value: 'cot', cls: 'sci cat-trig', title: 'Cotangent (1/tan)' },
       { label: 'x\u00B2', action: 'scientific', value: 'x2', cls: 'sci cat-power', title: 'Square' },
       { label: '\u221Ax', action: 'sqrt', cls: 'sci cat-power', title: 'Square root' },
       { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren', title: 'Open bracket' },
@@ -1341,11 +1429,14 @@
       { label: '\u00F7', action: 'operator', value: '/', cls: 'op', title: 'Divide' },
     );
 
-    // Row 3: arcus trig + cube/cbrt + 7 8 9 *
+    // Row 3: arcus & co-arcus + cube/cbrt + 7 8 9 *
     rows.push(
-      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci cat-trig', title: 'Arcsine' },
-      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci cat-trig', title: 'Arccosine' },
-      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci cat-trig', title: 'Arctangent' },
+      { label: 'asin', action: 'scientific', value: 'asin', cls: 'sci cat-arc', title: 'Arcsine' },
+      { label: 'acos', action: 'scientific', value: 'acos', cls: 'sci cat-arc', title: 'Arccosine' },
+      { label: 'atan', action: 'scientific', value: 'atan', cls: 'sci cat-arc', title: 'Arctangent' },
+      { label: 'acsc', action: 'scientific', value: 'acsc', cls: 'sci cat-arc', title: 'Arccosecant' },
+      { label: 'asec', action: 'scientific', value: 'asec', cls: 'sci cat-arc', title: 'Arcsecant' },
+      { label: 'acot', action: 'scientific', value: 'acot', cls: 'sci cat-arc', title: 'Arccotangent' },
       { label: 'x\u00B3', action: 'scientific', value: 'x3', cls: 'sci cat-power', title: 'Cube' },
       { label: '\u00B3\u221Ax', action: 'scientific', value: 'cbrt', cls: 'sci cat-power', title: 'Cube root' },
       { label: '7', action: 'digit', value: '7' },
@@ -1354,11 +1445,14 @@
       { label: '\u00D7', action: 'operator', value: '*', cls: 'op', title: 'Multiply' },
     );
 
-    // Row 4: hyperbolic + power/yroot + 4 5 6 -
+    // Row 4: hyperbolic & co-hyperbolic + power/yroot + 4 5 6 -
     rows.push(
-      { label: 'sinh', action: 'scientific', value: 'sinh', cls: 'sci cat-trig', title: 'Hyperbolic sine' },
-      { label: 'cosh', action: 'scientific', value: 'cosh', cls: 'sci cat-trig', title: 'Hyperbolic cosine' },
-      { label: 'tanh', action: 'scientific', value: 'tanh', cls: 'sci cat-trig', title: 'Hyperbolic tangent' },
+      { label: 'sinh', action: 'scientific', value: 'sinh', cls: 'sci cat-hyp', title: 'Hyperbolic sine' },
+      { label: 'cosh', action: 'scientific', value: 'cosh', cls: 'sci cat-hyp', title: 'Hyperbolic cosine' },
+      { label: 'tanh', action: 'scientific', value: 'tanh', cls: 'sci cat-hyp', title: 'Hyperbolic tangent' },
+      { label: 'csch', action: 'scientific', value: 'csch', cls: 'sci cat-hyp', title: 'Hyperbolic cosecant' },
+      { label: 'sech', action: 'scientific', value: 'sech', cls: 'sci cat-hyp', title: 'Hyperbolic secant' },
+      { label: 'coth', action: 'scientific', value: 'coth', cls: 'sci cat-hyp', title: 'Hyperbolic cotangent' },
       { label: 'x\u02B8', action: 'operator', value: 'pow', cls: 'sci cat-power', title: 'x raised to power y' },
       { label: '\u02B8\u221Ax', action: 'operator', value: 'yroot', cls: 'sci cat-power', title: 'y-th root of x' },
       { label: '4', action: 'digit', value: '4' },
@@ -1367,11 +1461,14 @@
       { label: '\u2212', action: 'operator', value: '-', cls: 'op', title: 'Subtract' },
     );
 
-    // Row 5: area hyperbolic + log10/10^x + 1 2 3 +
+    // Row 5: area hyperbolic & area co-hyperbolic + log10/10^x + 1 2 3 +
     rows.push(
-      { label: 'arsinh', action: 'scientific', value: 'asinh', cls: 'sci cat-trig', title: 'Area hyperbolic sine' },
-      { label: 'arcosh', action: 'scientific', value: 'acosh', cls: 'sci cat-trig', title: 'Area hyperbolic cosine' },
-      { label: 'artanh', action: 'scientific', value: 'atanh', cls: 'sci cat-trig', title: 'Area hyperbolic tangent' },
+      { label: 'arsinh', action: 'scientific', value: 'asinh', cls: 'sci cat-area', title: 'Area hyperbolic sine' },
+      { label: 'arcosh', action: 'scientific', value: 'acosh', cls: 'sci cat-area', title: 'Area hyperbolic cosine' },
+      { label: 'artanh', action: 'scientific', value: 'atanh', cls: 'sci cat-area', title: 'Area hyperbolic tangent' },
+      { label: 'arcsch', action: 'scientific', value: 'acsch', cls: 'sci cat-area', title: 'Area hyperbolic cosecant' },
+      { label: 'arsech', action: 'scientific', value: 'asech', cls: 'sci cat-area', title: 'Area hyperbolic secant' },
+      { label: 'arcoth', action: 'scientific', value: 'acoth', cls: 'sci cat-area', title: 'Area hyperbolic cotangent' },
       { label: 'log', action: 'scientific', value: 'log', cls: 'sci cat-power', title: 'Base-10 logarithm' },
       { label: '10\u02E3', action: 'scientific', value: '10x', cls: 'sci cat-power', title: '10 raised to x' },
       { label: '1', action: 'digit', value: '1' },
@@ -1380,25 +1477,31 @@
       { label: '+', action: 'operator', value: '+', cls: 'op', title: 'Add' },
     );
 
-    // Row 6: constants/reciprocal + ln/e^x + 0 (span 2) . %
+    // Row 6: logs/exp/factorial/abs/sign + 0 (span 2) . %
     rows.push(
-      { label: '\u03C0', action: 'scientific', value: 'pi', cls: 'sci cat-trig', title: 'Pi' },
-      { label: 'e', action: 'scientific', value: 'euler', cls: 'sci cat-power', title: 'Euler number e' },
-      { label: '1/x', action: 'reciprocal', cls: 'op', title: 'Reciprocal' },
       { label: 'ln', action: 'scientific', value: 'ln', cls: 'sci cat-power', title: 'Natural logarithm' },
       { label: 'e\u02E3', action: 'scientific', value: 'exp', cls: 'sci cat-power', title: 'e raised to x' },
+      { label: 'log\u2082', action: 'scientific', value: 'log2', cls: 'sci cat-power', title: 'Base-2 logarithm' },
+      { label: '2\u02E3', action: 'scientific', value: '2x', cls: 'sci cat-power', title: '2 raised to x' },
+      { label: 'log\u1D67x', action: 'operator', value: 'logbase', cls: 'sci cat-power', title: 'Logarithm of x with base y' },
+      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci cat-power', title: 'Factorial' },
+      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci cat-power', title: 'Absolute value' },
+      { label: 'sgn', action: 'scientific', value: 'sign', cls: 'sci cat-power', title: 'Sign (-1, 0, 1)' },
       { label: '0', action: 'digit', value: '0', span: 2 },
       { label: '.', action: 'decimal' },
       { label: '%', action: 'percent', cls: 'op', title: 'Percent' },
     );
 
-    // Row 7: factorial/abs/log2/2^x/log_y(x) + = (span 4)
+    // Row 7: rounding/utility/constants + = (span 4)
     rows.push(
-      { label: 'n!', action: 'scientific', value: 'factorial', cls: 'sci cat-power', title: 'Factorial' },
-      { label: '|x|', action: 'scientific', value: 'abs', cls: 'sci cat-power', title: 'Absolute value' },
-      { label: 'log\u2082', action: 'scientific', value: 'log2', cls: 'sci cat-power', title: 'Base-2 logarithm' },
-      { label: '2\u02E3', action: 'scientific', value: '2x', cls: 'sci cat-power', title: '2 raised to x' },
-      { label: 'log\u1D67x', action: 'operator', value: 'logbase', cls: 'sci cat-power', title: 'Logarithm of x with base y' },
+      { label: '\u230Ax\u230B', action: 'scientific', value: 'floor', cls: 'cat-paren', title: 'Floor (round down)' },
+      { label: '\u2308x\u2309', action: 'scientific', value: 'ceil', cls: 'cat-paren', title: 'Ceiling (round up)' },
+      { label: 'rnd', action: 'scientific', value: 'round', cls: 'cat-paren', title: 'Round to nearest integer' },
+      { label: 'int', action: 'scientific', value: 'trunc', cls: 'cat-paren', title: 'Integer part (truncate)' },
+      { label: 'frac', action: 'scientific', value: 'frac', cls: 'cat-paren', title: 'Fractional part' },
+      { label: 'rand', action: 'scientific', value: 'rand', cls: 'cat-paren', title: 'Random number in [0, 1)' },
+      { label: '\u03C4', action: 'scientific', value: 'tau', cls: 'sci cat-trig', title: 'Tau (2\u03C0)' },
+      { label: '\u03C6', action: 'scientific', value: 'phi', cls: 'sci cat-power', title: 'Golden ratio \u03C6' },
       { label: '=', action: 'equals', cls: 'equals', span: 4, title: 'Evaluate' },
     );
 
