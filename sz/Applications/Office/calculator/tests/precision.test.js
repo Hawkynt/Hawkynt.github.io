@@ -17,6 +17,7 @@ function calculator() {
       classList: { toggle() {} }, clientWidth: 250, scrollWidth: 0,
       set innerHTML(value) { this.children = []; },
       appendChild(child) { this.children.push(child); },
+      setAttribute() {},
       addEventListener(type, handler) { this.listeners[type] = handler; },
       querySelectorAll() { return this.children.filter(child => child.dataset.action === 'digit'); }
     };
