@@ -111,7 +111,7 @@ Modeled after the classic Windows Calculator (calc.exe) from Windows XP, which p
 
 ### Display
 
-- [x] As a user, I can see a hardware-styled contoured chassis with recessed backlit LCD, status indicators (M, DEG/RAD, base/word size, mode), expression line, and category-tinted keycaps (numbers, operators, memory, trig/pi, powers/logs/radix/Euler, bitwise, hex/bases)
+- [x] As a user, I can see a hardware-styled contoured chassis with enlarged recessed backlit LCD, status indicators (M, STO, bracket depth, DEG/RAD/GRAD, base/word size, mode), expression line, and category-tinted keycaps (numbers, operators, memory/A–F registers, trig/hyperbolic/area-hyperbolic/pi, powers/logs/radix/Euler, bitwise/bit-counts, hex/bases)
 - [x] As a user, I can read every enabled keycap category, selector pill, and LCD readout at >= 4.5:1 WCAG AA contrast in both light and dark desktop themes
 - [x] As a user, I can see the display auto-shrink its font size to fit long numbers
 - [x] As a user, I can see numbers formatted with up to 16 significant digits

@@ -96,6 +96,14 @@
   --calc-pill-angle-fg: #064e3b;
   --calc-pill-angle-accent: #047857;
 
+  --calc-pill-mem-bg: #fef3c7;
+  --calc-pill-mem-border: #f59e0b;
+  --calc-pill-mem-fg: #78350f;
+  --calc-bit-op-bg: #0e7490;
+  --calc-bit-op-bg2: #155e75;
+  --calc-bit-op-fg: #ecfeff;
+  --calc-bit-op-border: #083344;
+
   --calc-key-shadow: 0 2px 0 rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --calc-focus-ring: #2563eb;
   --calc-bit-bg: #eef2f7;
@@ -190,6 +198,14 @@ body.calc-dark {
   --calc-pill-angle-fg: #d1fae5;
   --calc-pill-angle-accent: #34d399;
 
+  --calc-pill-mem-bg: #451a03;
+  --calc-pill-mem-border: #b45309;
+  --calc-pill-mem-fg: #fef3c7;
+  --calc-bit-op-bg: #155e75;
+  --calc-bit-op-bg2: #164e63;
+  --calc-bit-op-fg: #cffafe;
+  --calc-bit-op-border: #22d3ee;
+
   --calc-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --calc-focus-ring: #60a5fa;
   --calc-bit-bg: #1f2937;
@@ -268,8 +284,8 @@ body {
 }
 
 .lcd-frame {
-  border-radius: 4px;
-  padding: 4px 6px 5px;
+  border-radius: 5px;
+  padding: 6px 8px 7px;
   background-color: var(--calc-lcd-top);
   background-image: linear-gradient(180deg, var(--calc-lcd-top) 0%, var(--calc-lcd-bottom) 100%);
   border: 1px solid var(--calc-lcd-border);
@@ -281,20 +297,20 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 13px;
-  margin-bottom: 2px;
+  min-height: 16px;
+  margin-bottom: 3px;
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .lcd-ind {
-  padding: 0 4px;
+  padding: 1px 5px;
   border-radius: 2px;
   background: var(--calc-lcd-ind-bg);
   color: var(--calc-lcd-ind-fg);
   font-weight: bold;
   letter-spacing: 0.4px;
-  line-height: 13px;
+  line-height: 14px;
 }
 
 .lcd-spacer {
@@ -303,9 +319,9 @@ body {
 
 .display-expr {
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
-  font-size: 11px;
-  line-height: 14px;
-  min-height: 14px;
+  font-size: 13px;
+  line-height: 18px;
+  min-height: 18px;
   color: var(--calc-lcd-expr);
   text-align: right;
   overflow: hidden;
@@ -315,13 +331,13 @@ body {
 
 /* ---- Base display (programmer, integrated in LCD) ---- */
 .base-display {
-  margin: 2px 0 3px;
-  padding: 2px 4px;
+  margin: 3px 0 4px;
+  padding: 3px 6px;
   border-radius: 3px;
   background: rgba(0, 0, 0, 0.06);
   border: 1px solid rgba(128, 128, 128, 0.25);
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
-  font-size: 10px;
+  font-size: 11.5px;
   color: var(--calc-lcd-fg);
 }
 
@@ -332,15 +348,21 @@ body.calc-dark .base-display {
 .base-row {
   display: flex;
   align-items: center;
-  padding: 0;
-  line-height: 13px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  line-height: 15px;
+}
+
+.base-row.active {
+  background: rgba(37, 99, 235, 0.16);
+  font-weight: 700;
 }
 
 .base-label {
-  width: 28px;
+  width: 32px;
   font-weight: bold;
   flex-shrink: 0;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--calc-lcd-expr);
 }
 
@@ -355,8 +377,8 @@ body.calc-dark .base-display {
 
 /* ---- Main display ---- */
 #display-container {
-  padding: 1px 2px 0;
-  min-height: 26px;
+  padding: 4px 2px 1px;
+  min-height: 46px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -365,16 +387,17 @@ body.calc-dark .base-display {
 
 #display {
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
-  font-size: 20px;
+  font-size: 34px;
+  line-height: 1.12;
   font-weight: 700;
   color: var(--calc-lcd-fg);
   text-align: right;
   overflow: hidden;
   white-space: nowrap;
   width: 100%;
-  direction: rtl;
+  direction: ltr;
   text-overflow: clip;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.4px;
 }
 
 /* ---- Selector rows (programmer + scientific, category-tinted) ---- */
@@ -450,23 +473,84 @@ body.calc-dark .base-display {
 }
 
 #angle-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.angle-pill {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  gap: 6px;
+  gap: 5px;
   padding: 2px 6px;
   border-radius: 5px;
   background-color: var(--calc-pill-angle-bg);
   border: 1px solid var(--calc-pill-angle-border);
-  flex-shrink: 0;
 }
 
-#angle-toggle .radio-label {
+.angle-pill .radio-label {
   color: var(--calc-pill-angle-fg);
 }
 
-#angle-toggle input[type="radio"] {
+.angle-pill input[type="radio"] {
   accent-color: var(--calc-pill-angle-accent);
+}
+
+.memory-slots-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background-color: var(--calc-pill-mem-bg);
+  border: 1px solid var(--calc-pill-mem-border);
+}
+
+.mem-slot-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--calc-key-mem-border);
+  background-color: var(--calc-key-mem-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-mem-bg) 0%, var(--calc-key-mem-bg2) 100%);
+  color: var(--calc-key-mem-fg);
+  font-family: Tahoma, 'Segoe UI', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mem-slot-btn:hover {
+  filter: brightness(1.1);
+}
+
+.mem-slot-btn:active {
+  transform: translateY(1px);
+}
+
+.mem-sto-btn.active {
+  background-color: var(--calc-key-eq-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-eq-bg) 0%, var(--calc-key-eq-bg2) 100%);
+  border-color: var(--calc-key-eq-border);
+  color: var(--calc-key-eq-fg);
+}
+
+.mem-slot-btn.has-value::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fde047;
 }
 
 /* ---- Tactile keycap grid ---- */
@@ -482,9 +566,9 @@ body.mode-standard #button-area {
   grid-template-columns: repeat(4, 1fr);
 }
 
-/* Scientific: 8 columns (4 sci + 4 standard) */
+/* Scientific: 9 columns (5 sci + 4 standard) */
 body.mode-scientific #button-area {
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(9, 1fr);
 }
 
 /* Programmer: 8 columns (4 bitwise + 4 standard) */
@@ -593,7 +677,15 @@ body.mode-programmer #button-area {
   background-image: linear-gradient(180deg, var(--calc-key-prog-bg) 0%, var(--calc-key-prog-bg2) 100%);
   border-color: var(--calc-key-prog-border);
   color: var(--calc-key-prog-fg);
-  font-size: 11px;
+  font-size: 10.5px;
+}
+
+.btn.cat-bitcount {
+  background-color: var(--calc-bit-op-bg);
+  background-image: linear-gradient(180deg, var(--calc-bit-op-bg) 0%, var(--calc-bit-op-bg2) 100%);
+  border-color: var(--calc-bit-op-border);
+  color: var(--calc-bit-op-fg);
+  font-size: 10px;
 }
 
 .btn.hex-digit {

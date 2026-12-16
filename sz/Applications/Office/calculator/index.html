@@ -64,6 +64,7 @@
     <div id="lcd-frame" class="lcd-frame">
       <div id="lcd-status" class="lcd-status">
         <span id="ind-memory" class="lcd-ind hidden">M</span>
+        <span id="ind-sto" class="lcd-ind hidden">STO</span>
         <span id="ind-paren" class="lcd-ind hidden"></span>
         <span id="ind-angle" class="lcd-ind hidden">DEG</span>
         <span id="ind-base" class="lcd-ind hidden">DEC</span>
@@ -74,10 +75,10 @@
 
       <!-- Programmer base display (hidden unless programmer mode) -->
       <div id="base-display" class="base-display hidden">
-        <div class="base-row"><span class="base-label">HEX</span><span class="base-value" id="base-hex">0</span></div>
-        <div class="base-row"><span class="base-label">DEC</span><span class="base-value" id="base-dec">0</span></div>
-        <div class="base-row"><span class="base-label">OCT</span><span class="base-value" id="base-oct">0</span></div>
-        <div class="base-row"><span class="base-label">BIN</span><span class="base-value" id="base-bin">0</span></div>
+        <div class="base-row" data-base="16"><span class="base-label">HEX</span><span class="base-value" id="base-hex">0</span></div>
+        <div class="base-row active" data-base="10"><span class="base-label">DEC</span><span class="base-value" id="base-dec">0</span></div>
+        <div class="base-row" data-base="8"><span class="base-label">OCT</span><span class="base-value" id="base-oct">0</span></div>
+        <div class="base-row" data-base="2"><span class="base-label">BIN</span><span class="base-value" id="base-bin">0</span></div>
       </div>
 
       <div id="display-expr" class="display-expr" aria-live="polite"></div>
@@ -107,10 +108,22 @@
     </div>
   </div>
 
-  <!-- Scientific: deg/rad toggle -->
+  <!-- Scientific: angle unit + A-F memory register slots -->
   <div id="angle-toggle" class="hidden">
-    <label class="radio-label"><input type="radio" name="angle" value="deg" checked>DEG</label>
-    <label class="radio-label"><input type="radio" name="angle" value="rad">RAD</label>
+    <div class="angle-pill">
+      <label class="radio-label"><input type="radio" name="angle" value="deg" checked>DEG</label>
+      <label class="radio-label"><input type="radio" name="angle" value="rad">RAD</label>
+      <label class="radio-label"><input type="radio" name="angle" value="grad">GRAD</label>
+    </div>
+    <div id="memory-slots" class="memory-slots-pill" aria-label="Memory registers A through F">
+      <button type="button" class="mem-slot-btn mem-sto-btn" id="btn-sto" data-slot-action="sto" title="Store current value into register A–F (or click MC to clear A–F)">STO</button>
+      <button type="button" class="mem-slot-btn" data-slot="A" title="Register A = 0 (click to recall, or press STO first to store)">A</button>
+      <button type="button" class="mem-slot-btn" data-slot="B" title="Register B = 0 (click to recall, or press STO first to store)">B</button>
+      <button type="button" class="mem-slot-btn" data-slot="C" title="Register C = 0 (click to recall, or press STO first to store)">C</button>
+      <button type="button" class="mem-slot-btn" data-slot="D" title="Register D = 0 (click to recall, or press STO first to store)">D</button>
+      <button type="button" class="mem-slot-btn" data-slot="E" title="Register E = 0 (click to recall, or press STO first to store)">E</button>
+      <button type="button" class="mem-slot-btn" data-slot="F" title="Register F = 0 (click to recall, or press STO first to store)">F</button>
+    </div>
   </div>
 
   <!-- Button area -->
