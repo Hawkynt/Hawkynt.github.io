@@ -228,6 +228,52 @@ function normalizeTokens(tokens) {
   return output;
 }
 
+// JavaScript requires a unary sign before a power to be explicitly grouped.
+// Scan right to left so a power includes its entire (possibly signed) exponent.
+function groupSignedPowers(tokens, jsParts) {
+  const operandEnds = [];
+  const groupEnds = [];
+  const closing = [];
+  const powerStarts = [];
+  for (let i = tokens.length - 1; i >= 0; --i) {
+    const token = tokens[i];
+    if (token.t === 'c') {
+      closing.push(i + 1);
+      continue;
+    }
+
+    if (token.t === 'op' && (token.v === '+' || token.v === '-')) {
+      const previous = tokens[i - 1];
+      if (!previous || previous.t === 'op' || previous.t === 'o' || previous.t === 'm') {
+        const end = operandEnds[i + 1];
+        operandEnds[i] = end;
+        if (powerStarts[i + 1]) {
+          jsParts[i] += ' (';
+          jsParts[end - 1] += ' )';
+        }
+      }
+      continue;
+    }
+
+    let end;
+    if (token.t === 'o')
+      end = groupEnds[i] = closing.pop();
+    else if (token.t === 'id' && tokens[i + 1]?.t === 'o')
+      end = groupEnds[i + 1];
+    else if (token.t === 'n' || token.t === 'id')
+      end = i + 1;
+    else
+      continue;
+
+    const next = tokens[end];
+    if (next && next.t === 'op' && (next.v === '^' || next.v === '**')) {
+      end = operandEnds[end + 1];
+      powerStarts[i] = end !== undefined;
+    }
+    operandEnds[i] = end;
+  }
+}
+
 function compile(expression) {
   const input = String(expression || '').trim();
   if (!input)
@@ -294,6 +340,7 @@ function compile(expression) {
   if (parenDepth !== 0)
     return { error: 'Missing closing parenthesis', position: input.length - 1 };
 
+  groupSignedPowers(normalized, jsParts);
   const jsCode = jsParts.join(' ');
   try {
     const fn = new Function('x', 't', 'MX', `"use strict";return (${jsCode});`);
@@ -418,14 +465,6 @@ function trySymbolicPolynomial(expression) {
     if (!token)
       return null;
 
-    if (token.t === 'op' && (token.v === '+' || token.v === '-')) {
-      eat();
-      const operand = parsePrimary();
-      if (!operand)
-        return null;
-      return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
-    }
-
     if (token.t === 'n') { eat(); return [Number(token.v)]; }
     if (token.t === 'id') {
       const id = token.v.toLowerCase();
@@ -451,29 +490,37 @@ function trySymbolicPolynomial(expression) {
   }
 
   function parsePower() {
-    let left = parsePrimary();
+    const left = parsePrimary();
     if (!left)
       return null;
-    while (peek() && peek().t === 'op' && peek().v === '^') {
-      eat();
-      const right = parsePower();
-      if (!right || right.length !== 1)
-        return null;
-      const result = polynomialPower(left, right[0]);
-      if (!result)
-        return null;
-      left = result;
-    }
-    return left;
+    const token = peek();
+    if (!token || token.t !== 'op' || (token.v !== '^' && token.v !== '**'))
+      return left;
+    eat();
+    const right = parseUnary();
+    if (!right || right.length !== 1)
+      return null;
+    return polynomialPower(left, right[0]);
+  }
+
+  function parseUnary() {
+    const token = peek();
+    if (!token || token.t !== 'op' || (token.v !== '+' && token.v !== '-'))
+      return parsePower();
+    eat();
+    const operand = parseUnary();
+    if (!operand)
+      return null;
+    return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
   }
 
   function parseMultiplication() {
-    let left = parsePower();
+    let left = parseUnary();
     if (!left)
       return null;
     while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/')) {
       const op = eat().v;
-      const right = parsePower();
+      const right = parseUnary();
       if (!right)
         return null;
       if (op === '*')
