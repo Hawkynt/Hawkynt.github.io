@@ -32,6 +32,7 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] As a user, I can view a grid of cells organized into columns (A-Z) and rows (1-200)
 - [x] As a user, I can click on any cell to select it and see its reference in the formula bar
 - [x] As a user, I can navigate between cells using the keyboard (arrow keys, Tab, Enter)
+- [x] As a user, I can type a cell address, range or existing range name into the name box and press Enter to select exactly that target, without grid keyboard shortcuts interfering.
 - [x] As a user, I can select a range of cells by clicking and dragging
 - [x] As a user, I can select multiple non-contiguous ranges using Ctrl+click
 - [x] As a user, I can scroll through the grid with smooth virtual rendering
