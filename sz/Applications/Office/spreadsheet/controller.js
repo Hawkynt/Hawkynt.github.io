@@ -598,8 +598,8 @@
     const queue = [key];
     while (queue.length > 0) {
       const k = queue.shift();
-      const dependents = sheet.depGraph[k];
-      if (!dependents) continue;
+      const dependents = FormulaEngine.getDependents(sheet.depGraph, k);
+      if (!dependents.size) continue;
       for (const dep of [...dependents]) {
         if (visited.has(dep)) {
           // Circular reference detected
@@ -5409,7 +5409,7 @@
         const d = S().cellData[key];
         let refs = [];
         if (action === 'trace-precedents' && d && d.deps) refs = [...d.deps];
-        else if (action === 'trace-dependents' && S().depGraph[key]) refs = [...S().depGraph[key]];
+        else if (action === 'trace-dependents') refs = [...FormulaEngine.getDependents(S().depGraph, key)];
         if (refs.length) {
           multiSelections = [];
           for (const ref of refs) { const p = parseKey(ref); if (p) multiSelections.push({ c1: p.col, r1: p.row, c2: p.col, r2: p.row }); }

@@ -50,6 +50,7 @@ Modeled after Microsoft Excel and Google Sheets, with a ribbon-style toolbar org
 - [x] Given a signed operand, when a formula uses exponentiation (`^`), unary signs bind before exponentiation, so `=-2^2` is `4`, `=-A2^2` is `9` for A2 = 3, and `=-(2^2)` is `-4`. Parenthesized operands, signed exponents, function results and binary subtraction retain their meaning. Existing exponent-chain associativity is unchanged. See [Excel operator precedence](https://support.microsoft.com/en-us/excel/calculation-operators-and-precedence-in-excel).
 - [x] As a user, I can reference other cells (e.g., =A1+B2) in formulas
 - [x] As a user, I can use cell ranges (e.g., =SUM(A1:A10)) in formulas
+- [x] As a user, I can use whole-column ranges (e.g., =SUM(A:A)) in range-based formulas
 - [x] As a user, I can use math functions (SUM, AVERAGE, MIN, MAX, COUNT, ABS, ROUND, SQRT, etc.)
 - [x] As a user, I can use statistical functions (MEDIAN, MODE, STDEV, VAR, COUNTIF, SUMIF, AVERAGEIF)
 - [x] As a user, I can use text functions (CONCATENATE, LEFT, RIGHT, MID, LEN, UPPER, LOWER, TRIM, etc.)
@@ -92,6 +93,16 @@ Reference: [Excel: How to correct a #NAME? error](https://support.microsoft.com/
 - Existing date/time consumers, date/time custom formats, and the calendar picker interpret numeric dates consistently as serial values. No migration of manually stored legacy millisecond numbers is inferred.
 
 Reference behavior: [DATE](https://support.microsoft.com/en-us/excel/functions/date-function), [TODAY](https://support.microsoft.com/en-us/excel/functions/today-function), [NOW](https://support.microsoft.com/en-us/excel/functions/now-function), and the [1900 leap-year compatibility exception](https://learn.microsoft.com/en-us/office/troubleshoot/excel/wrongly-assumes-1900-is-leap-year).
+
+#### Whole-column range behavior (#188)
+
+- Given numeric values in A1:A3, when a formula outside column A evaluates `SUM(A:A)`, then it returns their sum, ignoring text and empty cells just as a bounded range does.
+- Given a whole-column range such as `A:C`, when a range-based function reads it, then it reads the referenced columns from row 1 through the last nonempty cell in those columns, preserving gaps and row-major order. An entirely empty range supplies no values. Reversed column endpoints and lower-case or absolute column references are accepted.
+- Given an existing whole-column formula, when a source cell is edited, cleared or first populated below the previous last used row, then the formula is recalculated. Dependencies include the referenced columns even when those columns are empty.
+- Given a formula within its own whole-column range, when it evaluates that range, then it reports `#CIRC!` rather than using its previous value.
+- Explicit cell ranges and scalar arguments retain their existing behavior. The grid grows dynamically; the engine does not materialize Excel's fixed million-row worksheet.
+
+Reference: [Excel SUM function](https://support.microsoft.com/en-us/excel/functions/sum-function), [full-column reference](https://exceljet.net/glossary/full-column-reference).
 
 ### Formatting
 - [x] As a user, I can change the font family of selected cells
