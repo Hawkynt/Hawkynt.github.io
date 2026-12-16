@@ -1591,6 +1591,7 @@ function renderFunctionList() {
   state.functions.forEach(func => {
     const card = document.createElement('div');
     card.className = 'function-card' + (state.selectedCurve && state.selectedCurve.funcId === func.id ? ' selected' : '');
+    card.style.setProperty('--card-accent', func.color);
 
     const head = document.createElement('div');
     head.className = 'function-head';
@@ -1612,16 +1613,19 @@ function renderFunctionList() {
     colorInput.title = 'Change curve color';
     colorInput.addEventListener('input', () => {
       func.color = colorInput.value;
+      card.style.setProperty('--card-accent', func.color);
       draw();
     });
 
     const label = document.createElement('span');
+    label.className = 'fn-eq-badge';
     label.textContent = 'y =';
 
     const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'btn';
-    deleteBtn.textContent = 'Delete';
+    deleteBtn.className = 'btn btn-delete';
+    deleteBtn.textContent = '\u2715';
     deleteBtn.title = 'Remove this function';
+    deleteBtn.setAttribute('aria-label', 'Remove this function');
     deleteBtn.addEventListener('click', () => deleteFunction(func.id));
 
     head.append(enableCheckbox, colorInput, label, deleteBtn);
@@ -2336,15 +2340,15 @@ function renderAnalysisPanel(data, error) {
     : '';
   analysisStatusEl.textContent = `Analysis ready${tInfo}`;
   analysisBodyEl.innerHTML = [
-    row('Symbolic (when possible)', symbolicStr),
-    row('Roots', rootsStr),
-    row('Y-Intercept', yInterceptStr),
-    row('Extrema', extremaStr),
-    row('Inflection Points', inflectionStr),
-    row('Saddle Points', saddleStr),
-    row('Monotony', monotonicityStr),
-    row('Discontinuities / Poles', polesStr),
-    row('Limits', `x->+inf: ${limitPosStr}<br>x->-inf: ${limitNegStr}`)
+    row('\uD83D\uDCD0 Symbolic', symbolicStr),
+    row('\uD83C\uDFAF Roots', rootsStr),
+    row('\uD83D\uDCCD Y-Intercept', yInterceptStr),
+    row('\u26F0\uFE0F Extrema', extremaStr),
+    row('\u3030\uFE0F Inflection Points', inflectionStr),
+    row('\u2696\uFE0F Saddle Points', saddleStr),
+    row('\uD83D\uDCC8 Monotony', monotonicityStr),
+    row('\u26A1 Discontinuities / Poles', polesStr),
+    row('\u221E Limits', `x->+inf: ${limitPosStr}<br>x->-inf: ${limitNegStr}`)
   ].join('');
 }
 

@@ -38,32 +38,36 @@
     <header class="ribbon-host" id="ribbonHost">
       <!-- Quick Access Toolbar -->
       <div class="qat" id="qat">
-        <button class="qat-btn" data-action="new" title="New (Ctrl+N)">&#128196;</button>
-        <button class="qat-btn" data-action="add" title="Add Function (Ctrl+Shift+N)">+</button>
-        <button class="qat-btn" data-action="plot" title="Plot All (Ctrl+Enter)">&#9654;</button>
-        <button class="qat-btn" data-action="export" title="Export PNG (Ctrl+E)">&#128247;</button>
+        <button class="qat-btn" data-action="new" title="New Workspace (Ctrl+N)">&#128196;</button>
+        <button class="qat-btn" data-action="add" title="Add Function (Ctrl+Shift+N)">&#10133;</button>
+        <button class="qat-btn" data-action="plot" title="Plot All (Ctrl+Enter)">&#128200;</button>
+        <button class="qat-btn" data-action="export" title="Export PNG (Ctrl+E)">&#128444;&#65039;</button>
+        <span class="qat-sep" aria-hidden="true"></span>
+        <button class="qat-btn" data-action="reset-view" title="Reset View (Ctrl+0)">&#127919;</button>
+        <button class="qat-btn" data-action="toggle-dark" title="Toggle Dark Mode">&#127769;</button>
       </div>
 
       <!-- Ribbon Tab Bar -->
       <div class="ribbon-tabs" id="ribbon-tabs">
         <div class="ribbon-tab-bar">
-          <button class="ribbon-file-btn" id="ribbon-file-btn">File</button>
-          <button class="ribbon-tab active" data-tab="home">Home</button>
-          <button class="ribbon-tab" data-tab="view">View</button>
+          <button class="ribbon-file-btn" id="ribbon-file-btn">&#128193; File</button>
+          <button class="ribbon-tab active" data-tab="home">&#127968; Home</button>
+          <button class="ribbon-tab" data-tab="view">&#128065;&#65039; View</button>
         </div>
       </div>
 
       <!-- File Backstage -->
       <div class="backstage" id="backstage">
         <div class="backstage-sidebar">
-          <button class="backstage-back" id="backstage-back">&#8592;</button>
-          <button class="backstage-item" data-action="new">New</button>
-          <button class="backstage-item" data-action="add">Add Function</button>
+          <button class="backstage-back" id="backstage-back">&#8592; Back</button>
+          <div class="backstage-brand">&#128200; Function Plotter</div>
+          <button class="backstage-item" data-action="new"><span class="bs-icon">&#128196;</span> New Workspace</button>
+          <button class="backstage-item" data-action="add"><span class="bs-icon">&#10133;</span> Add Function</button>
           <div class="backstage-sep"></div>
-          <button class="backstage-item" data-action="export">Export PNG...</button>
+          <button class="backstage-item" data-action="export"><span class="bs-icon">&#128444;&#65039;</span> Export PNG...</button>
           <div class="backstage-sep"></div>
-          <button class="backstage-item" data-action="shortcuts">Keyboard Shortcuts</button>
-          <button class="backstage-item" data-action="about">About Function Plotter</button>
+          <button class="backstage-item" data-action="shortcuts"><span class="bs-icon">&#9000;&#65039;</span> Keyboard Shortcuts</button>
+          <button class="backstage-item" data-action="about"><span class="bs-icon">&#8505;&#65039;</span> About Function Plotter</button>
         </div>
       </div>
 
@@ -71,15 +75,21 @@
       <div class="ribbon-panel active" data-panel="home" id="ribbon-home">
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="rb-btn rb-btn-lg" data-action="add" title="Add Function (Ctrl+Shift+N)">
+              <span class="rb-icon rb-icon-lg">&#10133;</span>
+              <span class="rb-label">Add</span>
+            </button>
+            <button class="rb-btn rb-btn-lg" data-action="plot" title="Plot All (Ctrl+Enter)">
+              <span class="rb-icon rb-icon-lg">&#128200;</span>
+              <span class="rb-label">Plot</span>
+            </button>
             <div class="rb-stack">
-              <div class="rb-row">
-                <button class="rb-btn rb-fmt" data-action="add" title="Add Function (Ctrl+Shift+N)">+ Add</button>
-                <button class="rb-btn rb-fmt" data-action="plot" title="Plot All (Ctrl+Enter)">&#9654; Plot</button>
-              </div>
-              <div class="rb-row">
-                <button class="rb-btn rb-fmt" data-action="new" title="Clear All Functions (Ctrl+N)">Clear</button>
-                <button class="rb-btn rb-fmt" data-action="export" title="Export PNG (Ctrl+E)">PNG</button>
-              </div>
+              <button class="rb-btn rb-btn-sm" data-action="new" title="Clear All Functions (Ctrl+N)">
+                <span class="rb-icon">&#129529;</span><span class="rb-label">Clear</span>
+              </button>
+              <button class="rb-btn rb-btn-sm" data-action="export" title="Export PNG (Ctrl+E)">
+                <span class="rb-icon">&#128444;&#65039;</span><span class="rb-label">PNG</span>
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Functions</div>
@@ -91,18 +101,18 @@
           <div class="ribbon-group-content">
             <div class="rb-stack">
               <div class="rb-row">
-                <button class="rb-btn rb-fmt" data-insert="sin()" data-caret="4" title="Insert sin(x)">sin</button>
-                <button class="rb-btn rb-fmt" data-insert="cos()" data-caret="4" title="Insert cos(x)">cos</button>
-                <button class="rb-btn rb-fmt" data-insert="tan()" data-caret="4" title="Insert tan(x)">tan</button>
-                <button class="rb-btn rb-fmt" data-insert="ln()" data-caret="3" title="Insert ln(x)">ln</button>
-                <button class="rb-btn rb-fmt" data-insert="sqrt()" data-caret="5" title="Insert sqrt(x)">&#8730;</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="sin()" data-caret="4" title="Insert sin(x)">sin</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="cos()" data-caret="4" title="Insert cos(x)">cos</button>
+                <button class="rb-btn rb-fmt rb-chip-trig" data-insert="tan()" data-caret="4" title="Insert tan(x)">tan</button>
+                <button class="rb-btn rb-fmt rb-chip-pow" data-insert="ln()" data-caret="3" title="Insert ln(x)">ln</button>
+                <button class="rb-btn rb-fmt rb-chip-pow" data-insert="sqrt()" data-caret="5" title="Insert sqrt(x)">&#8730;</button>
               </div>
               <div class="rb-row">
-                <button class="rb-btn rb-fmt" data-insert="||" data-caret="1" title="Insert absolute value |x|">|x|</button>
-                <button class="rb-btn rb-fmt" data-insert="!" data-caret="1" title="Insert factorial x!">x!</button>
-                <button class="rb-btn rb-fmt" data-insert="^2" data-caret="2" title="Insert square ^2">x&sup2;</button>
-                <button class="rb-btn rb-fmt" data-insert="pi" data-caret="2" title="Insert pi">&pi;</button>
-                <button class="rb-btn rb-fmt" data-insert="e" data-caret="1" title="Insert Euler's number e">e</button>
+                <button class="rb-btn rb-fmt rb-chip-op" data-insert="||" data-caret="1" title="Insert absolute value |x|">|x|</button>
+                <button class="rb-btn rb-fmt rb-chip-pow" data-insert="!" data-caret="1" title="Insert factorial x!">x!</button>
+                <button class="rb-btn rb-fmt rb-chip-pow" data-insert="^2" data-caret="2" title="Insert square ^2">x&sup2;</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="pi" data-caret="2" title="Insert pi">&pi;</button>
+                <button class="rb-btn rb-fmt rb-chip-const" data-insert="e" data-caret="1" title="Insert Euler's number e">e</button>
               </div>
             </div>
           </div>
@@ -113,20 +123,34 @@
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
+            <button class="rb-btn rb-btn-lg" data-action="reset-view" title="Reset View (Ctrl+0)">
+              <span class="rb-icon rb-icon-lg">&#127919;</span>
+              <span class="rb-label">Reset</span>
+            </button>
             <div class="rb-stack">
               <div class="rb-row">
-                <button class="rb-btn rb-fmt" data-action="zoom-in" title="Zoom In (Ctrl++)">Zoom +</button>
-                <button class="rb-btn rb-fmt" data-action="zoom-out" title="Zoom Out (Ctrl+-)">Zoom &minus;</button>
-                <button class="rb-btn rb-fmt" data-action="reset-view" title="Reset View (Ctrl+0)">Reset</button>
+                <button class="rb-btn rb-btn-sm" data-action="zoom-in" title="Zoom In (Ctrl++)">
+                  <span class="rb-icon">&#128269;</span><span class="rb-label">In</span>
+                </button>
+                <button class="rb-btn rb-btn-sm" data-action="zoom-out" title="Zoom Out (Ctrl+-)">
+                  <span class="rb-icon">&#128270;</span><span class="rb-label">Out</span>
+                </button>
               </div>
               <div class="rb-row">
-                <button class="rb-btn rb-fmt active" data-action="toggle-grid" aria-pressed="true" title="Toggle Grid Lines">Grid</button>
-                <button class="rb-btn rb-fmt active" data-action="toggle-labels" aria-pressed="true" title="Toggle Axis Labels">Axes</button>
-                <button class="rb-btn rb-fmt" data-action="toggle-dark" aria-pressed="false" title="Toggle Dark Mode">Dark</button>
+                <button class="rb-btn rb-btn-sm active" data-action="toggle-grid" aria-pressed="true" title="Toggle Grid Lines">
+                  <span class="rb-icon">&#8862;</span><span class="rb-label">Grid</span>
+                </button>
+                <button class="rb-btn rb-btn-sm active" data-action="toggle-labels" aria-pressed="true" title="Toggle Axis Labels">
+                  <span class="rb-icon">&#128208;</span><span class="rb-label">Axes</span>
+                </button>
               </div>
             </div>
+            <button class="rb-btn rb-btn-lg" data-action="toggle-dark" aria-pressed="false" title="Toggle Dark Mode">
+              <span class="rb-icon rb-icon-lg">&#127769;</span>
+              <span class="rb-label">Dark</span>
+            </button>
           </div>
-          <div class="ribbon-group-label">Viewport</div>
+          <div class="ribbon-group-label">Viewport &amp; Theme</div>
         </div>
       </div>
 
@@ -134,10 +158,17 @@
       <div class="ribbon-panel" data-panel="view" id="ribbon-view">
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <div class="rb-row">
-              <button class="rb-btn rb-fmt active" data-action="toggle-grid" aria-pressed="true" title="Show or hide grid lines">Grid</button>
-              <button class="rb-btn rb-fmt active" data-action="toggle-labels" aria-pressed="true" title="Show or hide axis labels">Axis Labels</button>
-              <button class="rb-btn rb-fmt" data-action="toggle-dark" aria-pressed="false" title="Switch between light and dark theme">Dark Mode</button>
+            <button class="rb-btn rb-btn-lg" data-action="toggle-dark" aria-pressed="false" title="Switch between light and dark theme">
+              <span class="rb-icon rb-icon-lg">&#127769;</span>
+              <span class="rb-label">Dark Mode</span>
+            </button>
+            <div class="rb-stack">
+              <button class="rb-btn rb-btn-sm active" data-action="toggle-grid" aria-pressed="true" title="Show or hide grid lines">
+                <span class="rb-icon">&#8862;</span><span class="rb-label">Grid Lines</span>
+              </button>
+              <button class="rb-btn rb-btn-sm active" data-action="toggle-labels" aria-pressed="true" title="Show or hide axis labels">
+                <span class="rb-icon">&#128208;</span><span class="rb-label">Axis Labels</span>
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Display</div>
@@ -147,10 +178,17 @@
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <div class="rb-row">
-              <button class="rb-btn rb-fmt" data-action="zoom-in" title="Zoom in on the plot (Ctrl++)">Zoom In</button>
-              <button class="rb-btn rb-fmt" data-action="zoom-out" title="Zoom out from the plot (Ctrl+-)">Zoom Out</button>
-              <button class="rb-btn rb-fmt" data-action="reset-view" title="Reset pan and zoom (Ctrl+0)">Reset View</button>
+            <button class="rb-btn rb-btn-lg" data-action="reset-view" title="Reset pan and zoom (Ctrl+0)">
+              <span class="rb-icon rb-icon-lg">&#127919;</span>
+              <span class="rb-label">Reset</span>
+            </button>
+            <div class="rb-stack">
+              <button class="rb-btn rb-btn-sm" data-action="zoom-in" title="Zoom in on the plot (Ctrl++)">
+                <span class="rb-icon">&#128269;</span><span class="rb-label">Zoom In</span>
+              </button>
+              <button class="rb-btn rb-btn-sm" data-action="zoom-out" title="Zoom out from the plot (Ctrl+-)">
+                <span class="rb-icon">&#128270;</span><span class="rb-label">Zoom Out</span>
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Viewport</div>
@@ -160,9 +198,13 @@
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <div class="rb-row">
-              <button class="rb-btn rb-fmt active" data-action="toggle-legend" aria-pressed="true" title="Show or hide Legend panel">Legend</button>
-              <button class="rb-btn rb-fmt active" data-action="toggle-analysis" aria-pressed="true" title="Show or hide Analysis panel">Analysis</button>
+            <div class="rb-stack">
+              <button class="rb-btn rb-btn-sm active" data-action="toggle-legend" aria-pressed="true" title="Show or hide Legend panel">
+                <span class="rb-icon">&#127912;</span><span class="rb-label">Legend</span>
+              </button>
+              <button class="rb-btn rb-btn-sm active" data-action="toggle-analysis" aria-pressed="true" title="Show or hide Analysis panel">
+                <span class="rb-icon">&#128300;</span><span class="rb-label">Analysis</span>
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Panels</div>
@@ -172,9 +214,13 @@
 
         <div class="ribbon-group">
           <div class="ribbon-group-content">
-            <div class="rb-row">
-              <button class="rb-btn rb-fmt" data-action="shortcuts" title="Show keyboard shortcut reference">Shortcuts</button>
-              <button class="rb-btn rb-fmt" data-action="about" title="About Function Plotter">About</button>
+            <div class="rb-stack">
+              <button class="rb-btn rb-btn-sm" data-action="shortcuts" title="Show keyboard shortcut reference">
+                <span class="rb-icon">&#9000;&#65039;</span><span class="rb-label">Shortcuts</span>
+              </button>
+              <button class="rb-btn rb-btn-sm" data-action="about" title="About Function Plotter">
+                <span class="rb-icon">&#8505;&#65039;</span><span class="rb-label">About</span>
+              </button>
             </div>
           </div>
           <div class="ribbon-group-label">Help</div>
@@ -185,19 +231,19 @@
     <aside class="sidebar">
       <section class="panel functions-panel">
         <div class="panel-header">
-          <h2>Functions</h2>
-          <button id="btnAddFunction" class="btn btn-add" title="Add a new function (Ctrl+Shift+N)">+ Add</button>
+          <h2><span class="panel-icon" aria-hidden="true">&#128200;</span> Functions</h2>
+          <button id="btnAddFunction" class="btn btn-add" title="Add a new function (Ctrl+Shift+N)">&#10133; Add</button>
         </div>
         <div id="functionList" class="function-list"></div>
       </section>
 
       <details class="panel legend-panel" open>
-        <summary class="panel-toggle"><h2>Legend</h2></summary>
+        <summary class="panel-toggle"><h2><span class="panel-icon" aria-hidden="true">&#127912;</span> Legend</h2></summary>
         <div id="legendBody" class="legend-body"></div>
       </details>
 
       <details class="panel analysis-panel" open>
-        <summary class="panel-toggle"><h2>Analysis</h2></summary>
+        <summary class="panel-toggle"><h2><span class="panel-icon" aria-hidden="true">&#128300;</span> Analysis</h2></summary>
         <div id="analysisStatus" class="analysis-status">Click a function to analyze</div>
         <div id="analysisBody" class="analysis-body"></div>
       </details>
