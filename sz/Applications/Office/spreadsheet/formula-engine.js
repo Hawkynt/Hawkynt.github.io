@@ -23,11 +23,23 @@
   }
 
   // ── Formula engine ─────────────────────────────────────────────────
+  function _isInvalidMathError(value) {
+    return value === '#NUM!' || value === '#VALUE!';
+  }
+
+  class FormulaMathError extends Error {
+    constructor(value) {
+      super(value);
+      this.value = value;
+    }
+  }
+
   function evaluateFormula(expr, selfKey) {
     const deps = [];
     const result = { value: '', error: false, deps };
     try {
       result.value = _evalExpression(expr, deps, selfKey);
+      result.error = _isInvalidMathError(result.value);
     } catch (e) {
       result.value = e === DIV_ZERO ? DIV_ZERO_VALUE : '#ERROR!';
       result.error = true;
@@ -71,7 +83,8 @@
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
 
     const fn = new Function('__checkedDivisor', DIV_ZERO_TOKEN, '"use strict"; return (' + _guardDivisions(processed) + ');');
-    return fn(_checkedDivisor, _throwDivZero);
+    const value = fn(_checkedDivisor, _throwDivZero);
+    return typeof value === 'number' && Number.isNaN(value) ? '#VALUE!' : value;
   }
 
   function _throwDivZero() { throw DIV_ZERO; }
@@ -159,10 +172,17 @@
       const fn = match[1].toUpperCase();
       const args = match[2];
       let replacement;
-      try { replacement = _evalFunction(fn, args, deps, selfKey); }
-      catch (e) {
-        if (e !== DIV_ZERO) throw e;
-        replacement = DIV_ZERO_TOKEN;
+      try {
+        replacement = _evalFunction(fn, args, deps, selfKey);
+        // Numeric functions serialize their results as JavaScript expressions.
+        if (replacement === 'NaN') replacement = '"#NUM!"';
+      } catch (e) {
+        if (e === DIV_ZERO)
+          replacement = DIV_ZERO_TOKEN;
+        else if (e instanceof FormulaMathError)
+          replacement = JSON.stringify(e.value);
+        else
+          throw e;
       }
       expr = expr.substring(0, match.index) + replacement + expr.substring(match.index + match[0].length);
     }
@@ -197,7 +217,9 @@
   function _evalSubNum(expr, deps, selfKey) {
     const v = _evalSub(expr, deps, selfKey);
     const n = Number(v);
-    return isNaN(n) ? 0 : n;
+    if (_isInvalidMathError(v)) throw new FormulaMathError(v);
+    if (Number.isNaN(n)) throw new FormulaMathError('#VALUE!');
+    return n;
   }
 
   function _collectRangeValues(argsStr, deps, selfKey) {

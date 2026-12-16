@@ -95,8 +95,7 @@ test('given nonzero division or slash-containing text, existing evaluation is un
   put('A2', '#DIV/0!');
   for (const [formula, expected] of [['=8/A1', 2], ['=8/2/2', 2], ['=8/2*2', 8],
     ['=8/2^2', 2], ['=8/(2+2)', 2], ['=8/-2', -4], ['=8/.5', 16],
-    ['=8/2e0', 4], ['=0/2', 0], ['="1/0"', '1/0'], ['=A2', '#DIV/0!'],
-    ['=SQRT(-1)', NaN]]) {
+    ['=8/2e0', 4], ['=0/2', 0], ['="1/0"', '1/0'], ['=A2', '#DIV/0!']]) {
     const result = put('B1', formula);
     assert.equal(result.value, expected, formula);
     assert.equal(result.error, false, formula);
