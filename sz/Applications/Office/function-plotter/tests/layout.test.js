@@ -30,7 +30,9 @@ async function checkGraph(page, stacked) {
   const graph = await bounds(page.locator('#canvasHost'));
   const canvas = await bounds(page.locator('#plotCanvas'));
   const status = await bounds(page.locator('#statusBar'));
-  contains(viewport, await bounds(page.locator('#menuBar')), 'menu');
+  const ribbon = await bounds(page.locator('#ribbonHost'));
+  contains(viewport, ribbon, 'ribbon');
+  assert.ok(await page.locator('#ribbon-home').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Home ribbon fits without horizontal overflow');
   contains(viewport, sidebar, 'sidebar');
   contains(viewport, graph, 'graph');
   contains(graph, canvas, 'canvas');

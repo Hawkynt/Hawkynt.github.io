@@ -39,11 +39,49 @@ html {
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-/* ── Menu Bar ── */
+/* ── Ribbon Host ── */
 
-.menu-bar {
+.ribbon-host {
   grid-column: 1 / -1;
   z-index: 100;
+  min-width: 0;
+}
+
+.ribbon-host .qat {
+  min-height: 18px;
+  padding: 0 4px;
+}
+
+.ribbon-host .ribbon-panel {
+  min-height: 52px;
+  padding: 2px 6px 1px;
+  gap: 3px;
+  overflow-x: auto;
+}
+
+.ribbon-host .ribbon-group {
+  padding: 0 4px;
+}
+
+.ribbon-host .ribbon-group-label {
+  font-size: 9px;
+  padding-top: 1px;
+}
+
+.ribbon-host .rb-fmt {
+  padding: 1px 5px;
+  min-width: 24px;
+  height: 19px;
+  font-size: 11px;
+}
+
+.ribbon-host .rb-btn.active {
+  background: color-mix(in srgb, var(--fp-highlight) 22%, transparent);
+  border-color: var(--fp-highlight);
+}
+
+.ribbon-host .ribbon-sep {
+  margin: 2px 1px 12px;
 }
 
 /* ── Sidebar ── */
@@ -61,7 +99,7 @@ html {
 
 .panel {
   flex-shrink: 0;
-  padding: 8px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--fp-border);
 }
 
@@ -133,7 +171,7 @@ details:not([open]) > .panel-toggle::before {
 .function-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   padding-right: 2px;
 }
 
@@ -142,7 +180,7 @@ details:not([open]) > .panel-toggle::before {
   min-width: 0;
   border: 1px solid var(--fp-border);
   background: color-mix(in srgb, var(--fp-panel) 82%, #fff 18%);
-  padding: 6px;
+  padding: 4px 6px;
 }
 
 .function-card.selected {
@@ -548,6 +586,63 @@ body.dark .autocomplete {
   background: #2a2f36;
   border-color: #4d5562;
   color: #e4e4e4;
+}
+
+body.dark .ribbon-host .qat {
+  background: #171c22;
+}
+
+body.dark .ribbon-host .qat-btn {
+  color: #e4e8ef;
+}
+
+body.dark .ribbon-host .ribbon-tabs {
+  background: #1f242b;
+  border-bottom-color: #3f4650;
+}
+
+body.dark .ribbon-host .ribbon-tab {
+  color: #d6dde8;
+}
+
+body.dark .ribbon-host .ribbon-tab:hover {
+  background: #2d343e;
+  border-color: #4a5360;
+}
+
+body.dark .ribbon-host .ribbon-tab.active {
+  background: #252b34;
+  border-color: #4a5360;
+  color: #ffffff;
+}
+
+body.dark .ribbon-host .ribbon-panel {
+  background: #252b34;
+  border-bottom-color: #3f4650;
+  color: #e4e8ef;
+}
+
+body.dark .ribbon-host .rb-btn {
+  color: #e8ecf2;
+}
+
+body.dark .ribbon-host .rb-btn:hover {
+  background: #333c48;
+  border-color: #5b6778;
+}
+
+body.dark .ribbon-host .rb-btn.active {
+  background: #234678;
+  border-color: #6ea8fe;
+  color: #ffffff;
+}
+
+body.dark .ribbon-host .ribbon-group-label {
+  color: #a4b0c0;
+}
+
+body.dark .ribbon-host .ribbon-sep {
+  background: #3f4650;
 }
 
 /* ── Responsive ── */

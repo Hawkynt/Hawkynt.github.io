@@ -1303,6 +1303,39 @@ function showFunctionInfoFromCaret(textarea) {
 
 // -- Menu System --
 
+function syncToggleButtons(action, active) {
+  for (const btn of document.querySelectorAll(`[data-action="${action}"]`)) {
+    btn.classList.toggle('active', active);
+    btn.classList.toggle('checked', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function insertRibbonSnippet(text, caretOffset) {
+  const inputs = [...functionListEl.querySelectorAll('.expr-input')];
+  let textarea = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('expr-input')
+    ? document.activeElement
+    : null;
+  let index = textarea ? inputs.indexOf(textarea) : -1;
+  let func = index >= 0 ? state.functions[index] : null;
+  if (!func) {
+    func = state.functions.find(f => f.id === state.activeId) || state.functions[0] || null;
+    if (!func) {
+      addFunction('');
+      func = state.functions[state.functions.length - 1];
+    }
+    index = state.functions.indexOf(func);
+    textarea = functionListEl.querySelectorAll('.expr-input')[index];
+  }
+  if (!func || !textarea)
+    return;
+  state.activeId = func.id;
+  insertAtCaret(textarea, text, caretOffset);
+  func.expression = textarea.value;
+  parseFunction(func);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function handleMenuAction(action) {
   switch (action) {
     case 'new':
@@ -1331,25 +1364,40 @@ function handleMenuAction(action) {
 
     case 'toggle-grid': {
       state.viewport.showGrid = !state.viewport.showGrid;
-      const el = document.querySelector('.menu-entry[data-action="toggle-grid"]');
-      if (el) el.classList.toggle('checked', state.viewport.showGrid);
+      syncToggleButtons('toggle-grid', state.viewport.showGrid);
       draw();
       break;
     }
 
     case 'toggle-labels': {
       state.viewport.showLabels = !state.viewport.showLabels;
-      const el = document.querySelector('.menu-entry[data-action="toggle-labels"]');
-      if (el) el.classList.toggle('checked', state.viewport.showLabels);
+      syncToggleButtons('toggle-labels', state.viewport.showLabels);
       draw();
       break;
     }
 
     case 'toggle-dark': {
       document.body.classList.toggle('dark');
-      const el = document.querySelector('.menu-entry[data-action="toggle-dark"]');
-      if (el) el.classList.toggle('checked', document.body.classList.contains('dark'));
+      syncToggleButtons('toggle-dark', document.body.classList.contains('dark'));
       draw();
+      break;
+    }
+
+    case 'toggle-legend': {
+      const panel = document.querySelector('.legend-panel');
+      if (panel) {
+        panel.open = !panel.open;
+        syncToggleButtons('toggle-legend', panel.open);
+      }
+      break;
+    }
+
+    case 'toggle-analysis': {
+      const panel = document.querySelector('.analysis-panel');
+      if (panel) {
+        panel.open = !panel.open;
+        syncToggleButtons('toggle-analysis', panel.open);
+      }
       break;
     }
 
@@ -1405,8 +1453,24 @@ function showShortcutsDialog() {
 }
 
 function setupMenuSystem() {
-  new SZ.MenuBar({ onAction: handleMenuAction });
+  new SZ.Ribbon({ onAction: handleMenuAction });
   SZ.Dialog.wireAll();
+
+  for (const btn of document.querySelectorAll('.rb-btn[data-insert]')) {
+    btn.addEventListener('pointerdown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const snippet = btn.dataset.insert;
+      const caret = Number(btn.dataset.caret ?? snippet.length);
+      insertRibbonSnippet(snippet, caret);
+    });
+  }
+
+  const legendPanel = document.querySelector('.legend-panel');
+  if (legendPanel)
+    legendPanel.addEventListener('toggle', () => syncToggleButtons('toggle-legend', legendPanel.open));
+  const analysisPanel = document.querySelector('.analysis-panel');
+  if (analysisPanel)
+    analysisPanel.addEventListener('toggle', () => syncToggleButtons('toggle-analysis', analysisPanel.open));
 }
 
 // -- Reference Popup --

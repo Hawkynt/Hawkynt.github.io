@@ -152,7 +152,7 @@ Mathematical references: [NIST DLMF §5.2](https://dlmf.nist.gov/5.2), [§5.5](h
 ### User Interface
 - [x] As a user, I can see the coordinate position in the status bar
 - [x] As a user, I can see the function count in the status bar
-- [x] As a user, I can use a menu bar with Function, View, and Help menus
+- [x] As a user, I can use the shared Office ribbon (Quick Access Toolbar, File backstage, Home tab with Quick Insert, and View tab) with light and dark mode styling
 - [x] As a user, I can see a keyboard shortcuts reference dialog
 - [x] As a user, I can see an About dialog
 
