@@ -67,6 +67,7 @@ function launch() {
 
 function socialAnchors(html) {
   return [...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)]
+    .filter(match => !match[1].startsWith('mailto:'))
     .map(match => [match[1], match[2]]);
 }
 

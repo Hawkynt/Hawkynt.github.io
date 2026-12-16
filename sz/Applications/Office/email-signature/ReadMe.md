@@ -102,6 +102,7 @@ Reference: [LinkedIn public profile URLs](https://www.linkedin.com/help/linkedin
 - Template selection via ribbon radio buttons or form dropdown
 - Resizable split pane with draggable splitter (pointer capture)
 - Live preview updates on every input change
+- With no signature data entered, the selected template displays a labelled example signature using fictional contact details; the form remains empty.
 - Mock email interface with From field
 
 ### Integration
@@ -146,6 +147,14 @@ Reference: [LinkedIn public profile URLs](https://www.linkedin.com/help/linkedin
 ### Live Preview
 - [x] As a user, I can see a live preview in a mock email interface so that I know exactly how the signature will look
 - [x] As a user, I can see the preview update on every input change so that feedback is instant
+
+#### Empty preview (issue #200)
+- **Given** a freshly opened or cleared form, including whitespace-only text, **when** the preview updates, **then** it shows a clearly labelled sample signature in the selected template and accent color without populating the form.
+- **Given** the sample preview, **when** any personal, contact or social field is filled or a photo is uploaded, **then** the preview uses only the user's data (respecting visibility settings), with no sample content mixed in.
+- **Given** user data, **when** the last field or photo is removed or New is selected, **then** the sample returns. Template and appearance changes alone do not count as signature data.
+- **Given** a sample preview, **when** Copy HTML, Copy Text or Export HTML is used, **then** the result contains only actual signature data, never the sample or its label. The mock From field continues to reflect actual data or its existing fallback.
+
+Sample addresses use the reserved example.com domain (RFC 2606 / RFC 6761).
 
 ### Export
 - [x] As a user, I can copy the HTML signature to clipboard (with text/html MIME type) so that I can paste it into my email client settings
