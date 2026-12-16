@@ -365,7 +365,240 @@
     return { headers, aligns };
   }
 
-  function canInterruptParagraph(lines, idx) {
+  const FLAVOR_PRESETS = {
+    commonmark: {
+      id: 'commonmark',
+      label: 'CommonMark',
+      tables: false,
+      taskLists: false,
+      strikethrough: false,
+      alerts: false,
+      obsidianCallouts: false,
+      footnotes: false,
+      safeHtml: false,
+      highlight: false,
+      supSub: false,
+      defLists: false,
+      frontMatter: false,
+      math: false,
+      wikilinks: false,
+      tags: false
+    },
+    gfm: {
+      id: 'gfm',
+      label: 'GitHub (GFM)',
+      tables: true,
+      taskLists: true,
+      strikethrough: true,
+      alerts: true,
+      obsidianCallouts: false,
+      footnotes: true,
+      safeHtml: true,
+      highlight: false,
+      supSub: false,
+      defLists: false,
+      frontMatter: false,
+      math: false,
+      wikilinks: false,
+      tags: false
+    },
+    extended: {
+      id: 'extended',
+      label: 'Extended',
+      tables: true,
+      taskLists: true,
+      strikethrough: true,
+      alerts: true,
+      obsidianCallouts: false,
+      footnotes: true,
+      safeHtml: true,
+      highlight: true,
+      supSub: true,
+      defLists: true,
+      frontMatter: true,
+      math: true,
+      wikilinks: false,
+      tags: false
+    },
+    obsidian: {
+      id: 'obsidian',
+      label: 'Obsidian / Wiki',
+      tables: true,
+      taskLists: true,
+      strikethrough: true,
+      alerts: true,
+      obsidianCallouts: true,
+      footnotes: true,
+      safeHtml: true,
+      highlight: true,
+      supSub: false,
+      defLists: false,
+      frontMatter: true,
+      math: true,
+      wikilinks: true,
+      tags: true
+    }
+  };
+
+  function getFlavorFeatures(flavor) {
+    const key = typeof flavor === 'string' ? flavor.toLowerCase() : 'gfm';
+    return FLAVOR_PRESETS[key] || FLAVOR_PRESETS.gfm;
+  }
+
+  const ALERT_META = {
+    note: { icon: '\u2139\uFE0F', title: 'Note', cls: 'note' },
+    info: { icon: '\u2139\uFE0F', title: 'Info', cls: 'note' },
+    tip: { icon: '\uD83D\uDCA1', title: 'Tip', cls: 'tip' },
+    hint: { icon: '\uD83D\uDCA1', title: 'Hint', cls: 'tip' },
+    important: { icon: '\u2757', title: 'Important', cls: 'important' },
+    warning: { icon: '\u26A0\uFE0F', title: 'Warning', cls: 'warning' },
+    caution: { icon: '\uD83D\uDED1', title: 'Caution', cls: 'caution' },
+    danger: { icon: '\uD83D\uDED1', title: 'Danger', cls: 'caution' },
+    example: { icon: '\uD83D\uDCCC', title: 'Example', cls: 'important' },
+    quote: { icon: '\u275D', title: 'Quote', cls: 'quote' },
+    todo: { icon: '\u2611\uFE0F', title: 'Todo', cls: 'tip' },
+    abstract: { icon: '\uD83D\uDCCB', title: 'Abstract', cls: 'note' },
+    summary: { icon: '\uD83D\uDCCB', title: 'Summary', cls: 'note' }
+  };
+
+  const LATEX_SYMBOLS = {
+    '\\alpha': '\u03B1', '\\beta': '\u03B2', '\\gamma': '\u03B3', '\\delta': '\u03B4',
+    '\\epsilon': '\u03B5', '\\theta': '\u03B8', '\\lambda': '\u03BB', '\\mu': '\u03BC',
+    '\\pi': '\u03C0', '\\sigma': '\u03C3', '\\phi': '\u03C6', '\\omega': '\u03C9',
+    '\\Delta': '\u0394', '\\Sigma': '\u03A3', '\\Omega': '\u03A9', '\\Pi': '\u03A0',
+    '\\infty': '\u221E', '\\sum': '\u2211', '\\prod': '\u220F', '\\int': '\u222B',
+    '\\sqrt': '\u221A', '\\pm': '\u00B1', '\\mp': '\u2213', '\\times': '\u00D7',
+    '\\cdot': '\u00B7', '\\div': '\u00F7', '\\le': '\u2264', '\\leq': '\u2264',
+    '\\ge': '\u2265', '\\geq': '\u2265', '\\ne': '\u2260', '\\neq': '\u2260',
+    '\\approx': '\u2248', '\\equiv': '\u2261', '\\to': '\u2192', '\\rightarrow': '\u2192',
+    '\\leftarrow': '\u2190', '\\Rightarrow': '\u21D2', '\\Leftrightarrow': '\u21D4',
+    '\\in': '\u2208', '\\notin': '\u2209', '\\subset': '\u2282', '\\forall': '\u2200',
+    '\\exists': '\u2203', '\\partial': '\u2202', '\\nabla': '\u2207'
+  };
+
+  function formatMathExpression(raw) {
+    let s = escapeHtml(raw.trim());
+    // Replace \frac{a}{b} with (a)/(b) styled visually
+    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="md-math-frac"><span class="md-math-num">$1</span><span class="md-math-den">$2</span></span>');
+    // Replace known LaTeX symbols
+    s = s.replace(/\\[A-Za-z]+/g, m => LATEX_SYMBOLS[m] || m);
+    // Superscripts and subscripts: ^{...} or ^x, _{...} or _x
+    s = s.replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>').replace(/\^([A-Za-z0-9])/g, '<sup>$1</sup>');
+    s = s.replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>').replace(/_([A-Za-z0-9])/g, '<sub>$1</sub>');
+    return s;
+  }
+
+  function slugifyId(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'ref';
+  }
+
+  function extractFootnotes(lines) {
+    const defs = new Map();
+    const out = [];
+    let inFence = null;
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!inFence) {
+        const f = matchFenceOpen(line);
+        if (f) {
+          inFence = f;
+          out.push(line);
+          ++i;
+          continue;
+        }
+        const m = /^\[\^([^\s\]]+)\]:[ \t]*(.*)$/.exec(line);
+        if (m) {
+          const id = m[1];
+          const bodyLines = [m[2]];
+          ++i;
+          while (i < lines.length) {
+            if (isBlank(lines[i])) {
+              if (i + 1 < lines.length && countIndent(lines[i + 1]) >= 2) {
+                bodyLines.push('');
+                ++i;
+                continue;
+              }
+              break;
+            }
+            if (countIndent(lines[i]) >= 2) {
+              bodyLines.push(stripIndent(lines[i], Math.min(4, countIndent(lines[i]))));
+              ++i;
+            } else {
+              break;
+            }
+          }
+          defs.set(id, bodyLines.join('\n').trim());
+          continue;
+        }
+      } else if (isFenceClose(line, inFence)) {
+        inFence = null;
+      }
+      out.push(line);
+      ++i;
+    }
+    return { lines: out, defs };
+  }
+
+  function parseFrontMatter(lines) {
+    if (lines.length < 3 || !/^---[ \t]*$/.test(lines[0]))
+      return null;
+    let closeIdx = -1;
+    for (let i = 1; i < lines.length; ++i) {
+      if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i])) {
+        closeIdx = i;
+        break;
+      }
+      if (i > 40)
+        return null;
+    }
+    if (closeIdx < 2)
+      return null;
+    const entries = [];
+    for (let i = 1; i < closeIdx; ++i) {
+      const l = lines[i].trim();
+      if (!l || l.startsWith('#'))
+        continue;
+      const m = /^([A-Za-z0-9_.\-]+)[ \t]*:[ \t]*(.*)$/.exec(l);
+      if (m) {
+        entries.push({ key: m[1], value: m[2].replace(/^['"]|['"]$/g, '') });
+      } else if (l.startsWith('- ') && entries.length > 0) {
+        const last = entries[entries.length - 1];
+        last.value = last.value ? (last.value + ', ' + l.slice(2).trim()) : l.slice(2).trim();
+      } else {
+        return null;
+      }
+    }
+    if (entries.length === 0)
+      return null;
+    let html = '<div class="frontmatter-card"><div class="frontmatter-header">YAML Front Matter</div><dl class="frontmatter-list">';
+    for (let i = 0; i < entries.length; ++i)
+      html += '<dt>' + escapeHtml(entries[i].key) + '</dt><dd>' + escapeHtml(entries[i].value) + '</dd>';
+    html += '</dl></div>';
+    return { html, nextIndex: closeIdx + 1 };
+  }
+
+  function matchDefListStart(lines, idx) {
+    if (idx + 1 >= lines.length)
+      return false;
+    const term = lines[idx];
+    const def = lines[idx + 1];
+    if (isBlank(term) || countIndent(term) > 3)
+      return false;
+    if (matchAtxHeading(term) || matchFenceOpen(term) || isThematicBreak(term) || matchBlockquote(term) !== null || matchListMarker(term, false))
+      return false;
+    return /^:[ \t]+(.+)$/.test(def);
+  }
+
+  function matchDetailsOpen(line) {
+    const trimmed = line.trim();
+    const m = /^<details(\s+open)?\s*>$/i.exec(trimmed);
+    if (!m)
+      return null;
+    return { open: !!m[1] };
+  }
+
+  function canInterruptParagraph(lines, idx, ctx) {
     const line = lines[idx];
     if (isBlank(line))
       return true;
@@ -377,7 +610,11 @@
       return true;
     if (matchBlockquote(line) !== null)
       return true;
-    if (matchTableStart(lines, idx))
+    if (ctx.features.tables && matchTableStart(lines, idx))
+      return true;
+    if (ctx.features.math && /^\$\$[ \t]*$/.test(line.trim()))
+      return true;
+    if (ctx.features.safeHtml && matchDetailsOpen(line))
       return true;
     const list = matchListMarker(line, false);
     if (list && (!list.ordered || list.start === 1) && list.rest !== '')
@@ -388,7 +625,7 @@
   // -----------------------------------------------------------------------
   // Block parser
   // -----------------------------------------------------------------------
-  function parseBlocks(lines) {
+  function parseBlocks(lines, ctx) {
     const blocks = [];
     let i = 0;
 
@@ -429,15 +666,78 @@
         const lang = langMatch ? langMatch[1] : '';
         const safeLang = lang.replace(/[^a-zA-Z0-9_+#.\-]/g, '');
         const codeText = codeLines.join('\n');
+        if (safeLang.toLowerCase() === 'mermaid' && ctx.mermaidRenderer && typeof ctx.mermaidRenderer.renderMermaidToSvg === 'function') {
+          const rendered = ctx.mermaidRenderer.renderMermaidToSvg(codeText);
+          blocks.push('<div class="mermaid-diagram">' + rendered + '</div>');
+          continue;
+        }
         const classAttr = safeLang ? ' class="language-' + escapeHtml(safeLang) + '"' : '';
         blocks.push('<pre><code' + classAttr + '>' + highlightCode(codeText, safeLang) + '</code></pre>');
         continue;
       }
 
+      // 2b. Math block ($$ ... $$) in Extended / Obsidian flavors
+      if (ctx.features.math && countIndent(line) <= 3) {
+        const trimmed = line.trim();
+        const singleMath = /^\$\$(.+?)\$\$$/.exec(trimmed);
+        if (singleMath) {
+          blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(singleMath[1].trim()) + '">' + formatMathExpression(singleMath[1]) + '</div>');
+          ++i;
+          continue;
+        }
+        if (trimmed === '$$') {
+          let closeIdx = -1;
+          for (let j = i + 1; j < lines.length; ++j) {
+            if (lines[j].trim() === '$$') {
+              closeIdx = j;
+              break;
+            }
+          }
+          if (closeIdx !== -1) {
+            const mathBody = lines.slice(i + 1, closeIdx).join('\n');
+            blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(mathBody.trim()) + '">' + formatMathExpression(mathBody) + '</div>');
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+      }
+
+      // 2c. Safe collapsible <details><summary>...</summary>...</details> block (GFM/Extended/Obsidian)
+      if (ctx.features.safeHtml) {
+        const detOpen = matchDetailsOpen(line);
+        if (detOpen) {
+          let closeIdx = -1;
+          for (let j = i + 1; j < lines.length; ++j) {
+            if (/^<\/details\s*>$/i.test(lines[j].trim())) {
+              closeIdx = j;
+              break;
+            }
+          }
+          if (closeIdx !== -1) {
+            const inner = lines.slice(i + 1, closeIdx);
+            let summaryHtml = 'Details';
+            let bodyStart = 0;
+            while (bodyStart < inner.length && isBlank(inner[bodyStart]))
+              ++bodyStart;
+            if (bodyStart < inner.length) {
+              const sm = /^<summary\s*>([\s\S]*?)<\/summary\s*>$/i.exec(inner[bodyStart].trim());
+              if (sm) {
+                summaryHtml = parseInline(sm[1].trim(), ctx);
+                ++bodyStart;
+              }
+            }
+            const bodyHtml = parseBlocks(inner.slice(bodyStart), ctx).join('\n');
+            blocks.push('<details class="md-details"' + (detOpen.open ? ' open' : '') + '><summary>' + summaryHtml + '</summary><div class="md-details-body">' + bodyHtml + '</div></details>');
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+      }
+
       // 3. ATX Heading
       const atx = matchAtxHeading(line);
       if (atx) {
-        blocks.push('<h' + atx.level + '>' + parseInline(atx.text) + '</h' + atx.level + '>');
+        blocks.push('<h' + atx.level + '>' + parseInline(atx.text, ctx) + '</h' + atx.level + '>');
         ++i;
         continue;
       }
@@ -449,7 +749,7 @@
         continue;
       }
 
-      // 5. Blockquote
+      // 5. Blockquote (including GitHub Alerts & Obsidian Callouts)
       if (matchBlockquote(line) !== null) {
         const quoteLines = [];
         while (i < lines.length) {
@@ -461,7 +761,7 @@
             !isBlank(lines[i]) &&
             quoteLines.length > 0 &&
             !isBlank(quoteLines[quoteLines.length - 1]) &&
-            !canInterruptParagraph(lines, i) &&
+            !canInterruptParagraph(lines, i, ctx) &&
             countIndent(lines[i]) < 4
           ) {
             quoteLines.push(lines[i]);
@@ -470,12 +770,47 @@
             break;
           }
         }
-        blocks.push('<blockquote>' + parseBlocks(quoteLines).join('\n') + '</blockquote>');
+        const firstLine = (quoteLines[0] || '').trim();
+        let calloutMatch = null;
+        if (ctx.features.obsidianCallouts) {
+          const om = /^\[!([A-Za-z]+)\]([+-])?(?:[ \t]+(.*))?$/.exec(firstLine);
+          if (om)
+            calloutMatch = { kind: om[1].toLowerCase(), fold: om[2] || '', title: (om[3] || '').trim() };
+        } else if (ctx.features.alerts) {
+          const gm = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.exec(firstLine);
+          if (gm)
+            calloutMatch = { kind: gm[1].toLowerCase(), fold: '', title: '' };
+        }
+        if (calloutMatch) {
+          const meta = ALERT_META[calloutMatch.kind] || {
+            icon: '\u2139\uFE0F',
+            title: calloutMatch.kind.charAt(0).toUpperCase() + calloutMatch.kind.slice(1),
+            cls: 'note'
+          };
+          const titleHtml = calloutMatch.title ? parseInline(calloutMatch.title, ctx) : escapeHtml(meta.title);
+          const bodyHtml = parseBlocks(quoteLines.slice(1), ctx).join('\n');
+          if (calloutMatch.fold) {
+            const openAttr = calloutMatch.fold === '+' ? ' open' : '';
+            blocks.push(
+              '<details class="md-callout md-callout-' + meta.cls + '"' + openAttr + '>' +
+              '<summary class="md-callout-title"><span class="md-callout-icon">' + meta.icon + '</span>' + titleHtml + '</summary>' +
+              '<div class="md-callout-body">' + bodyHtml + '</div></details>'
+            );
+          } else {
+            blocks.push(
+              '<div class="md-callout md-callout-' + meta.cls + '">' +
+              '<div class="md-callout-title"><span class="md-callout-icon">' + meta.icon + '</span>' + titleHtml + '</div>' +
+              '<div class="md-callout-body">' + bodyHtml + '</div></div>'
+            );
+          }
+          continue;
+        }
+        blocks.push('<blockquote>' + parseBlocks(quoteLines, ctx).join('\n') + '</blockquote>');
         continue;
       }
 
       // 6. GFM Table
-      const tableStart = matchTableStart(lines, i);
+      const tableStart = ctx.features.tables ? matchTableStart(lines, i) : null;
       if (tableStart) {
         i += 2;
         const bodyRows = [];
@@ -492,7 +827,7 @@
         for (let c = 0; c < tableStart.headers.length; ++c) {
           const align = tableStart.aligns[c];
           const styleAttr = align ? ' style="text-align:' + align + '"' : '';
-          html += '<th' + styleAttr + '>' + parseInline(tableStart.headers[c]) + '</th>';
+          html += '<th' + styleAttr + '>' + parseInline(tableStart.headers[c], ctx) + '</th>';
         }
         html += '</tr></thead>';
         if (bodyRows.length > 0) {
@@ -503,7 +838,7 @@
               const align = tableStart.aligns[c];
               const styleAttr = align ? ' style="text-align:' + align + '"' : '';
               const cellText = c < bodyRows[r].length ? bodyRows[r][c] : '';
-              html += '<td' + styleAttr + '>' + parseInline(cellText) + '</td>';
+              html += '<td' + styleAttr + '>' + parseInline(cellText, ctx) + '</td>';
             }
             html += '</tr>';
           }
@@ -514,10 +849,29 @@
         continue;
       }
 
+      // 6b. Definition Lists (Extended flavor)
+      if (ctx.features.defLists && matchDefListStart(lines, i)) {
+        let dlHtml = '<dl class="md-deflist">';
+        while (i < lines.length && matchDefListStart(lines, i)) {
+          dlHtml += '<dt>' + parseInline(lines[i].trim(), ctx) + '</dt>';
+          ++i;
+          while (i < lines.length && /^:[ \t]+(.+)$/.test(lines[i])) {
+            const dm = /^:[ \t]+(.+)$/.exec(lines[i]);
+            dlHtml += '<dd>' + parseInline(dm[1].trim(), ctx) + '</dd>';
+            ++i;
+          }
+          while (i < lines.length && isBlank(lines[i]) && i + 1 < lines.length && matchDefListStart(lines, i + 1))
+            ++i;
+        }
+        dlHtml += '</dl>';
+        blocks.push(dlHtml);
+        continue;
+      }
+
       // 7. Lists (unordered, ordered, nested, task lists, lazy continuation)
       const firstList = matchListMarker(line, false);
       if (firstList) {
-        const listResult = parseList(lines, i, firstList);
+        const listResult = parseList(lines, i, firstList, ctx);
         blocks.push(listResult.html);
         i = listResult.nextIndex;
         continue;
@@ -535,7 +889,7 @@
           ++i;
           break;
         }
-        if (canInterruptParagraph(lines, i))
+        if (canInterruptParagraph(lines, i, ctx))
           break;
         paraLines.push(nextLine);
         ++i;
@@ -543,15 +897,15 @@
 
       const paraText = paraLines.map((l, idx) => idx === 0 ? l.replace(/^[ \t]+/, '') : l).join('\n').replace(/[ \t]+$/, '');
       if (setextLevel)
-        blocks.push('<h' + setextLevel + '>' + parseInline(paraText) + '</h' + setextLevel + '>');
+        blocks.push('<h' + setextLevel + '>' + parseInline(paraText, ctx) + '</h' + setextLevel + '>');
       else
-        blocks.push('<p>' + parseInline(paraText) + '</p>');
+        blocks.push('<p>' + parseInline(paraText, ctx) + '</p>');
     }
 
     return blocks;
   }
 
-  function parseList(lines, startIdx, firstMarker) {
+  function parseList(lines, startIdx, firstMarker, ctx) {
     const items = [];
     let i = startIdx;
     let loose = false;
@@ -630,7 +984,7 @@
           break;
 
         // Block-level constructs stop this item
-        if (matchAtxHeading(cur) || matchFenceOpen(cur) || isThematicBreak(cur) || matchBlockquote(cur) !== null || matchTableStart(lines, i))
+        if (matchAtxHeading(cur) || matchFenceOpen(cur) || isThematicBreak(cur) || matchBlockquote(cur) !== null || (ctx.features.tables && matchTableStart(lines, i)))
           break;
 
         // CommonMark lazy continuation line for paragraph inside list item
@@ -662,7 +1016,7 @@
     const renderedItems = items.map(itemLines => {
       let taskState = null;
       const linesCopy = itemLines.slice();
-      if (linesCopy.length > 0) {
+      if (ctx.features.taskLists && linesCopy.length > 0) {
         const taskMatch = /^\[([ xX])\](?:[ \t]+(.*)|$)/.exec(linesCopy[0]);
         if (taskMatch) {
           taskState = taskMatch[1].toLowerCase() === 'x';
@@ -670,7 +1024,7 @@
         }
       }
 
-      const innerBlocks = parseBlocks(linesCopy);
+      const innerBlocks = parseBlocks(linesCopy, ctx);
       const checkbox = taskState === null
         ? ''
         : '<input type="checkbox"' + (taskState ? ' checked' : '') + ' disabled> ';
@@ -874,9 +1228,10 @@
     return unescapeBackslashes(md).replace(/[`*_~]/g, '');
   }
 
-  function parseInline(src) {
+  function parseInline(src, ctx) {
     if (!src)
       return '';
+    const features = ctx ? ctx.features : FLAVOR_PRESETS.gfm;
 
     // Nodes: { type: 'html', value } | { type: 'delim', ch, count, origCount, canOpen, canClose }
     const nodes = [];
@@ -957,8 +1312,46 @@
         continue;
       }
 
-      // 4. Autolinks (<http://...>, <https://...>, <mailto:...>, <user@domain.tld>)
+      // 3b. Inline math ($...$) in Extended / Obsidian flavors
+      if (features.math && ch === '$' && src[i + 1] !== '$' && i + 1 < len && !/\s/.test(src[i + 1])) {
+        let closePos = -1;
+        for (let j = i + 1; j < len; ++j) {
+          if (src[j] === '\\' && j + 1 < len) {
+            ++j;
+            continue;
+          }
+          if (src[j] === '\n')
+            break;
+          if (src[j] === '$') {
+            if (!/\s/.test(src[j - 1]) && (j + 1 >= len || !/\d/.test(src[j + 1])))
+              closePos = j;
+            break;
+          }
+        }
+        if (closePos !== -1) {
+          const expr = src.slice(i + 1, closePos);
+          nodes.push({
+            type: 'html',
+            value: '<span class="md-math-inline" data-latex="' + escapeHtml(expr) + '">' + formatMathExpression(expr) + '</span>'
+          });
+          i = closePos + 1;
+          continue;
+        }
+      }
+
+      // 4. Autolinks (<http://...>, <https://...>, <mailto:...>, <user@domain.tld>) & safe <kbd>
       if (ch === '<') {
+        if (features.safeHtml && /^<kbd>/i.test(src.slice(i, i + 5))) {
+          const closeKbd = src.toLowerCase().indexOf('</kbd>', i + 5);
+          if (closeKbd !== -1) {
+            const innerKbd = src.slice(i + 5, closeKbd);
+            if (innerKbd.indexOf('<') === -1 && innerKbd.indexOf('\n') === -1) {
+              nodes.push({ type: 'html', value: '<kbd>' + escapeHtml(innerKbd) + '</kbd>' });
+              i = closeKbd + 6;
+              continue;
+            }
+          }
+        }
         const closeIdx = src.indexOf('>', i + 1);
         if (closeIdx !== -1) {
           const inside = src.slice(i + 1, closeIdx);
@@ -997,6 +1390,25 @@
         continue;
       }
 
+      // 4b. Obsidian Embed: ![[Target]] or ![[Target|Alias]]
+      if (features.wikilinks && ch === '!' && src[i + 1] === '[' && src[i + 2] === '[') {
+        const closeWiki = src.indexOf(']]', i + 3);
+        if (closeWiki !== -1 && src.slice(i + 3, closeWiki).indexOf('\n') === -1) {
+          const inside = src.slice(i + 3, closeWiki).trim();
+          const pipeIdx = inside.indexOf('|');
+          const target = (pipeIdx !== -1 ? inside.slice(0, pipeIdx) : inside).trim();
+          const alias = (pipeIdx !== -1 ? inside.slice(pipeIdx + 1) : target).trim();
+          if (target) {
+            nodes.push({
+              type: 'html',
+              value: '<span class="wiki-embed" data-embed="' + escapeHtml(target) + '">\uD83D\uDCCE ' + escapeHtml(alias) + '</span>'
+            });
+            i = closeWiki + 2;
+            continue;
+          }
+        }
+      }
+
       // 5. Image: ![alt](dest "title")
       if (ch === '!' && i + 1 < len && src[i + 1] === '[') {
         const closeBracket = findClosingBracket(src, i + 1);
@@ -1020,6 +1432,48 @@
         continue;
       }
 
+      // 5b. Obsidian Wikilink: [[Page]] or [[Page|Alias]]
+      if (features.wikilinks && ch === '[' && src[i + 1] === '[') {
+        const closeWiki = src.indexOf(']]', i + 2);
+        if (closeWiki !== -1 && src.slice(i + 2, closeWiki).indexOf('\n') === -1) {
+          const inside = src.slice(i + 2, closeWiki).trim();
+          const pipeIdx = inside.indexOf('|');
+          const target = (pipeIdx !== -1 ? inside.slice(0, pipeIdx) : inside).trim();
+          const alias = (pipeIdx !== -1 ? inside.slice(pipeIdx + 1) : target).trim();
+          if (target) {
+            nodes.push({
+              type: 'html',
+              value: '<a class="wikilink" href="#wiki-' + escapeHtml(slugifyId(target)) + '" data-wikilink="' + escapeHtml(target) + '">' + escapeHtml(alias) + '</a>'
+            });
+            i = closeWiki + 2;
+            continue;
+          }
+        }
+      }
+
+      // 5c. Footnote reference: [^id]
+      if (features.footnotes && ctx && ctx.footnotes && ch === '[' && src[i + 1] === '^') {
+        const closeFn = src.indexOf(']', i + 2);
+        if (closeFn !== -1) {
+          const fnId = src.slice(i + 2, closeFn);
+          if (fnId && !/\s/.test(fnId) && ctx.footnotes.has(fnId)) {
+            let num = ctx.footnoteNumbers.get(fnId);
+            if (!num) {
+              num = ctx.usedFootnotes.length + 1;
+              ctx.footnoteNumbers.set(fnId, num);
+              ctx.usedFootnotes.push(fnId);
+            }
+            const safeId = slugifyId(fnId);
+            nodes.push({
+              type: 'html',
+              value: '<sup class="footnote-ref"><a href="#fn-' + escapeHtml(safeId) + '" id="fnref-' + escapeHtml(safeId) + '">[' + num + ']</a></sup>'
+            });
+            i = closeFn + 1;
+            continue;
+          }
+        }
+      }
+
       // 6. Link: [text](dest "title")
       if (ch === '[') {
         const closeBracket = findClosingBracket(src, i);
@@ -1031,7 +1485,7 @@
             const titleAttr = parsed.title !== null ? ' title="' + escapeHtml(parsed.title) + '"' : '';
             nodes.push({
               type: 'html',
-              value: '<a href="' + escapeHtml(href) + '"' + titleAttr + ' target="_blank" rel="noopener noreferrer">' + parseInline(labelRaw) + '</a>'
+              value: '<a href="' + escapeHtml(href) + '"' + titleAttr + ' target="_blank" rel="noopener noreferrer">' + parseInline(labelRaw, ctx) + '</a>'
             });
             i = parsed.endIndex;
             continue;
@@ -1042,7 +1496,47 @@
         continue;
       }
 
-      // 7. Delimiters: *, _, ~~
+      // 6b. Highlight ==mark== (Extended / Obsidian)
+      if (features.highlight && ch === '=' && src[i + 1] === '=') {
+        const closeMark = src.indexOf('==', i + 2);
+        if (closeMark !== -1 && closeMark > i + 2 && src.slice(i + 2, closeMark).indexOf('\n') === -1) {
+          const inner = src.slice(i + 2, closeMark);
+          nodes.push({ type: 'html', value: '<mark>' + parseInline(inner, ctx) + '</mark>' });
+          i = closeMark + 2;
+          continue;
+        }
+        nodes.push({ type: 'html', value: '==' });
+        i += 2;
+        continue;
+      }
+
+      // 6c. Superscript ^text^ (Extended)
+      if (features.supSub && ch === '^' && i + 1 < len && !/\s/.test(src[i + 1])) {
+        const closeSup = src.indexOf('^', i + 1);
+        if (closeSup !== -1 && closeSup > i + 1) {
+          const inner = src.slice(i + 1, closeSup);
+          if (!/[\s\n]/.test(inner)) {
+            nodes.push({ type: 'html', value: '<sup>' + escapeHtml(inner) + '</sup>' });
+            i = closeSup + 1;
+            continue;
+          }
+        }
+        nodes.push({ type: 'html', value: '^' });
+        ++i;
+        continue;
+      }
+
+      // 6d. Obsidian inline #tag
+      if (features.tags && ch === '#' && (i === 0 || /[\s(]/.test(src[i - 1]))) {
+        const tm = /^#([A-Za-z][A-Za-z0-9_\/-]*)/.exec(src.slice(i));
+        if (tm) {
+          nodes.push({ type: 'html', value: '<span class="md-tag">#' + escapeHtml(tm[1]) + '</span>' });
+          i += tm[0].length;
+          continue;
+        }
+      }
+
+      // 7. Delimiters: *, _, ~~, ~sub~
       if (ch === '*' || ch === '_') {
         let run = 1;
         while (i + run < len && src[i + run] === ch)
@@ -1067,27 +1561,43 @@
         continue;
       }
 
-      if (ch === '~' && i + 1 < len && src[i + 1] === '~') {
-        let run = 2;
-        while (i + run < len && src[i + run] === '~')
-          ++run;
-        if (run === 2) {
-          const before = i > 0 ? src[i - 1] : '';
-          const after = i + run < len ? src[i + run] : '';
-          const beforeWs = isWhitespaceChar(before);
-          const afterWs = isWhitespaceChar(after);
-          const beforePunct = isPunctChar(before);
-          const afterPunct = isPunctChar(after);
-          const leftFlanking = !afterWs && (!afterPunct || beforeWs || beforePunct);
-          const rightFlanking = !beforeWs && (!beforePunct || afterWs || afterPunct);
-          if (leftFlanking || rightFlanking) {
-            nodes.push({ type: 'delim', ch: '~', count: 2, origCount: 2, canOpen: leftFlanking, canClose: rightFlanking });
-            i += 2;
-            continue;
+      if (ch === '~') {
+        if (features.strikethrough && i + 1 < len && src[i + 1] === '~') {
+          let run = 2;
+          while (i + run < len && src[i + run] === '~')
+            ++run;
+          if (run === 2) {
+            const before = i > 0 ? src[i - 1] : '';
+            const after = i + run < len ? src[i + run] : '';
+            const beforeWs = isWhitespaceChar(before);
+            const afterWs = isWhitespaceChar(after);
+            const beforePunct = isPunctChar(before);
+            const afterPunct = isPunctChar(after);
+            const leftFlanking = !afterWs && (!afterPunct || beforeWs || beforePunct);
+            const rightFlanking = !beforeWs && (!beforePunct || afterWs || afterPunct);
+            if (leftFlanking || rightFlanking) {
+              nodes.push({ type: 'delim', ch: '~', count: 2, origCount: 2, canOpen: leftFlanking, canClose: rightFlanking });
+              i += 2;
+              continue;
+            }
+          }
+          nodes.push({ type: 'html', value: '~'.repeat(run) });
+          i += run;
+          continue;
+        }
+        if (features.supSub && i + 1 < len && src[i + 1] !== '~' && !/\s/.test(src[i + 1])) {
+          const closeSub = src.indexOf('~', i + 1);
+          if (closeSub !== -1 && closeSub > i + 1 && src[closeSub + 1] !== '~') {
+            const inner = src.slice(i + 1, closeSub);
+            if (!/[\s\n]/.test(inner)) {
+              nodes.push({ type: 'html', value: '<sub>' + escapeHtml(inner) + '</sub>' });
+              i = closeSub + 1;
+              continue;
+            }
           }
         }
-        nodes.push({ type: 'html', value: '~'.repeat(run) });
-        i += run;
+        nodes.push({ type: 'html', value: '~' });
+        ++i;
         continue;
       }
 
@@ -1095,7 +1605,14 @@
       let j = i + 1;
       while (j < len) {
         const c = src[j];
-        if (c === '\\' || c === '\n' || c === '`' || c === '<' || c === '!' || c === '[' || c === '*' || c === '_' || c === '~')
+        if (
+          c === '\\' || c === '\n' || c === '`' || c === '<' || c === '!' ||
+          c === '[' || c === '*' || c === '_' || c === '~' ||
+          (features.math && c === '$') ||
+          (features.highlight && c === '=') ||
+          (features.supSub && c === '^') ||
+          (features.tags && c === '#')
+        )
           break;
         ++j;
       }
@@ -1170,18 +1687,63 @@
     return out;
   }
 
-  function markdownToHtml(md) {
+  function markdownToHtml(md, options) {
     if (!md)
       return '';
+    const opts = typeof options === 'string' ? { flavor: options } : (options || {});
+    const features = getFlavorFeatures(opts.flavor);
     const normalized = String(md).replace(/\r\n?/g, '\n');
-    const lines = normalized.split('\n');
-    return parseBlocks(lines).join('\n');
+    let lines = normalized.split('\n');
+    const prefixBlocks = [];
+
+    if (features.frontMatter) {
+      const fm = parseFrontMatter(lines);
+      if (fm) {
+        prefixBlocks.push(fm.html);
+        lines = lines.slice(fm.nextIndex);
+      }
+    }
+
+    let footnotes = null;
+    if (features.footnotes) {
+      const extracted = extractFootnotes(lines);
+      lines = extracted.lines;
+      footnotes = extracted.defs;
+    }
+
+    const mermaidRenderer = opts.mermaidRenderer || (global && global.SZ && global.SZ.MermaidRenderer) || null;
+    const ctx = {
+      features,
+      footnotes,
+      footnoteNumbers: new Map(),
+      usedFootnotes: [],
+      mermaidRenderer
+    };
+
+    const blocks = prefixBlocks.concat(parseBlocks(lines, ctx));
+
+    if (features.footnotes && ctx.usedFootnotes.length > 0) {
+      let fnHtml = '<section class="footnotes"><hr><ol>';
+      for (let idx = 0; idx < ctx.usedFootnotes.length; ++idx) {
+        const id = ctx.usedFootnotes[idx];
+        const safeId = slugifyId(id);
+        const body = footnotes.get(id) || '';
+        fnHtml += '<li id="fn-' + escapeHtml(safeId) + '">' + parseInline(body, ctx) +
+          ' <a class="footnote-backref" href="#fnref-' + escapeHtml(safeId) + '">\u21A9</a></li>';
+      }
+      fnHtml += '</ol></section>';
+      blocks.push(fnHtml);
+    }
+
+    return blocks.join('\n');
   }
 
   const api = {
     markdownToHtml,
     safeUrl,
-    highlightCode
+    highlightCode,
+    FLAVORS: FLAVOR_PRESETS,
+    getFlavorFeatures
   };
 
   if (typeof global !== 'undefined') {

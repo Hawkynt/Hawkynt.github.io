@@ -8,10 +8,19 @@
   // -----------------------------------------------------------------------
   let currentFilePath = null;
   let currentFileName = 'Untitled';
+  let currentFlavor = 'gfm';
+  let activeMermaidType = 'flowchart';
   let dirty = false;
   let savedContent = '';
   let updateTimer = null;
   const UPDATE_DELAY = 300;
+
+  const FLAVOR_META = {
+    commonmark: { label: 'CommonMark', hint: 'Core headings, lists, links & code' },
+    gfm: { label: 'GitHub (GFM)', hint: 'Tables, Tasks, Alerts, Footnotes' },
+    extended: { label: 'Extended', hint: 'GFM + Mark, Sup/Sub, Defs, Math, YAML' },
+    obsidian: { label: 'Obsidian / Wiki', hint: 'GFM + [[Links]], #Tags, Callouts, Math' }
+  };
 
   const source = document.getElementById('source');
   const preview = document.getElementById('preview');
@@ -62,7 +71,197 @@
   }
 
   function markdownToHtml(md) {
-    return SZ.MarkdownParser.markdownToHtml(md);
+    return SZ.MarkdownParser.markdownToHtml(md, {
+      flavor: currentFlavor,
+      mermaidRenderer: SZ.MermaidRenderer || null
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Markdown flavor state & flavor-aware ribbon groups
+  // -----------------------------------------------------------------------
+  const rbFlavor = document.getElementById('rb-flavor');
+  const rbFlavorHint = document.getElementById('rb-flavor-hint');
+  const statusFlavor = document.getElementById('status-flavor');
+
+  function setFlavor(flavor) {
+    const key = FLAVOR_META[flavor] ? flavor : 'gfm';
+    currentFlavor = key;
+    const meta = FLAVOR_META[key];
+    if (rbFlavor && rbFlavor.value !== key)
+      rbFlavor.value = key;
+    if (rbFlavorHint)
+      rbFlavorHint.textContent = meta.hint;
+    if (statusFlavor)
+      statusFlavor.textContent = 'Flavor: ' + meta.label;
+
+    const flavorEls = document.querySelectorAll('[data-flavors]');
+    for (let i = 0; i < flavorEls.length; ++i) {
+      const el = flavorEls[i];
+      const allowed = String(el.getAttribute('data-flavors') || '').split(',').map(s => s.trim());
+      if (el.classList)
+        el.classList.toggle('flavor-hidden', allowed.indexOf(key) === -1);
+    }
+
+    renderPreview();
+  }
+
+  if (rbFlavor && typeof rbFlavor.addEventListener === 'function') {
+    rbFlavor.addEventListener('change', () => setFlavor(rbFlavor.value));
+  }
+
+  // -----------------------------------------------------------------------
+  // Mermaid 35-group catalog & context-aware Diagram Tools ribbon
+  // -----------------------------------------------------------------------
+  const rbMermaidDiagram = document.getElementById('rb-mermaid-diagram');
+  const rbMermaidHint = document.getElementById('rb-mermaid-hint');
+  const mmContextTools = document.getElementById('mm-context-tools');
+  const mmContextLabel = document.getElementById('mm-context-label');
+
+  function populateMermaidRibbon() {
+    const catalog = SZ.MermaidCatalog;
+    if (!catalog || typeof document.createElement !== 'function')
+      return;
+
+    if (rbMermaidDiagram && rbMermaidDiagram.appendChild) {
+      rbMermaidDiagram.innerHTML = '';
+      for (let ci = 0; ci < catalog.CATEGORIES.length; ++ci) {
+        const cat = catalog.CATEGORIES[ci];
+        const og = document.createElement('optgroup');
+        og.label = cat.label;
+        const items = catalog.DIAGRAMS.filter(d => d.group === cat.id);
+        for (let i = 0; i < items.length; ++i) {
+          const opt = document.createElement('option');
+          opt.value = items[i].id;
+          opt.textContent = items[i].icon + ' ' + items[i].title;
+          og.appendChild(opt);
+        }
+        rbMermaidDiagram.appendChild(og);
+      }
+      rbMermaidDiagram.addEventListener('change', () => setActiveMermaidType(rbMermaidDiagram.value, false));
+    }
+
+    // Populate the 5 categorized gallery groups (35 total buttons, 2 rows per column)
+    for (let ci = 0; ci < catalog.CATEGORIES.length; ++ci) {
+      const cat = catalog.CATEGORIES[ci];
+      const host = document.getElementById('mm-gallery-' + cat.id);
+      if (!host || !host.appendChild)
+        continue;
+      host.innerHTML = '';
+      const items = catalog.DIAGRAMS.filter(d => d.group === cat.id);
+      for (let i = 0; i < items.length; i += 2) {
+        const stack = document.createElement('div');
+        stack.className = 'rb-stack';
+        for (let k = i; k < Math.min(i + 2, items.length); ++k) {
+          const d = items[k];
+          const btn = document.createElement('button');
+          btn.className = 'rb-btn rb-btn-sm rb-btn-mm';
+          const action = 'mermaid-tpl:' + d.id;
+          btn.setAttribute('data-action', action);
+          btn.setAttribute('data-mermaid-id', d.id);
+          btn.title = 'Insert ' + d.title + ' template';
+          btn.innerHTML = '<span class="rb-icon">' + d.icon + '</span><span class="rb-label">' + d.label + '</span>';
+          btn.addEventListener('click', () => handleAction(action));
+          stack.appendChild(btn);
+        }
+        host.appendChild(stack);
+      }
+    }
+
+    setActiveMermaidType(activeMermaidType, false);
+  }
+
+  function setActiveMermaidType(typeId, fromCursor) {
+    const catalog = SZ.MermaidCatalog;
+    if (!catalog)
+      return;
+    const diagram = catalog.getDiagram(typeId);
+    activeMermaidType = diagram.id;
+    if (rbMermaidDiagram && rbMermaidDiagram.value !== diagram.id)
+      rbMermaidDiagram.value = diagram.id;
+    if (rbMermaidHint)
+      rbMermaidHint.textContent = (fromCursor ? 'Auto-detected: ' : 'Selected: ') + diagram.title;
+    if (mmContextLabel)
+      mmContextLabel.textContent = diagram.label + ' Tools';
+
+    if (mmContextTools && typeof document.createElement === 'function' && mmContextTools.appendChild) {
+      mmContextTools.innerHTML = '';
+      const tools = diagram.tools || [];
+      const half = Math.ceil(tools.length / 2);
+      const stack = document.createElement('div');
+      stack.className = 'rb-stack';
+      for (let rowIdx = 0; rowIdx < 2; ++rowIdx) {
+        const slice = rowIdx === 0 ? tools.slice(0, half) : tools.slice(half);
+        if (slice.length === 0)
+          continue;
+        const row = document.createElement('div');
+        row.className = 'rb-row';
+        for (let ti = 0; ti < slice.length; ++ti) {
+          const tool = slice[ti];
+          const idx = rowIdx === 0 ? ti : (half + ti);
+          const btn = document.createElement('button');
+          btn.className = 'rb-btn rb-fmt';
+          const action = 'mermaid-tool:' + diagram.id + ':' + idx;
+          btn.setAttribute('data-action', action);
+          btn.title = tool.title;
+          btn.textContent = tool.icon + ' ' + tool.label;
+          btn.addEventListener('click', () => handleAction(action));
+          row.appendChild(btn);
+        }
+        stack.appendChild(row);
+      }
+      mmContextTools.appendChild(stack);
+    }
+
+    const galleryBtns = document.querySelectorAll('#ribbon-mermaid .rb-btn-mm[data-mermaid-id]');
+    for (let i = 0; i < galleryBtns.length; ++i) {
+      const b = galleryBtns[i];
+      if (b.classList)
+        b.classList.toggle('mm-active-tpl', b.getAttribute('data-mermaid-id') === diagram.id);
+    }
+  }
+
+  function detectMermaidAtCursor() {
+    if (!SZ.MermaidRenderer || !SZ.MermaidCatalog)
+      return;
+    const text = source.value || '';
+    const pos = source.selectionStart || 0;
+    const lines = text.split('\n');
+    let offset = 0;
+    let curLine = 0;
+    for (let i = 0; i < lines.length; ++i) {
+      const next = offset + lines[i].length + 1;
+      if (pos <= next) {
+        curLine = i;
+        break;
+      }
+      offset = next;
+    }
+    let openLine = -1;
+    let fenceChar = '';
+    for (let i = curLine; i >= 0; --i) {
+      const t = lines[i].trim();
+      const openM = /^(`{3,}|~{3,})[ \t]*mermaid\b/i.exec(t);
+      if (openM) {
+        openLine = i;
+        fenceChar = openM[1][0];
+        break;
+      }
+      if (/^(?:`{3,}|~{3,})[ \t]*$/.test(t) && i < curLine)
+        return;
+    }
+    if (openLine === -1)
+      return;
+    const bodyLines = [];
+    for (let i = openLine + 1; i < lines.length; ++i) {
+      const t = lines[i].trim();
+      if ((fenceChar === '`' && /^`{3,}[ \t]*$/.test(t)) || (fenceChar === '~' && /^~{3,}[ \t]*$/.test(t)))
+        break;
+      bodyLines.push(lines[i]);
+    }
+    const detected = SZ.MermaidRenderer.detectDiagramType(bodyLines.join('\n'));
+    if (detected && detected !== activeMermaidType)
+      setActiveMermaidType(detected, true);
   }
 
   // -----------------------------------------------------------------------
@@ -111,11 +310,86 @@
       case 'insert-table':
         insertBlock('| Header 1 | Header 2 | Header 3 |\n| --- | --- | --- |\n| Cell 1 | Cell 2 | Cell 3 |');
         break;
+      case 'insert-footnote':
+        insertBlock('Referenced statement[^1].\n\n[^1]: Footnote explanation.');
+        break;
+      case 'insert-details':
+        insertBlock('<details>\n<summary>Click to expand</summary>\n\nHidden details content.\n</details>');
+        break;
+      case 'insert-kbd':
+        wrapSelection('<kbd>', '</kbd>', 'Ctrl+S');
+        break;
+      case 'insert-alert-note':
+        insertBlock('> [!NOTE]\n> Useful information that users should know.');
+        break;
+      case 'insert-alert-tip':
+        insertBlock('> [!TIP]\n> Helpful advice for doing things better.');
+        break;
+      case 'insert-alert-important':
+        insertBlock('> [!IMPORTANT]\n> Key information users need to succeed.');
+        break;
+      case 'insert-alert-warning':
+        insertBlock('> [!WARNING]\n> Urgent info requiring immediate user attention.');
+        break;
+      case 'insert-alert-caution':
+        insertBlock('> [!CAUTION]\n> Advises about risks or negative outcomes.');
+        break;
+      case 'insert-highlight':
+        wrapSelection('==', '==', 'highlighted');
+        break;
+      case 'insert-superscript':
+        wrapSelection('^', '^', '2');
+        break;
+      case 'insert-subscript':
+        wrapSelection('~', '~', '2');
+        break;
+      case 'insert-deflist':
+        insertBlock('Term\n: Definition of the term.');
+        break;
+      case 'insert-math-inline':
+        wrapSelection('$', '$', 'E = mc^2');
+        break;
+      case 'insert-math-block':
+        insertBlock('$$\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n$$');
+        break;
+      case 'insert-frontmatter':
+        insertBlock('---\ntitle: Document Title\nauthor: Author\ntags: [notes, draft]\n---');
+        break;
+      case 'insert-wikilink':
+        wrapSelection('[[', ']]', 'Page Name');
+        break;
+      case 'insert-embed':
+        wrapSelection('![[', ']]', 'Embedded Note');
+        break;
+      case 'insert-callout':
+        insertBlock('> [!info] Callout Title\n> Details inside this Obsidian callout.');
+        break;
+      case 'insert-tag':
+        insertAtCursor('#topic');
+        break;
+      case 'mermaid-insert-selected':
+        if (SZ.MermaidCatalog)
+          insertBlock(SZ.MermaidCatalog.getDiagram(activeMermaidType).template);
+        break;
       case 'print': window.print(); break;
       case 'export-html': doExportHtml(); break;
       case 'zoom-in': doZoom(10); break;
       case 'zoom-out': doZoom(-10); break;
       case 'about': SZ.Dialog.show('dlg-about'); break;
+      default:
+        if (action && action.startsWith('mermaid-tpl:') && SZ.MermaidCatalog) {
+          const id = action.slice('mermaid-tpl:'.length);
+          const diag = SZ.MermaidCatalog.getDiagram(id);
+          setActiveMermaidType(diag.id, false);
+          insertBlock(diag.template);
+        } else if (action && action.startsWith('mermaid-tool:') && SZ.MermaidCatalog) {
+          const parts = action.slice('mermaid-tool:'.length).split(':');
+          const diag = SZ.MermaidCatalog.getDiagram(parts[0]);
+          const tool = diag.tools && diag.tools[parseInt(parts[1], 10)];
+          if (tool)
+            insertAtCursor(tool.snippet);
+        }
+        break;
     }
   }
 
@@ -129,9 +403,21 @@
   // Export as HTML
   // -----------------------------------------------------------------------
   function doExportHtml() {
+    const exportCss =
+      'body{font-family:Segoe UI,Tahoma,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;line-height:1.55;color:#1e293b}' +
+      'table{border-collapse:collapse;margin:8px 0}th,td{border:1px solid #cbd5e1;padding:6px 10px}th{background:#f1f5f9}' +
+      'pre,code{font-family:Consolas,monospace;background:#f1f5f9;border-radius:3px}pre{padding:10px;overflow-x:auto}code{padding:1px 4px}pre code{padding:0}' +
+      'mark{background:#fef08a;padding:0 3px}kbd{border:1px solid #94a3b8;border-bottom-width:2px;border-radius:3px;padding:1px 5px;font-size:0.85em}' +
+      '.md-callout{border-left:4px solid #2563eb;background:#eff6ff;padding:8px 12px;margin:10px 0}.md-callout-title{font-weight:700;margin-bottom:4px}' +
+      '.md-callout-tip{border-left-color:#16a34a;background:#f0fdf4}.md-callout-important{border-left-color:#7c3aed;background:#f5f3ff}' +
+      '.md-callout-warning{border-left-color:#d97706;background:#fffbeb}.md-callout-caution{border-left-color:#dc2626;background:#fef2f2}' +
+      '.frontmatter-card{border:1px solid #cbd5e1;border-radius:4px;margin-bottom:14px}.frontmatter-header{background:#f1f5f9;padding:4px 8px;font-weight:700}' +
+      '.frontmatter-list{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;padding:6px 8px}.md-math-block{text-align:center;background:#f8fafc;padding:10px;border:1px solid #cbd5e1}' +
+      '.wikilink{color:#7c3aed;text-decoration:none;border-bottom:1px dashed #7c3aed}.md-tag{background:#dbeafe;color:#1d4ed8;border-radius:10px;padding:0 6px;font-size:0.85em}' +
+      '.mermaid-diagram{text-align:center;margin:12px 0}.mermaid-svg{max-width:100%;height:auto}';
     const html = '<!DOCTYPE html>\n<html>\n<head><meta charset="UTF-8"><title>' +
       currentFileName.replace(/\.[^.]+$/, '') +
-      '</title></head>\n<body>\n' + markdownToHtml(source.value) + '\n</body>\n</html>';
+      '</title><style>' + exportCss + '</style></head>\n<body>\n' + markdownToHtml(source.value) + '\n</body>\n</html>';
     const blob = new Blob([html], { type: 'text/html' });
     const name = (currentFileName.replace(/\.[^.]+$/, '') || 'Untitled') + '.html';
     ComDlg32.ExportFile(blob, name);
@@ -459,8 +745,13 @@
     statusWords.textContent = 'Words: ' + wordCount;
   }
 
-  source.addEventListener('click', updateStatusBar);
-  source.addEventListener('keyup', updateStatusBar);
+  function onCursorActivity() {
+    updateStatusBar();
+    detectMermaidAtCursor();
+  }
+
+  source.addEventListener('click', onCursorActivity);
+  source.addEventListener('keyup', onCursorActivity);
 
   // -----------------------------------------------------------------------
   // Keyboard shortcuts
@@ -529,6 +820,8 @@
   // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
+  populateMermaidRibbon();
+  setFlavor(currentFlavor);
   const cmd = Kernel32.GetCommandLine();
   if (cmd.path)
     loadFile(cmd.path);

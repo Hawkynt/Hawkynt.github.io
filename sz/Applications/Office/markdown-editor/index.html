@@ -46,6 +46,7 @@
     <button class="ribbon-file-btn" id="ribbon-file-btn">File</button>
     <button class="ribbon-tab active" data-tab="home">Home</button>
     <button class="ribbon-tab" data-tab="insert">Insert</button>
+    <button class="ribbon-tab" data-tab="mermaid">Mermaid</button>
     <button class="ribbon-tab" data-tab="view">View</button>
   </div>
 </div>
@@ -94,17 +95,34 @@
   <div class="ribbon-group">
     <div class="ribbon-group-content">
       <div class="rb-stack">
+        <select class="rb-select rb-flavor-select" id="rb-flavor" title="Select Markdown Flavor">
+          <option value="commonmark">CommonMark</option>
+          <option value="gfm" selected>GitHub (GFM)</option>
+          <option value="extended">Extended</option>
+          <option value="obsidian">Obsidian / Wiki</option>
+        </select>
+        <div class="rb-flavor-hint" id="rb-flavor-hint">Tables, Tasks, Alerts, Footnotes</div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Flavor</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
         <div class="rb-row">
           <button class="rb-btn rb-fmt" data-action="insert-heading" title="Heading">H</button>
           <button class="rb-btn rb-fmt" data-action="insert-bold" title="Bold (Ctrl+B)"><b>B</b></button>
           <button class="rb-btn rb-fmt" data-action="insert-italic" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button class="rb-btn rb-fmt" data-action="insert-strikethrough" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
+          <button class="rb-btn rb-fmt" data-action="insert-strikethrough" data-flavors="gfm,extended,obsidian" title="Strikethrough (Ctrl+Shift+X)"><s>S</s></button>
           <button class="rb-btn rb-fmt" data-action="insert-code" title="Inline Code (Ctrl+E)">&lt;/&gt;</button>
         </div>
         <div class="rb-row">
           <button class="rb-btn rb-fmt" data-action="insert-list" title="Bullet List">&#8226; List</button>
           <button class="rb-btn rb-fmt" data-action="insert-olist" title="Numbered List">1. List</button>
-          <button class="rb-btn rb-fmt" data-action="insert-task-list" title="Task List">&#9745; Task</button>
+          <button class="rb-btn rb-fmt" data-action="insert-task-list" data-flavors="gfm,extended,obsidian" title="Task List">&#9745; Task</button>
         </div>
       </div>
     </div>
@@ -119,7 +137,7 @@
         <div class="rb-row">
           <button class="rb-btn rb-fmt" data-action="insert-link" title="Hyperlink (Ctrl+K)">&#128279; Link</button>
           <button class="rb-btn rb-fmt" data-action="insert-image" title="Image">&#128247; Image</button>
-          <button class="rb-btn rb-fmt" data-action="insert-table" title="Table">&#9638; Table</button>
+          <button class="rb-btn rb-fmt" data-action="insert-table" data-flavors="gfm,extended,obsidian" title="Table">&#9638; Table</button>
         </div>
         <div class="rb-row">
           <button class="rb-btn rb-fmt" data-action="insert-blockquote" title="Blockquote">&gt; Quote</button>
@@ -129,6 +147,86 @@
       </div>
     </div>
     <div class="ribbon-group-label">Insert</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="gfm,extended,obsidian"></div>
+
+  <div class="ribbon-group ribbon-group-gfm" data-flavors="gfm,extended,obsidian" data-flavor-group="gfm-extras">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <button class="rb-btn rb-btn-sm" data-action="insert-footnote" title="Insert Footnote">
+          <span class="rb-icon">[^]</span><span class="rb-label">Footnote</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-details" title="Collapsible Details Block">
+          <span class="rb-icon">&#9656;</span><span class="rb-label">Details</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-kbd" title="Keyboard Key &lt;kbd&gt;">
+          <span class="rb-icon">&#9000;</span><span class="rb-label">Key &lt;kbd&gt;</span>
+        </button>
+      </div>
+    </div>
+    <div class="ribbon-group-label">GFM Extras</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="gfm"></div>
+
+  <div class="ribbon-group ribbon-group-alerts" data-flavors="gfm" data-flavor-group="gfm-alerts">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt rb-alert-note" data-action="insert-alert-note" title="GitHub [!NOTE] Alert">&#8505;&#65039; Note</button>
+          <button class="rb-btn rb-fmt rb-alert-tip" data-action="insert-alert-tip" title="GitHub [!TIP] Alert">&#128161; Tip</button>
+          <button class="rb-btn rb-fmt rb-alert-important" data-action="insert-alert-important" title="GitHub [!IMPORTANT] Alert">&#10071; Important</button>
+        </div>
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt rb-alert-warning" data-action="insert-alert-warning" title="GitHub [!WARNING] Alert">&#9888;&#65039; Warning</button>
+          <button class="rb-btn rb-fmt rb-alert-caution" data-action="insert-alert-caution" title="GitHub [!CAUTION] Alert">&#128721; Caution</button>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">GitHub Alerts</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="extended"></div>
+
+  <div class="ribbon-group ribbon-group-extended" data-flavors="extended" data-flavor-group="extended">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-highlight" title="Highlight ==text==">==Mark==</button>
+          <button class="rb-btn rb-fmt" data-action="insert-superscript" title="Superscript ^text^">x&#178; Sup</button>
+          <button class="rb-btn rb-fmt" data-action="insert-subscript" title="Subscript ~text~">x&#8322; Sub</button>
+        </div>
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-deflist" title="Definition List">&#128214; Def List</button>
+          <button class="rb-btn rb-fmt" data-action="insert-math-inline" title="Inline Math $...$">&#8721; $Math$</button>
+          <button class="rb-btn rb-fmt" data-action="insert-math-block" title="Math Block $$...$$">&#8747; $$Block$$</button>
+          <button class="rb-btn rb-fmt" data-action="insert-frontmatter" title="YAML Front Matter">&#128196; YAML</button>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Extended Syntax</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="obsidian"></div>
+
+  <div class="ribbon-group ribbon-group-obsidian" data-flavors="obsidian" data-flavor-group="obsidian">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-wikilink" title="Wikilink [[Page]]">[[Wiki]]</button>
+          <button class="rb-btn rb-fmt" data-action="insert-embed" title="Embed ![[File]]">![[Embed]]</button>
+          <button class="rb-btn rb-fmt" data-action="insert-tag" title="Inline #tag">#Tag</button>
+          <button class="rb-btn rb-fmt" data-action="insert-highlight" title="Highlight ==text==">==Mark==</button>
+        </div>
+        <div class="rb-row">
+          <button class="rb-btn rb-fmt" data-action="insert-callout" title="Obsidian Callout">&gt; [!info] Callout</button>
+          <button class="rb-btn rb-fmt" data-action="insert-math-block" title="Math Block $$...$$">&#8747; Math</button>
+          <button class="rb-btn rb-fmt" data-action="insert-frontmatter" title="YAML Front Matter">&#128196; YAML</button>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Wiki &amp; Callouts</div>
   </div>
 
   <div class="ribbon-sep"></div>
@@ -170,7 +268,7 @@
         <button class="rb-btn rb-btn-sm" data-action="insert-olist" title="Numbered List">
           <span class="rb-icon">1.</span><span class="rb-label">Numbered List</span>
         </button>
-        <button class="rb-btn rb-btn-sm" data-action="insert-task-list" title="Task List">
+        <button class="rb-btn rb-btn-sm" data-action="insert-task-list" data-flavors="gfm,extended,obsidian" title="Task List">
           <span class="rb-icon">&#9745;</span><span class="rb-label">Task List</span>
         </button>
       </div>
@@ -194,12 +292,111 @@
         <button class="rb-btn rb-btn-sm" data-action="insert-hr" title="Horizontal Rule">
           <span class="rb-icon">&#8213;</span><span class="rb-label">Horizontal Rule</span>
         </button>
-        <button class="rb-btn rb-btn-sm" data-action="insert-table" title="Table">
+        <button class="rb-btn rb-btn-sm" data-action="insert-table" data-flavors="gfm,extended,obsidian" title="Table">
           <span class="rb-icon">&#9638;</span><span class="rb-label">Table</span>
         </button>
       </div>
     </div>
     <div class="ribbon-group-label">Blocks</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="gfm,extended,obsidian"></div>
+
+  <div class="ribbon-group" data-flavors="gfm,extended,obsidian">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <button class="rb-btn rb-btn-sm" data-action="insert-footnote" title="Footnote">
+          <span class="rb-icon">[^]</span><span class="rb-label">Footnote</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-details" title="Details Block">
+          <span class="rb-icon">&#9656;</span><span class="rb-label">Collapsible</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-kbd" title="Keyboard Key">
+          <span class="rb-icon">&#9000;</span><span class="rb-label">Key &lt;kbd&gt;</span>
+        </button>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Rich Elements</div>
+  </div>
+
+  <div class="ribbon-sep" data-flavors="extended,obsidian"></div>
+
+  <div class="ribbon-group" data-flavors="extended,obsidian">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <button class="rb-btn rb-btn-sm" data-action="insert-math-block" title="Math Block">
+          <span class="rb-icon">&#8747;</span><span class="rb-label">Math Block</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-frontmatter" title="YAML Front Matter">
+          <span class="rb-icon">&#128196;</span><span class="rb-label">Front Matter</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-deflist" data-flavors="extended" title="Definition List">
+          <span class="rb-icon">&#128214;</span><span class="rb-label">Definition List</span>
+        </button>
+        <button class="rb-btn rb-btn-sm" data-action="insert-callout" data-flavors="obsidian" title="Obsidian Callout">
+          <span class="rb-icon">&#8505;&#65039;</span><span class="rb-label">Callout</span>
+        </button>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Dialect Blocks</div>
+  </div>
+</div>
+
+<!-- Mermaid Tab -->
+<div class="ribbon-panel" data-panel="mermaid" id="ribbon-mermaid">
+  <div class="ribbon-group mm-group-selector" data-mermaid-group="selector">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <select class="rb-select rb-mermaid-select" id="rb-mermaid-diagram" title="Select Active Mermaid Diagram (auto-detects at cursor)"></select>
+          <button class="rb-btn rb-fmt rb-mm-insert" data-action="mermaid-insert-selected" title="Insert Selected Diagram Template">&#10133; Insert</button>
+        </div>
+        <div class="rb-flavor-hint" id="rb-mermaid-hint">35 official diagram types (auto-follows cursor)</div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Active Diagram</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-tools" id="mm-context-group" data-mermaid-group="tools">
+    <div class="ribbon-group-content" id="mm-context-tools"></div>
+    <div class="ribbon-group-label" id="mm-context-label">Flowchart Tools</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-core" data-mermaid-group="core">
+    <div class="ribbon-group-content" id="mm-gallery-core"></div>
+    <div class="ribbon-group-label">Core &amp; UML (7)</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-architecture" data-mermaid-group="architecture">
+    <div class="ribbon-group-content" id="mm-gallery-architecture"></div>
+    <div class="ribbon-group-label">Architecture &amp; Systems (6)</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-planning" data-mermaid-group="planning">
+    <div class="ribbon-group-content" id="mm-gallery-planning"></div>
+    <div class="ribbon-group-label">Planning &amp; Structure (7)</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-charts" data-mermaid-group="charts">
+    <div class="ribbon-group-content" id="mm-gallery-charts"></div>
+    <div class="ribbon-group-label">Charts &amp; Strategy (9)</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-grammars" data-mermaid-group="grammars">
+    <div class="ribbon-group-content" id="mm-gallery-grammars"></div>
+    <div class="ribbon-group-label">Grammars &amp; Data (6)</div>
   </div>
 </div>
 
@@ -246,6 +443,7 @@
 <div class="status-bar" id="status-bar">
   <span class="status-section" id="status-pos">Ln 1, Col 1</span>
   <span class="status-section" id="status-words">Words: 0</span>
+  <span class="status-section status-flavor" id="status-flavor" title="Active Markdown Flavor">Flavor: GitHub (GFM)</span>
   <span class="status-spacer"></span>
   <span id="status-zoom-ctrl"></span>
 </div>
@@ -294,7 +492,9 @@
 <li>Export rendered HTML to file</li>
 <li>Status bar with cursor position and word count</li>
 <li>Zoomable editor and preview from 25% to 300%</li>
-<li>Ribbon UI with Home, Insert, and View tabs</li>
+<li>Selectable Markdown flavors (CommonMark, GitHub GFM, Extended, Obsidian/Wiki) with flavor-aware ribbon groups</li>
+<li>Dedicated Mermaid Diagrams ribbon tab covering all 35 official diagram groups with context-aware builders and offline SVG preview</li>
+<li>Ribbon UI with Home, Insert, Mermaid, and View tabs</li>
 <li>Print support with Ctrl+P</li>
 </ul>
 </div>
@@ -303,6 +503,8 @@
 <script src="../../zoom-control.js?v=77bcb947"></script>
 <script src="../../shared/ribbon.js?v=ba8b291c"></script>
 <script src="../../shared/dialog.js?v=5f2ff829"></script>
+<script src="mermaid-renderer.js"></script>
+<script src="mermaid-catalog.js"></script>
 <script src="markdown-parser.js"></script>
 <script src="controller.js?v=cafdc017"></script>
 </body>
