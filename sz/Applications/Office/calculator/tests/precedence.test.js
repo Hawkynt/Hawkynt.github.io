@@ -53,7 +53,8 @@ function calculator() {
     },
     mode(mode) { menuAction('mode-' + mode); },
     display() { return document.getElementById('display').textContent; },
-    expr() { return document.getElementById('display-expr').textContent; }
+    expr() { return document.getElementById('display-expr').textContent; },
+    parenInd() { return document.getElementById('ind-paren').textContent; }
   };
 }
 
@@ -145,4 +146,69 @@ test('programmer bitwise and arithmetic precedence', () => {
   c.button('bitwise-binary', 'AND');
   c.keys('1=');
   assert.equal(c.display(), '5');
+});
+
+test('multiple, nested, and implicit-multiplication brackets work across all modes', () => {
+  for (const mode of ['standard', 'scientific', 'programmer']) {
+    const c = calculator();
+    c.mode(mode);
+
+    // (2+22)*3 = 72
+    c.keys('(2+22)*3=');
+    assert.equal(c.display(), '72', `${mode}: (2+22)*3`);
+    assert.equal(c.expr(), '(2 + 22) \u00D7 3 =');
+
+    // Multiple sibling bracket groups: (2+3)*(4+5) = 45
+    c.keys(['Escape', ...'(2+3)*(4+5)=']);
+    assert.equal(c.display(), '45', `${mode}: (2+3)*(4+5)`);
+
+    // Deeply nested brackets: (((1+2)*3)+4)*5 = 65
+    c.keys(['Escape', ...'(((1+2)*3)+4)*5=']);
+    assert.equal(c.display(), '65', `${mode}: (((1+2)*3)+4)*5`);
+
+    // Deep nested RHS: 2*(3+(4*(5+6))) = 94
+    c.keys(['Escape', ...'2*(3+(4*(5+6)))=']);
+    assert.equal(c.display(), '94', `${mode}: 2*(3+(4*(5+6)))`);
+
+    // Fully wrapped outer brackets finalize cleanly on =
+    c.keys(['Escape', ...'((2+3)*(4+5))=']);
+    assert.equal(c.display(), '45', `${mode}: ((2+3)*(4+5))`);
+    assert.equal(c.expr(), '((2 + 3) \u00D7 (4 + 5)) =');
+
+    // Implicit multiplication before ( and between )(
+    c.keys(['Escape', ...'2(3+4)=']);
+    assert.equal(c.display(), '14', `${mode}: 2(3+4)`);
+
+    c.keys(['Escape', ...'(2+3)(4+5)=']);
+    assert.equal(c.display(), '45', `${mode}: (2+3)(4+5)`);
+
+    c.keys(['Escape', ...'2+3(4+5)=']);
+    assert.equal(c.display(), '29', `${mode}: 2+3(4+5)`);
+
+    // Square bracket key aliases [ and ]
+    c.keys(['Escape', ...'[2+22]*3=']);
+    assert.equal(c.display(), '72', `${mode}: [2+22]*3`);
+
+    // Negative inside brackets: 2+(-3) = -1 (0xFFFFFFFF / 4294967295 in 32-bit programmer mode)
+    c.keys(['Escape', ...'2+(-3)=']);
+    assert.equal(c.display(), mode === 'programmer' ? '4294967295' : '-1', `${mode}: 2+(-3)`);
+  }
+
+  // LCD bracket nesting depth indicator updates live
+  const c = calculator();
+  c.keys('((');
+  assert.equal(c.parenInd(), '(2');
+  c.keys('1+2)');
+  assert.equal(c.parenInd(), '(1');
+  c.keys('*3)=');
+  assert.equal(c.parenInd(), '');
+  assert.equal(c.display(), '9');
+
+  // Standard mode keypad includes clickable ( and ) buttons
+  c.keys(['Escape']);
+  c.button('scientific', 'paren-open');
+  c.keys('2+22');
+  c.button('scientific', 'paren-close');
+  c.keys('*3=');
+  assert.equal(c.display(), '72');
 });

@@ -614,6 +614,10 @@ body.mode-programmer #button-area {
   grid-column: span 2;
 }
 
+.btn.span4 {
+  grid-column: span 4;
+}
+
 /* Keep empty keypad cells in the grid without rendering button chrome. */
 .keypad-spacer {
   visibility: hidden;

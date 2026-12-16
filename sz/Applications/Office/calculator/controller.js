@@ -5,6 +5,7 @@
   const display = document.getElementById('display');
   const displayExpr = document.getElementById('display-expr');
   const indMemory = document.getElementById('ind-memory');
+  const indParen = document.getElementById('ind-paren');
   const indAngle = document.getElementById('ind-angle');
   const indBase = document.getElementById('ind-base');
   const indWordSize = document.getElementById('ind-wordsize');
@@ -26,6 +27,7 @@
   let opStack = [];
   let exprTokens = [];
   let lastOperandExpr = null;
+  let hasTypedOperand = false;
   let waitingForOperand = false;
   let resetOnNextDigit = false;
   let memory = 0n;
@@ -123,6 +125,7 @@
     opStack = [];
     exprTokens = [];
     lastOperandExpr = null;
+    hasTypedOperand = false;
     expressionText = '';
     waitingForOperand = false;
     parenStack.length = 0;
@@ -212,6 +215,10 @@
       displayExpr.textContent = expressionText;
     if (indMemory)
       indMemory.classList.toggle('hidden', memory === 0 || memory === 0n);
+    if (indParen) {
+      indParen.classList.toggle('hidden', parenStack.length === 0);
+      indParen.textContent = parenStack.length > 0 ? '(' + parenStack.length : '';
+    }
     if (indAngle) {
       indAngle.classList.toggle('hidden', currentMode !== 'scientific');
       indAngle.textContent = angleUnit.toUpperCase();
@@ -307,6 +314,7 @@
     const signed = bigIntToSigned(big);
     setEntry(formatIntForBase(signed, currentBase));
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -477,6 +485,7 @@
     }
 
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
 
     if (currentValue === '0' && digit !== '0')
@@ -516,6 +525,7 @@
         expressionText = '';
       setEntry('0.');
       lastOperandExpr = null;
+      hasTypedOperand = true;
       waitingForOperand = false;
       resetOnNextDigit = false;
       updateDisplay();
@@ -523,6 +533,7 @@
     }
 
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
 
     if (!currentValue.includes('.'))
@@ -586,6 +597,7 @@
       if (reduced.value !== prevVal)
         setResult(reduced.value);
       expressionText = buildExpressionText();
+      hasTypedOperand = false;
       waitingForOperand = true;
       resetOnNextDigit = true;
       updateDisplay();
@@ -608,6 +620,7 @@
     if (reduced.value !== current)
       setResult(reduced.value);
     expressionText = buildExpressionText();
+    hasTypedOperand = false;
     waitingForOperand = true;
     resetOnNextDigit = true;
     updateDisplay();
@@ -617,8 +630,16 @@
     if (hasError)
       return;
 
-    if (opStack.length === 0 && parenStack.length === 0)
+    if (opStack.length === 0 && parenStack.length === 0) {
+      if (lastOperandExpr) {
+        expressionText = lastOperandExpr + ' =';
+        lastOperandExpr = null;
+        hasTypedOperand = false;
+        resetOnNextDigit = true;
+        updateDisplay();
+      }
       return;
+    }
 
     let val = parseCurrentValue();
     const rhsExpr = lastOperandExpr || formatDisplayOperand(val);
@@ -644,6 +665,7 @@
     opStack = [];
     exprTokens = [];
     lastOperandExpr = null;
+    hasTypedOperand = false;
     waitingForOperand = false;
     expressionText = finalExpr;
     setResult(val);
@@ -666,6 +688,7 @@
     }
     setEntry('0');
     lastOperandExpr = null;
+    hasTypedOperand = false;
     waitingForOperand = false;
     resetOnNextDigit = false;
     updateDisplay();
@@ -688,6 +711,7 @@
       return;
 
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
 
     if (currentMode === 'programmer') {
@@ -732,6 +756,7 @@
       setResult(current / 100);
 
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -749,6 +774,7 @@
 
     setResult(Math.sqrt(current));
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -766,6 +792,7 @@
 
     setResult(1 / current);
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -780,6 +807,7 @@
     }
     setResult(memory);
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -854,6 +882,7 @@
       case 'pi':
         setResult(Math.PI);
         lastOperandExpr = null;
+        hasTypedOperand = true;
         waitingForOperand = false;
         resetOnNextDigit = true;
         updateDisplay();
@@ -861,18 +890,23 @@
       case 'euler':
         setResult(Math.E);
         lastOperandExpr = null;
+        hasTypedOperand = true;
         waitingForOperand = false;
         resetOnNextDigit = true;
         updateDisplay();
         return;
       case 'paren-open':
+        if (hasTypedOperand)
+          handleOperator('*');
         parenStack.push({ valStack, opStack, exprTokens });
         valStack = [];
         opStack = [];
         exprTokens = [];
         lastOperandExpr = null;
+        hasTypedOperand = false;
+        waitingForOperand = false;
+        setEntry('0');
         expressionText = buildExpressionText();
-        waitingForOperand = true;
         resetOnNextDigit = true;
         updateDisplay();
         return;
@@ -889,6 +923,7 @@
         exprTokens = frame.exprTokens;
         lastOperandExpr = '(' + innerExpr + ')';
         setResult(reduced.value);
+        hasTypedOperand = true;
         waitingForOperand = false;
         resetOnNextDigit = true;
         expressionText = buildExpressionText(lastOperandExpr);
@@ -905,6 +940,7 @@
 
     setResult(result);
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -935,6 +971,7 @@
     const result = performBitwiseOp(op, current);
     setEntry(formatIntForBase(result, currentBase));
     lastOperandExpr = null;
+    hasTypedOperand = true;
     waitingForOperand = false;
     resetOnNextDigit = true;
     updateDisplay();
@@ -1069,30 +1106,33 @@
       { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
       { label: 'C', action: 'clear', cls: 'op clear-key' },
       { label: '\u00B1', action: 'negate', cls: 'op' },
-      // Row 3: 7 8 9 /
+      // Row 3: brackets + root/reciprocal
+      { label: '(', action: 'scientific', value: 'paren-open', cls: 'cat-paren' },
+      { label: ')', action: 'scientific', value: 'paren-close', cls: 'cat-paren' },
+      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
+      { label: '1/x', action: 'reciprocal', cls: 'op' },
+      // Row 4: 7 8 9 /
       { label: '7', action: 'digit', value: '7' },
       { label: '8', action: 'digit', value: '8' },
       { label: '9', action: 'digit', value: '9' },
       { label: '\u00F7', action: 'operator', value: '/', cls: 'op' },
-      // Row 4: 4 5 6 *
+      // Row 5: 4 5 6 *
       { label: '4', action: 'digit', value: '4' },
       { label: '5', action: 'digit', value: '5' },
       { label: '6', action: 'digit', value: '6' },
       { label: '\u00D7', action: 'operator', value: '*', cls: 'op' },
-      // Row 5: 1 2 3 -
+      // Row 6: 1 2 3 -
       { label: '1', action: 'digit', value: '1' },
       { label: '2', action: 'digit', value: '2' },
       { label: '3', action: 'digit', value: '3' },
       { label: '\u2212', action: 'operator', value: '-', cls: 'op' },
-      // Row 6: 0 . % +
+      // Row 7: 0 . % +
       { label: '0', action: 'digit', value: '0' },
       { label: '.', action: 'decimal' },
       { label: '%', action: 'percent', cls: 'op' },
       { label: '+', action: 'operator', value: '+', cls: 'op' },
-      // Row 7: sqrt 1/x = (span 2)
-      { label: '\u221A', action: 'sqrt', cls: 'sci cat-power' },
-      { label: '1/x', action: 'reciprocal', cls: 'op' },
-      { label: '=', action: 'equals', cls: 'equals', span: 2 },
+      // Row 8: = (full-width hardware enter bar)
+      { label: '=', action: 'equals', cls: 'equals', span: 4 },
     ];
   }
 
@@ -1433,10 +1473,10 @@
     } else if (key === 'F9') {
       e.preventDefault();
       handleNegate();
-    } else if (key === '(' && currentMode === 'scientific') {
+    } else if (key === '(' || key === '[') {
       e.preventDefault();
       handleScientific('paren-open');
-    } else if (key === ')' && currentMode === 'scientific') {
+    } else if (key === ')' || key === ']') {
       e.preventDefault();
       handleScientific('paren-close');
     }
