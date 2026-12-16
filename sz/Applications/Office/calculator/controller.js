@@ -3,6 +3,12 @@
 
   const MAX_DIGITS = 16;
   const display = document.getElementById('display');
+  const displayExpr = document.getElementById('display-expr');
+  const indMemory = document.getElementById('ind-memory');
+  const indAngle = document.getElementById('ind-angle');
+  const indBase = document.getElementById('ind-base');
+  const indWordSize = document.getElementById('ind-wordsize');
+  const indMode = document.getElementById('ind-mode');
   const buttonArea = document.getElementById('button-area');
   const baseDisplay = document.getElementById('base-display');
   const bitDisplayEl = document.getElementById('bit-display');
@@ -15,6 +21,7 @@
   let currentMode = 'standard';
   let currentValue = '0';
   let currentResult = null; // Unformatted result, or null while editing an entry.
+  let expressionText = '';
   let accumulator = null;
   let pendingOp = null;
   let resetOnNextDigit = false;
@@ -72,6 +79,91 @@
   }
 
   // -----------------------------------------------------------------------
+  // Theme luminance detection (keeps keycaps and LCD crisp in light & dark)
+  // -----------------------------------------------------------------------
+  const BASE_NAMES = { 16: 'HEX', 10: 'DEC', 8: 'OCT', 2: 'BIN' };
+  const WORD_NAMES = { 8: 'BYTE', 16: 'WORD', 32: 'DWORD', 64: 'QWORD' };
+  const MODE_SHORT = { standard: 'STD', scientific: 'SCI', programmer: 'PRG' };
+  const OP_SYMBOLS = {
+    '/': '\u00F7',
+    '*': '\u00D7',
+    '-': '\u2212',
+    '+': '+',
+    pow: '^',
+    yroot: 'y\u221A',
+    mod: 'mod'
+  };
+
+  function parseCssColor(str) {
+    if (!str) return null;
+    const s = str.trim();
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
+    if (rgb) return [+rgb[1], +rgb[2], +rgb[3]];
+    const hex6 = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s);
+    if (hex6) return [parseInt(hex6[1], 16), parseInt(hex6[2], 16), parseInt(hex6[3], 16)];
+    const hex3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(s);
+    if (hex3) return [parseInt(hex3[1] + hex3[1], 16), parseInt(hex3[2] + hex3[2], 16), parseInt(hex3[3] + hex3[3], 16)];
+    return null;
+  }
+
+  function relativeLuminance(rgb) {
+    const [r, g, b] = rgb.map(v => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function detectDarkTheme() {
+    if (SZ.Dlls && SZ.Dlls.GDI32 && SZ.Dlls.GDI32.GetSysColor && typeof COLOR_BTNFACE !== 'undefined' && document.getElementById('sz-theme')) {
+      const rgb = SZ.Dlls.GDI32.GetSysColor(COLOR_BTNFACE);
+      if (Array.isArray(rgb) && rgb.length >= 3)
+        return relativeLuminance(rgb) < 0.25;
+    }
+    if (typeof getComputedStyle === 'function' && document.documentElement) {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const face = parseCssColor(rootStyle.getPropertyValue('--sz-color-button-face'))
+        || parseCssColor(rootStyle.getPropertyValue('--sz-color-window'));
+      if (face)
+        return relativeLuminance(face) < 0.25;
+    }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return false;
+  }
+
+  function updateThemeClass() {
+    if (document.body && document.body.classList)
+      document.body.classList.toggle('calc-dark', detectDarkTheme());
+  }
+
+  function formatDisplayOperand(val) {
+    const raw = formatResult(val);
+    return currentMode !== 'programmer' && /^-?\d+$/.test(raw) ? formatIntegerDisplay(raw) : raw;
+  }
+
+  function updateLcdMeta() {
+    if (displayExpr)
+      displayExpr.textContent = expressionText;
+    if (indMemory)
+      indMemory.classList.toggle('hidden', memory === 0 || memory === 0n);
+    if (indAngle) {
+      indAngle.classList.toggle('hidden', currentMode !== 'scientific');
+      indAngle.textContent = angleUnit.toUpperCase();
+    }
+    if (indBase) {
+      indBase.classList.toggle('hidden', currentMode !== 'programmer');
+      indBase.textContent = BASE_NAMES[currentBase] || String(currentBase);
+    }
+    if (indWordSize) {
+      indWordSize.classList.toggle('hidden', currentMode !== 'programmer');
+      indWordSize.textContent = WORD_NAMES[wordSize] || (wordSize + 'b');
+    }
+    if (indMode)
+      indMode.textContent = MODE_SHORT[currentMode] || 'STD';
+  }
+
+  // -----------------------------------------------------------------------
   // Display
   // -----------------------------------------------------------------------
   function updateDisplay(text) {
@@ -90,6 +182,8 @@
       --fontSize;
       display.style.fontSize = fontSize + 'px';
     }
+
+    updateLcdMeta();
 
     if (currentMode === 'programmer')
       updateBaseDisplay();
@@ -310,6 +404,8 @@
     }
 
     if (resetOnNextDigit) {
+      if (!pendingOp)
+        expressionText = '';
       setEntry('0');
       resetOnNextDigit = false;
     }
@@ -348,6 +444,8 @@
     }
 
     if (resetOnNextDigit) {
+      if (!pendingOp)
+        expressionText = '';
       setEntry('0.');
       resetOnNextDigit = false;
       updateDisplay();
@@ -399,6 +497,7 @@
       const result = performOperation(pendingOp, accumulator, current);
       if (!isValidResult(result)) {
         setEntry('Error');
+        expressionText = '';
         hasError = true;
         accumulator = null;
         pendingOp = null;
@@ -409,12 +508,13 @@
       accumulator = (currentMode === 'programmer') ? bigIntToSigned(clampToWordSize(result)) : result;
       setResult(accumulator);
       resetOnNextDigit = true;
-      updateDisplay();
     } else
       accumulator = current;
 
     pendingOp = op;
+    expressionText = formatDisplayOperand(accumulator) + ' ' + (OP_SYMBOLS[op] || op);
     resetOnNextDigit = true;
+    updateDisplay();
   }
 
   function handleEquals() {
@@ -424,9 +524,13 @@
     const current = parseCurrentValue();
 
     if (accumulator !== null && pendingOp) {
+      const lhsText = formatDisplayOperand(accumulator);
+      const rhsText = formatDisplayOperand(current);
+      const opText = OP_SYMBOLS[pendingOp] || pendingOp;
       const result = performOperation(pendingOp, accumulator, current);
       if (!isValidResult(result)) {
         setEntry('Error');
+        expressionText = '';
         hasError = true;
         accumulator = null;
         pendingOp = null;
@@ -435,6 +539,7 @@
         return;
       }
       const finalResult = (currentMode === 'programmer') ? bigIntToSigned(clampToWordSize(result)) : result;
+      expressionText = lhsText + ' ' + opText + ' ' + rhsText + ' =';
       setResult(finalResult);
       accumulator = null;
       pendingOp = null;
@@ -445,6 +550,7 @@
 
   function handleClear() {
     setEntry('0');
+    expressionText = '';
     accumulator = null;
     pendingOp = null;
     resetOnNextDigit = false;
@@ -555,7 +661,7 @@
     updateDisplay();
   }
 
-  function handleMemoryClear() { memory = 0n; }
+  function handleMemoryClear() { memory = 0n; updateLcdMeta(); }
 
   function handleMemoryRecall() {
     if (hasError) {
@@ -571,16 +677,19 @@
   function handleMemoryStore() {
     if (hasError) return;
     memory = parseCurrentValue();
+    updateLcdMeta();
   }
 
   function handleMemoryAdd() {
     if (hasError) return;
     memory = performOperation('+', memory, parseCurrentValue());
+    updateLcdMeta();
   }
 
   function handleMemorySubtract() {
     if (hasError) return;
     memory = performOperation('-', memory, parseCurrentValue());
+    updateLcdMeta();
   }
 
   // -----------------------------------------------------------------------
@@ -753,9 +862,9 @@
   // Mode switching
   // -----------------------------------------------------------------------
   const MODE_SIZES = {
-    standard: { width: 260, height: 340 },
-    scientific: { width: 420, height: 400 },
-    programmer: { width: 550, height: 540 }
+    standard: { width: 280, height: 400 },
+    scientific: { width: 460, height: 450 },
+    programmer: { width: 580, height: 590 }
   };
 
   const MODE_TITLES = {
@@ -784,6 +893,8 @@
 
     // Set body class
     document.body.className = 'mode-' + mode;
+    updateThemeClass();
+    expressionText = '';
 
     // Show/hide mode-specific UI
     baseDisplay.classList.toggle('hidden', mode !== 'programmer');
@@ -832,9 +943,9 @@
       { label: 'MS', action: 'memory-store', cls: 'special' },
       { label: 'M+', action: 'memory-add', cls: 'special' },
       // Row 2: editing
-      { label: '\u2190', action: 'backspace', cls: 'op' },
-      { label: 'CE', action: 'clear-entry', cls: 'op' },
-      { label: 'C', action: 'clear', cls: 'op' },
+      { label: '\u2190', action: 'backspace', cls: 'op clear-key' },
+      { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
+      { label: 'C', action: 'clear', cls: 'op clear-key' },
       { label: '\u00B1', action: 'negate', cls: 'op' },
       // Row 3: 7 8 9 /
       { label: '7', action: 'digit', value: '7' },
@@ -875,9 +986,9 @@
       { label: 'M+', action: 'memory-add', cls: 'special' },
       { label: 'M\u2212', action: 'memory-subtract', cls: 'special' },
       { label: 'MS', action: 'memory-store', cls: 'special' },
-      { label: '\u2190', action: 'backspace', cls: 'op' },
-      { label: 'CE', action: 'clear-entry', cls: 'op' },
-      { label: 'C', action: 'clear', cls: 'op' },
+      { label: '\u2190', action: 'backspace', cls: 'op clear-key' },
+      { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
+      { label: 'C', action: 'clear', cls: 'op clear-key' },
     );
 
     // Row 2: trig + editing
@@ -964,9 +1075,9 @@
       { label: 'OR', action: 'bitwise-binary', value: 'OR', cls: 'prog' },
       { label: 'NOT', action: 'bitwise-unary', value: 'NOT', cls: 'prog' },
       { label: 'XOR', action: 'bitwise-binary', value: 'XOR', cls: 'prog' },
-      { label: '\u2190', action: 'backspace', cls: 'op' },
-      { label: 'CE', action: 'clear-entry', cls: 'op' },
-      { label: 'C', action: 'clear', cls: 'op' },
+      { label: '\u2190', action: 'backspace', cls: 'op clear-key' },
+      { label: 'CE', action: 'clear-entry', cls: 'op clear-key' },
+      { label: 'C', action: 'clear', cls: 'op clear-key' },
       { label: '\u00B1', action: 'negate', cls: 'op' },
     );
 
@@ -1149,8 +1260,10 @@
 
   // Scientific angle toggle
   angleToggle.addEventListener('change', (e) => {
-    if (e.target.name === 'angle')
+    if (e.target.name === 'angle') {
       angleUnit = e.target.value;
+      updateLcdMeta();
+    }
   });
 
   // -----------------------------------------------------------------------
@@ -1213,11 +1326,26 @@
   function init() {
     SZ.Dlls.User32.EnableVisualStyles();
     document.body.className = 'mode-standard';
+    updateThemeClass();
     buildButtons();
     updateDisplay();
   }
 
   init();
+
+  if (SZ.Dlls && SZ.Dlls.User32 && SZ.Dlls.User32.RegisterWindowProc) {
+    SZ.Dlls.User32.RegisterWindowProc(msg => {
+      if (typeof WM_THEMECHANGED !== 'undefined' && msg === WM_THEMECHANGED)
+        updateThemeClass();
+      return false;
+    });
+  }
+
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq && mq.addEventListener)
+      mq.addEventListener('change', updateThemeClass);
+  }
 
   SZ.Dialog.wireAll();
 

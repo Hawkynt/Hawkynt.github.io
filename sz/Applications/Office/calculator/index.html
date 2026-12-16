@@ -51,18 +51,44 @@
 </div>
 
 <!-- Calculator body (rebuilt dynamically by controller.js) -->
-<div id="calc-body">
-  <!-- Programmer base display (hidden unless programmer mode) -->
-  <div id="base-display" class="base-display hidden">
-    <div class="base-row"><span class="base-label">HEX</span><span class="base-value" id="base-hex">0</span></div>
-    <div class="base-row"><span class="base-label">DEC</span><span class="base-value" id="base-dec">0</span></div>
-    <div class="base-row"><span class="base-label">OCT</span><span class="base-value" id="base-oct">0</span></div>
-    <div class="base-row"><span class="base-label">BIN</span><span class="base-value" id="base-bin">0</span></div>
+<div id="calc-body" class="calc-chassis">
+  <div class="calc-brand-bar" aria-hidden="true">
+    <div class="calc-brand">
+      <span class="calc-brand-name">&raquo;SZ&laquo;</span>
+      <span class="calc-model">TI-82X</span>
+    </div>
+    <div class="calc-solar" title="Solar power cell">
+      <span></span><span></span><span></span><span></span>
+    </div>
   </div>
 
-  <!-- Main display -->
-  <div id="display-container">
-    <div id="display">0</div>
+  <!-- Recessed LCD screen bezel -->
+  <div class="calc-screen-bezel">
+    <div id="lcd-frame" class="lcd-frame">
+      <div id="lcd-status" class="lcd-status">
+        <span id="ind-memory" class="lcd-ind hidden">M</span>
+        <span id="ind-angle" class="lcd-ind hidden">DEG</span>
+        <span id="ind-base" class="lcd-ind hidden">DEC</span>
+        <span id="ind-wordsize" class="lcd-ind hidden">DWORD</span>
+        <span class="lcd-spacer"></span>
+        <span id="ind-mode" class="lcd-ind lcd-mode">STD</span>
+      </div>
+
+      <!-- Programmer base display (hidden unless programmer mode) -->
+      <div id="base-display" class="base-display hidden">
+        <div class="base-row"><span class="base-label">HEX</span><span class="base-value" id="base-hex">0</span></div>
+        <div class="base-row"><span class="base-label">DEC</span><span class="base-value" id="base-dec">0</span></div>
+        <div class="base-row"><span class="base-label">OCT</span><span class="base-value" id="base-oct">0</span></div>
+        <div class="base-row"><span class="base-label">BIN</span><span class="base-value" id="base-bin">0</span></div>
+      </div>
+
+      <div id="display-expr" class="display-expr" aria-live="polite"></div>
+
+      <!-- Main display -->
+      <div id="display-container">
+        <div id="display">0</div>
+      </div>
+    </div>
   </div>
 
   <!-- Programmer: word size + base selectors -->
