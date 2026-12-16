@@ -8,10 +8,54 @@
   // -----------------------------------------------------------------------
   let currentFilePath = null;
   let currentFileName = 'Untitled';
+  let currentFlavor = 'gfm';
   let dirty = false;
   let savedContent = '';
   let updateTimer = null;
   const UPDATE_DELAY = 300;
+
+  const FLAVOR_META = {
+    commonmark: { label: 'CommonMark', hint: 'Core headings, lists, links & code' },
+    gfm: { label: 'GitHub (GFM)', hint: 'Tables, Tasks, Alerts, Footnotes' },
+    extended: { label: 'Extended', hint: 'GFM + Mark, Sup/Sub, Defs, Math, YAML' },
+    obsidian: { label: 'Obsidian / Wiki', hint: 'GFM + [[Links]], #Tags, Callouts, Math' }
+  };
+
+  const MERMAID_TEMPLATES = {
+    'mermaid-tpl-flowchart': '```mermaid\nflowchart TD\n  A([Start]) --> B{Valid input?}\n  B -->|Yes| C[Process Data]\n  B -->|No| D[Show Error]\n  C --> E[(Save DB)]\n  D --> A\n```',
+    'mermaid-tpl-sequence': '```mermaid\nsequenceDiagram\n  actor User\n  participant App\n  participant API\n  User->>App: Submit form\n  App->>API: POST /items\n  API-->>App: 201 Created\n  Note over App,API: Cached for 60s\n  App-->>User: Success\n```',
+    'mermaid-tpl-class': '```mermaid\nclassDiagram\n  class Document {\n    +String title\n    +String flavor\n    +render() String\n  }\n  class MarkdownDoc {\n    +parse()\n  }\n  Document <|-- MarkdownDoc : extends\n```',
+    'mermaid-tpl-state': '```mermaid\nstateDiagram-v2\n  [*] --> Draft\n  Draft --> Review : submit\n  Review --> Published : approve\n  Review --> Draft : revise\n  Published --> [*]\n```',
+    'mermaid-tpl-er': '```mermaid\nerDiagram\n  USER ||--o{ DOCUMENT : owns\n  DOCUMENT ||--|{ REVISION : has\n  USER {\n    int id PK\n    string name\n  }\n  DOCUMENT {\n    int id PK\n    string title\n  }\n```',
+    'mermaid-tpl-mindmap': '```mermaid\nmindmap\n  root((Markdown))\n    Flavors\n      CommonMark\n      GitHub GFM\n      Obsidian\n    Diagrams\n      Flowchart\n      Sequence\n      Gantt\n```',
+    'mermaid-tpl-gitgraph': '```mermaid\ngitGraph\n  commit id: "init"\n  branch feature\n  checkout feature\n  commit id: "feat"\n  checkout main\n  merge feature tag: "v1.0"\n```',
+    'mermaid-tpl-timeline': '```mermaid\ntimeline\n  title Release Roadmap\n  Q1 : Core Parser : Ribbon UI\n  Q2 : Markdown Flavors : Alerts\n  Q3 : Mermaid Diagrams : SVG Export\n```',
+    'mermaid-tpl-gantt': '```mermaid\ngantt\n  title Project Schedule\n  dateFormat YYYY-MM-DD\n  section Planning\n  Spec & Design :done, d1, 2026-01-01, 4d\n  section Implementation\n  Core Features :active, c1, after d1, 6d\n  Verification  :crit, t1, after c1, 3d\n```',
+    'mermaid-tpl-pie': '```mermaid\npie title Document Sections\n  "Prose" : 45\n  "Code Samples" : 25\n  "Tables" : 15\n  "Diagrams" : 15\n```',
+    'mermaid-tpl-xychart': '```mermaid\nxychart-beta\n  title "Monthly Releases"\n  x-axis [Jan, Feb, Mar, Apr, May]\n  y-axis "Count" 0 --> 25\n  bar [8, 12, 16, 14, 22]\n  line [6, 10, 15, 18, 21]\n```',
+    'mermaid-tpl-quadrant': '```mermaid\nquadrantChart\n  title Feature Priority\n  x-axis Low Effort --> High Effort\n  y-axis Low Impact --> High Impact\n  quadrant-1 Strategic\n  quadrant-2 Quick Wins\n  quadrant-3 Fill-Ins\n  quadrant-4 Reconsider\n  Flavors: [0.35, 0.82]\n  Mermaid: [0.68, 0.88]\n  Export: [0.25, 0.45]\n```'
+  };
+
+  const MERMAID_SNIPPETS = {
+    'mermaid-node-rect': '  A[Rectangle Node]\n',
+    'mermaid-node-round': '  B(Rounded Node)\n',
+    'mermaid-node-decision': '  C{Decision?}\n',
+    'mermaid-node-stadium': '  S([Start / End])\n',
+    'mermaid-node-database': '  DB[(Database)]\n',
+    'mermaid-node-hexagon': '  H{{Preparation}}\n',
+    'mermaid-edge-solid': '  A --> B\n',
+    'mermaid-edge-dotted': '  A -.-> B\n',
+    'mermaid-edge-thick': '  A ==> B\n',
+    'mermaid-edge-labeled': '  A -->|label| B\n',
+    'mermaid-edge-bidir': '  A <--> B\n',
+    'mermaid-block-subgraph': '  subgraph GroupTitle [Group]\n    N1[Step 1] --> N2[Step 2]\n  end\n',
+    'mermaid-seq-participant': '  participant Service as Service Name\n',
+    'mermaid-seq-sync': '  Alice->>Bob: Request\n',
+    'mermaid-seq-reply': '  Bob-->>Alice: Response\n',
+    'mermaid-seq-note': '  Note over Alice,Bob: Important note\n',
+    'mermaid-seq-alt': '  alt Success\n    Bob-->>Alice: 200 OK\n  else Failure\n    Bob-->>Alice: 500 Error\n  end\n',
+    'mermaid-seq-loop': '  loop Every minute\n    Alice->>Bob: Heartbeat\n  end\n'
+  };
 
   const source = document.getElementById('source');
   const preview = document.getElementById('preview');
@@ -62,7 +106,43 @@
   }
 
   function markdownToHtml(md) {
-    return SZ.MarkdownParser.markdownToHtml(md);
+    return SZ.MarkdownParser.markdownToHtml(md, {
+      flavor: currentFlavor,
+      mermaidRenderer: SZ.MermaidRenderer || null
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Markdown flavor state & flavor-aware ribbon groups
+  // -----------------------------------------------------------------------
+  const rbFlavor = document.getElementById('rb-flavor');
+  const rbFlavorHint = document.getElementById('rb-flavor-hint');
+  const statusFlavor = document.getElementById('status-flavor');
+
+  function setFlavor(flavor) {
+    const key = FLAVOR_META[flavor] ? flavor : 'gfm';
+    currentFlavor = key;
+    const meta = FLAVOR_META[key];
+    if (rbFlavor && rbFlavor.value !== key)
+      rbFlavor.value = key;
+    if (rbFlavorHint)
+      rbFlavorHint.textContent = meta.hint;
+    if (statusFlavor)
+      statusFlavor.textContent = 'Flavor: ' + meta.label;
+
+    const flavorEls = document.querySelectorAll('[data-flavors]');
+    for (let i = 0; i < flavorEls.length; ++i) {
+      const el = flavorEls[i];
+      const allowed = String(el.getAttribute('data-flavors') || '').split(',').map(s => s.trim());
+      if (el.classList)
+        el.classList.toggle('flavor-hidden', allowed.indexOf(key) === -1);
+    }
+
+    renderPreview();
+  }
+
+  if (rbFlavor && typeof rbFlavor.addEventListener === 'function') {
+    rbFlavor.addEventListener('change', () => setFlavor(rbFlavor.value));
   }
 
   // -----------------------------------------------------------------------
@@ -111,11 +191,74 @@
       case 'insert-table':
         insertBlock('| Header 1 | Header 2 | Header 3 |\n| --- | --- | --- |\n| Cell 1 | Cell 2 | Cell 3 |');
         break;
+      case 'insert-footnote':
+        insertBlock('Referenced statement[^1].\n\n[^1]: Footnote explanation.');
+        break;
+      case 'insert-details':
+        insertBlock('<details>\n<summary>Click to expand</summary>\n\nHidden details content.\n</details>');
+        break;
+      case 'insert-kbd':
+        wrapSelection('<kbd>', '</kbd>', 'Ctrl+S');
+        break;
+      case 'insert-alert-note':
+        insertBlock('> [!NOTE]\n> Useful information that users should know.');
+        break;
+      case 'insert-alert-tip':
+        insertBlock('> [!TIP]\n> Helpful advice for doing things better.');
+        break;
+      case 'insert-alert-important':
+        insertBlock('> [!IMPORTANT]\n> Key information users need to succeed.');
+        break;
+      case 'insert-alert-warning':
+        insertBlock('> [!WARNING]\n> Urgent info requiring immediate user attention.');
+        break;
+      case 'insert-alert-caution':
+        insertBlock('> [!CAUTION]\n> Advises about risks or negative outcomes.');
+        break;
+      case 'insert-highlight':
+        wrapSelection('==', '==', 'highlighted');
+        break;
+      case 'insert-superscript':
+        wrapSelection('^', '^', '2');
+        break;
+      case 'insert-subscript':
+        wrapSelection('~', '~', '2');
+        break;
+      case 'insert-deflist':
+        insertBlock('Term\n: Definition of the term.');
+        break;
+      case 'insert-math-inline':
+        wrapSelection('$', '$', 'E = mc^2');
+        break;
+      case 'insert-math-block':
+        insertBlock('$$\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n$$');
+        break;
+      case 'insert-frontmatter':
+        insertBlock('---\ntitle: Document Title\nauthor: Author\ntags: [notes, draft]\n---');
+        break;
+      case 'insert-wikilink':
+        wrapSelection('[[', ']]', 'Page Name');
+        break;
+      case 'insert-embed':
+        wrapSelection('![[', ']]', 'Embedded Note');
+        break;
+      case 'insert-callout':
+        insertBlock('> [!info] Callout Title\n> Details inside this Obsidian callout.');
+        break;
+      case 'insert-tag':
+        insertAtCursor('#topic');
+        break;
       case 'print': window.print(); break;
       case 'export-html': doExportHtml(); break;
       case 'zoom-in': doZoom(10); break;
       case 'zoom-out': doZoom(-10); break;
       case 'about': SZ.Dialog.show('dlg-about'); break;
+      default:
+        if (MERMAID_TEMPLATES[action])
+          insertBlock(MERMAID_TEMPLATES[action]);
+        else if (MERMAID_SNIPPETS[action])
+          insertAtCursor(MERMAID_SNIPPETS[action]);
+        break;
     }
   }
 
@@ -129,9 +272,21 @@
   // Export as HTML
   // -----------------------------------------------------------------------
   function doExportHtml() {
+    const exportCss =
+      'body{font-family:Segoe UI,Tahoma,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;line-height:1.55;color:#1e293b}' +
+      'table{border-collapse:collapse;margin:8px 0}th,td{border:1px solid #cbd5e1;padding:6px 10px}th{background:#f1f5f9}' +
+      'pre,code{font-family:Consolas,monospace;background:#f1f5f9;border-radius:3px}pre{padding:10px;overflow-x:auto}code{padding:1px 4px}pre code{padding:0}' +
+      'mark{background:#fef08a;padding:0 3px}kbd{border:1px solid #94a3b8;border-bottom-width:2px;border-radius:3px;padding:1px 5px;font-size:0.85em}' +
+      '.md-callout{border-left:4px solid #2563eb;background:#eff6ff;padding:8px 12px;margin:10px 0}.md-callout-title{font-weight:700;margin-bottom:4px}' +
+      '.md-callout-tip{border-left-color:#16a34a;background:#f0fdf4}.md-callout-important{border-left-color:#7c3aed;background:#f5f3ff}' +
+      '.md-callout-warning{border-left-color:#d97706;background:#fffbeb}.md-callout-caution{border-left-color:#dc2626;background:#fef2f2}' +
+      '.frontmatter-card{border:1px solid #cbd5e1;border-radius:4px;margin-bottom:14px}.frontmatter-header{background:#f1f5f9;padding:4px 8px;font-weight:700}' +
+      '.frontmatter-list{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;padding:6px 8px}.md-math-block{text-align:center;background:#f8fafc;padding:10px;border:1px solid #cbd5e1}' +
+      '.wikilink{color:#7c3aed;text-decoration:none;border-bottom:1px dashed #7c3aed}.md-tag{background:#dbeafe;color:#1d4ed8;border-radius:10px;padding:0 6px;font-size:0.85em}' +
+      '.mermaid-diagram{text-align:center;margin:12px 0}.mermaid-svg{max-width:100%;height:auto}';
     const html = '<!DOCTYPE html>\n<html>\n<head><meta charset="UTF-8"><title>' +
       currentFileName.replace(/\.[^.]+$/, '') +
-      '</title></head>\n<body>\n' + markdownToHtml(source.value) + '\n</body>\n</html>';
+      '</title><style>' + exportCss + '</style></head>\n<body>\n' + markdownToHtml(source.value) + '\n</body>\n</html>';
     const blob = new Blob([html], { type: 'text/html' });
     const name = (currentFileName.replace(/\.[^.]+$/, '') || 'Untitled') + '.html';
     ComDlg32.ExportFile(blob, name);
@@ -529,6 +684,7 @@
   // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
+  setFlavor(currentFlavor);
   const cmd = Kernel32.GetCommandLine();
   if (cmd.path)
     loadFile(cmd.path);

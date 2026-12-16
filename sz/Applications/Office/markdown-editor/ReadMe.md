@@ -9,10 +9,12 @@ Markdown Editor provides a dedicated environment for writing and previewing Mark
 
 ### Key Capabilities
 - Split-pane interface with draggable splitter and switchable view modes (split, source-only, preview-only)
-- Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, tables, and horizontal rules
-- Toolbar and menu-driven Markdown insertion shortcuts for headings, bold, italic, code, links, images, lists, blockquotes, tables, and horizontal rules
+- Selectable Markdown flavors (`CommonMark`, `GitHub (GFM)`, `Extended`, `Obsidian / Wiki`) with flavor-aware ribbon groups, status bar flavor badge, and dialect-accurate parsing
+- Dedicated `Mermaid` ribbon tab grouped by diagram family and building blocks, paired with a zero-dependency offline SVG preview renderer supporting 12 diagram types
+- Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, alerts/callouts, footnotes, tables, front matter, math, wikilinks, and horizontal rules
+- Toolbar and menu-driven Markdown insertion shortcuts for core formatting, dialect syntax, and Mermaid diagrams
 - Full file management with new, open, save, and save-as operations plus dirty-state tracking and unsaved-changes prompts
-- Status bar displaying cursor position (line and column) and word count in real time
+- Status bar displaying cursor position (line and column), word count, and active Markdown flavor in real time
 - Keyboard shortcuts for all major formatting and file operations
 
 ### Design Reference
@@ -116,6 +118,12 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 ### Zoom
 - [x] As a user, I can zoom the editor and preview from 25% to 300%
 
+### Markdown Flavors & Mermaid Diagrams
+- [x] As a user, I can switch between CommonMark, GitHub (GFM), Extended, and Obsidian / Wiki flavors
+- [x] As a user, I see ribbon groups dynamically adapt to the active Markdown flavor (alerts, footnotes, collapsible details, highlight, super/subscript, definition lists, YAML front matter, math, wikilinks, embeds, tags, and callouts)
+- [x] As a user, I can switch to the dedicated Mermaid ribbon tab organized into Flow & Structure, Data & Architecture, Charts & Planning, Nodes & Shapes, Arrows & Blocks, and Sequence Ops groups
+- [x] As a user, I see fenced Mermaid diagrams rendered offline as inline SVG in both the live preview and exported HTML, with graceful fallback on invalid diagrams
+
 ### Future Enhancements
 - [ ] As a user, I want syntax highlighting in the Markdown source editor
 - [ ] As a user, I want synchronized scrolling between the source and preview panes
@@ -124,5 +132,4 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 - [ ] As a user, I want drag-and-drop file opening
 - [ ] As a user, I want auto-save with configurable interval
 - [ ] As a user, I want Markdown cheatsheet/help accessible from the Help menu
-- [ ] As a user, I want support for footnotes in Markdown
 - [ ] As a user, I want a word wrap toggle for long lines in the editor

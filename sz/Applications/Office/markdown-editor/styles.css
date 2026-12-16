@@ -7,6 +7,46 @@ body {
   height: 100vh;
 }
 
+/* ---- Flavor-aware ribbon helpers ---- */
+.flavor-hidden {
+  display: none !important;
+}
+
+.rb-flavor-select {
+  min-width: 122px;
+  font-weight: 600;
+}
+
+.rb-flavor-hint {
+  font-size: 9px;
+  color: var(--sz-color-gray-text);
+  max-width: 132px;
+  line-height: 1.25;
+  padding: 2px 2px 0;
+  white-space: normal;
+}
+
+.ribbon-group-alerts .rb-fmt,
+.ribbon-group-extended .rb-fmt,
+.ribbon-group-obsidian .rb-fmt,
+#ribbon-mermaid .rb-fmt {
+  font-size: 10.5px;
+  padding: 0 5px;
+}
+
+.rb-alert-note { border-bottom: 2px solid #2563eb; }
+.rb-alert-tip { border-bottom: 2px solid #16a34a; }
+.rb-alert-important { border-bottom: 2px solid #7c3aed; }
+.rb-alert-warning { border-bottom: 2px solid #d97706; }
+.rb-alert-caution { border-bottom: 2px solid #dc2626; }
+
+.mm-group-flow .ribbon-group-label { color: #2563eb; }
+.mm-group-data .ribbon-group-label { color: #0f766e; }
+.mm-group-charts .ribbon-group-label { color: #b45309; }
+.mm-group-nodes .ribbon-group-label { color: #7c3aed; }
+.mm-group-arrows .ribbon-group-label { color: #0369a1; }
+.mm-group-seq .ribbon-group-label { color: #be123c; }
+
 /* ---- Split panes ---- */
 .split-container {
   flex: 1;
@@ -100,6 +140,227 @@ body {
 .preview-pane hr { border: none; border-top: 1px solid var(--sz-color-button-shadow); margin: 12px 0; }
 .preview-pane a { color: var(--sz-color-hot-tracking); }
 .preview-pane img { max-width: 100%; }
+
+/* ---- Flavor-specific preview styling ---- */
+.preview-pane mark {
+  background: #fef08a;
+  color: #1e293b;
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+.preview-pane kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.3;
+  background: var(--sz-color-button-face);
+  color: var(--sz-color-button-text);
+  border: 1px solid var(--sz-color-button-shadow);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+}
+
+.preview-pane details.md-details {
+  border: 1px solid var(--sz-color-button-shadow);
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 8px 0;
+  background: var(--sz-color-button-face);
+}
+
+.preview-pane details.md-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.preview-pane .md-details-body {
+  margin-top: 6px;
+}
+
+.preview-pane .md-callout {
+  border-left: 4px solid #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+  padding: 8px 12px;
+  margin: 8px 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.preview-pane .md-callout-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.preview-pane .md-callout-tip { border-left-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
+.preview-pane .md-callout-important { border-left-color: #7c3aed; background: rgba(124, 58, 237, 0.08); }
+.preview-pane .md-callout-warning { border-left-color: #d97706; background: rgba(217, 119, 6, 0.1); }
+.preview-pane .md-callout-caution { border-left-color: #dc2626; background: rgba(220, 38, 38, 0.09); }
+.preview-pane .md-callout-quote { border-left-color: #64748b; background: rgba(100, 116, 139, 0.08); }
+
+.preview-pane .md-callout-note .md-callout-title { color: #2563eb; }
+.preview-pane .md-callout-tip .md-callout-title { color: #16a34a; }
+.preview-pane .md-callout-important .md-callout-title { color: #7c3aed; }
+.preview-pane .md-callout-warning .md-callout-title { color: #b45309; }
+.preview-pane .md-callout-caution .md-callout-title { color: #dc2626; }
+
+.preview-pane .footnotes {
+  margin-top: 16px;
+  font-size: 11px;
+  color: var(--sz-color-gray-text);
+}
+
+.preview-pane .footnote-ref a,
+.preview-pane .footnote-backref {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.preview-pane .frontmatter-card {
+  border: 1px solid var(--sz-color-button-shadow);
+  border-radius: 4px;
+  margin: 0 0 12px;
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.preview-pane .frontmatter-header {
+  background: var(--sz-color-button-face);
+  color: var(--sz-color-button-text);
+  font-weight: 700;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--sz-color-button-shadow);
+}
+
+.preview-pane .frontmatter-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  padding: 6px 8px;
+}
+
+.preview-pane .frontmatter-list dt {
+  font-weight: 600;
+  font-family: Consolas, monospace;
+}
+
+.preview-pane dl.md-deflist {
+  margin: 8px 0;
+}
+
+.preview-pane dl.md-deflist dt {
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.preview-pane dl.md-deflist dd {
+  margin-left: 18px;
+  color: var(--sz-color-gray-text);
+}
+
+.preview-pane .md-math-inline {
+  font-family: 'Cambria Math', 'Times New Roman', serif;
+  font-style: italic;
+  background: var(--sz-color-button-face);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.preview-pane .md-math-block {
+  font-family: 'Cambria Math', 'Times New Roman', serif;
+  font-size: 15px;
+  text-align: center;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: var(--sz-color-button-face);
+  border: 1px solid var(--sz-color-button-shadow);
+  border-radius: 4px;
+}
+
+.preview-pane .md-math-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 2px;
+  font-size: 0.9em;
+}
+
+.preview-pane .md-math-num {
+  border-bottom: 1px solid currentColor;
+  padding: 0 3px;
+}
+
+.preview-pane .md-math-den {
+  padding: 0 3px;
+}
+
+.preview-pane a.wikilink {
+  color: #7c3aed;
+  text-decoration: none;
+  border-bottom: 1px dashed #7c3aed;
+  font-weight: 500;
+}
+
+.preview-pane .wiki-embed {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #8b5cf6;
+  background: rgba(139, 92, 246, 0.1);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.preview-pane .md-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ---- Mermaid diagram preview ---- */
+.preview-pane .mermaid-diagram {
+  margin: 10px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.preview-pane .mermaid-svg {
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+}
+
+.preview-pane .mermaid-error {
+  border: 1px solid #d97706;
+  border-left: 4px solid #d97706;
+  background: rgba(217, 119, 6, 0.1);
+  border-radius: 4px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.preview-pane .mermaid-error-title {
+  font-weight: 700;
+  color: #b45309;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.preview-pane .mermaid-error-source {
+  margin: 4px 0 0;
+}
+
+.status-bar .status-flavor {
+  font-weight: 600;
+}
 
 /* ---- Status bar ---- */
 .status-bar {
