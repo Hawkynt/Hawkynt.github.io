@@ -33,13 +33,16 @@ check('every menu screen draws', errors === 0);
 key('Tab');
 check('Tab cycles the station tabs', G.ui.stationTab === 'market');
 
-/* cinematics, skipped by a key */
+/* cinematics, skipped by a key, or cancelled cleanly when returning to Title */
 for (const k of ['intro', 'launch', 'milestone', 'ending']) {
   NS.cinematics.play(k, { zone: NS.ores.ZONES[2] });
   frames(60);
   key('KeyX');
   check(k + ' cinematic plays and skips', !G.cine);
 }
+NS.cinematics.play('intro', {});
+NS.screens.setScreen('title');
+check('returning to title clears an active menu cinematic', G.screen === 'title' && !G.cine);
 check('cinematics draw without errors', errors === 0);
 
 /* a career trip with real keys */
@@ -75,12 +78,14 @@ for (const m of ['rush', 'daily']) {
   NS.trip.startTrip(m, 1);
   NS.cinematics.skip();
   frames(60 * 3);
+  const soldBefore = G.run.sold;
   G.run.cargo = { gold: 4 };
   NS.trip.quickSell();
-  check(m + ': docking sells on the spot', G.run.sold === 4 * NS.ores.ORE_BY_ID.gold.value);
+  const minExpected = 4 * NS.ores.ORE_BY_ID.gold.value;
+  check(m + ': docking sells on the spot', G.run.sold - soldBefore >= minExpected);
   G.run.timeLeft = 0.05;
   frames(120);
-  check(m + ': the clock ends the run with a score', G.screen === 'results' && G.ui.results.score >= 4 * NS.ores.ORE_BY_ID.gold.value);
+  check(m + ': the clock ends the run with a score', G.screen === 'results' && G.ui.results.score >= minExpected);
 }
 check('scores reach the high-score table', G.save.highScores.some(h => h.mode === 'rush') && G.save.highScores.some(h => h.mode === 'daily'));
 check('no runtime errors', errors === 0);

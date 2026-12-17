@@ -20,7 +20,7 @@
 
   const NAMES = {
     title: 'Title', station: 'Kessler Station', map: 'Belt Map', tree: 'Tech Tree', help: 'How to Play',
-    results: 'Trip Report', paused: 'Paused', playing: 'In flight', cine: 'Cinematic',
+    savedata: 'Save Data', supply: 'Supplies', results: 'Trip Report', paused: 'Paused', playing: 'In flight', cine: 'Cinematic',
   };
 
   function set(k, v) {

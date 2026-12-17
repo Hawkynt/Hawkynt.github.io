@@ -24,10 +24,12 @@
 
   function setScreen(name) {
     if (name === 'title' || name === 'station' || name === 'map') {
-      if (G.run && name === 'title') {
-        G.run = null;
-        G.ship = null;
+      if (name === 'title') {
         G.cine = null;
+        if (G.run) {
+          G.run = null;
+          G.ship = null;
+        }
       }
       if (name !== 'map') NS.backdrop.setZone(name === 'station' ? 0 : NS.backdrop.current());
     }
