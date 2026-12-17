@@ -164,6 +164,73 @@ describe('Markdown flavors (#261)', () => {
     assert.ok(!html.includes('<img '));
     assert.ok(html.includes('&lt;img '));
   });
+
+  it('supports all 23 Markdown flavors from the ExtraMark comparison table (#265)', () => {
+    assert.equal(parser.FLAVOR_LIST.length, 23);
+
+    // ExtraMark: CriticMarkup + ^sup^ + ~sub~ + abbreviations + deflist
+    const extraHtml = markdownToHtml(
+      '*[MD]: Markdown\n\nMD has {--old--} {++new++} {==focus==} x^2^ H~2~O.\n\nTerm\n: Def',
+      { flavor: 'extramark' }
+    );
+    assert.ok(extraHtml.includes('<abbr title="Markdown">MD</abbr>'));
+    assert.ok(extraHtml.includes('<del class="md-critic-del">old</del>'));
+    assert.ok(extraHtml.includes('<ins class="md-critic-ins">new</ins>'));
+    assert.ok(extraHtml.includes('<mark class="md-critic-mark">focus</mark>'));
+    assert.ok(extraHtml.includes('<sup>2</sup>'));
+    assert.ok(extraHtml.includes('<sub>2</sub>'));
+    assert.ok(extraHtml.includes('<dl class="md-deflist">'));
+
+    // MultiMarkdown: smart typography + {{TOC}} + LaTeX math \(...\) and \[...\]
+    const mmdHtml = markdownToHtml(
+      '{{TOC}}\n\n# Intro\n\nCopyright (c) 2026 -- "smart"... \\(\\alpha + \\beta\\)\n\n\\[\n\\sum_{i=1}^{n} i\n\\]',
+      { flavor: 'multimarkdown' }
+    );
+    assert.ok(mmdHtml.includes('<nav class="md-toc">'));
+    assert.ok(mmdHtml.includes('href="#intro"'));
+    assert.ok(mmdHtml.includes('\u00A9'));
+    assert.ok(mmdHtml.includes('\u2013'));
+    assert.ok(mmdHtml.includes('\u2026'));
+    assert.ok(mmdHtml.includes('class="md-math-inline"'));
+    assert.ok(mmdHtml.includes('class="md-math-block"'));
+
+    // GitLab: {- del -}, {+ ins +}, ```math fence
+    const glHtml = markdownToHtml(
+      'GitLab {- removed -} and {+ added +}.\n\n```math\nx^2 + y^2\n```',
+      { flavor: 'gitlab' }
+    );
+    assert.ok(glHtml.includes('<del class="md-gitlab-del">removed</del>'));
+    assert.ok(glHtml.includes('<ins class="md-gitlab-ins">added</ins>'));
+    assert.ok(glHtml.includes('class="md-math-block"'));
+
+    // Remarkable: ++ins++ + ==mark== + smart typo
+    const remHtml = markdownToHtml('++added++ ==hi== (tm)', { flavor: 'remarkable' });
+    assert.ok(remHtml.includes('<ins>added</ins>'));
+    assert.ok(remHtml.includes('<mark>hi</mark>'));
+    assert.ok(remHtml.includes('\u2122'));
+
+    // Redcarpet: ^(sup)
+    const rcHtml = markdownToHtml('x^(n+1) ==marked==', { flavor: 'redcarpet' });
+    assert.ok(rcHtml.includes('<sup>n+1</sup>'));
+    assert.ok(rcHtml.includes('<mark>marked</mark>'));
+
+    // Markua: `expr`$ inline math
+    const mkHtml = markdownToHtml('Energy is `E = mc^2`$.', { flavor: 'markua' });
+    assert.ok(mkHtml.includes('class="md-math-inline"'));
+
+    // Showdown: [toc] + ```asciimath
+    const sdHtml = markdownToHtml('[toc]\n\n## Alpha\n\n```asciimath\na^2 + b^2\n```', { flavor: 'showdown' });
+    assert.ok(sdHtml.includes('<nav class="md-toc">'));
+    assert.ok(sdHtml.includes('class="md-math-block"'));
+
+    // Minimal dialects obey strict scoping (Taiga: tables only; Trello: strike only; Markdown2: sup + tables)
+    assert.ok(!markdownToHtml('~~no~~', { flavor: 'taiga' }).includes('<del>'));
+    assert.ok(markdownToHtml('| a | b |\n|---|---|\n| 1 | 2 |', { flavor: 'taiga' }).includes('<table>'));
+    assert.ok(markdownToHtml('~~yes~~', { flavor: 'trello' }).includes('<del>'));
+    assert.ok(!markdownToHtml('| a | b |\n|---|---|\n| 1 | 2 |', { flavor: 'trello' }).includes('<table>'));
+    assert.ok(markdownToHtml('x^2^', { flavor: 'markdown2' }).includes('<sup>2</sup>'));
+    assert.ok(markdownToHtml('x^2^ H~2~O ~~del~~', { flavor: 's9e' }).includes('<sub>2</sub>'));
+  });
 });
 
 describe('Offline Mermaid SVG renderer — all 35 official groups (#262, #264)', () => {
@@ -301,11 +368,45 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
         hasMark: !!document.querySelector('#preview mark')
       };
     });
-    assert.equal(extState.status, 'Flavor: Extended');
+    assert.equal(extState.status, 'Flavor: Extended (All-in-One)');
     assert.equal(extState.extendedVisible, true);
-    assert.equal(extState.alertsVisible, false);
+    assert.equal(extState.alertsVisible, true);
     assert.equal(extState.hasCard, true);
     assert.equal(extState.hasMark, true);
+
+    // 3b. Switch across all 23 flavors and verify dialect-native insertion (MultiMarkdown TOC + ExtraMark CriticMarkup + Redcarpet sup)
+    const dialectState = await page.eval(() => {
+      const sel = document.getElementById('rb-flavor');
+      const totalFlavors = sel.querySelectorAll('option').length;
+      const src = document.getElementById('source');
+
+      sel.value = 'multimarkdown';
+      sel.dispatchEvent(new Event('change'));
+      src.value = '';
+      src.setSelectionRange(0, 0);
+      document.querySelector('#ribbon-home [data-action="insert-toc"]').click();
+      const mmdToc = src.value;
+
+      sel.value = 'redcarpet';
+      sel.dispatchEvent(new Event('change'));
+      src.value = 'x';
+      src.setSelectionRange(1, 1);
+      document.querySelector('#ribbon-home [data-action="insert-superscript"]').click();
+      const rcSup = src.value;
+
+      sel.value = 'extramark';
+      sel.dispatchEvent(new Event('change'));
+      src.value = '';
+      src.setSelectionRange(0, 0);
+      document.querySelector('#ribbon-home [data-action="insert-highlight"]').click();
+      const emMark = src.value;
+
+      return { totalFlavors, mmdToc, rcSup, emMark };
+    });
+    assert.equal(dialectState.totalFlavors, 23);
+    assert.ok(dialectState.mmdToc.includes('{{TOC}}'));
+    assert.equal(dialectState.rcSup, 'x^(2)');
+    assert.equal(dialectState.emMark, '{==highlighted==}');
 
     // 4. Switch to Obsidian / Wiki: Wiki group shows, clicking Wikilink & Callout renders them
     const obsState = await page.eval(() => {
@@ -322,14 +423,14 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
       return {
         status: document.getElementById('status-flavor').textContent,
         obsidianVisible: !document.querySelector('[data-flavor-group="obsidian"]').classList.contains('flavor-hidden'),
-        extendedVisible: !document.querySelector('[data-flavor-group="extended"]').classList.contains('flavor-hidden'),
+        alertsVisible: !document.querySelector('[data-flavor-group="gfm-alerts"]').classList.contains('flavor-hidden'),
         hasWiki: !!document.querySelector('#preview a.wikilink'),
         hasCallout: !!document.querySelector('#preview .md-callout')
       };
     });
     assert.equal(obsState.status, 'Flavor: Obsidian / Wiki');
     assert.equal(obsState.obsidianVisible, true);
-    assert.equal(obsState.extendedVisible, false);
+    assert.equal(obsState.alertsVisible, false);
     assert.equal(obsState.hasWiki, true);
     assert.equal(obsState.hasCallout, true);
 
