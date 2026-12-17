@@ -191,8 +191,9 @@
       tree: '32 upgrades in six branches, paid in research data. Open it any time - even from the pause menu mid-trip.',
       help: 'Flight, drilling, the tractor beam, the hold, docking, the market, hazards, every ore, outposts, the command view and life in the belts.',
       siege: 'An outpost in ' + ZONES[siegeZone()].name + ' with a hub, power, a rig, a smelter and three lasers. Build it up, raise a fleet and hold through 15 waves - a mothership comes at 10 and 15. A fifth of the score goes to your career.',
+      savedata: 'Export your career to a signed save file, import one from another browser, or reset everything for a fresh start at Kessler Station.',
       continue: 'Pick up the trip you were flying exactly where you left it - the ship, the belt, the outpost and the battle.',
-    }[item.id];
+    }[item.id] || item.sub || '';
     kit.wrap(blurb, x + 20, y + 70, w - 40, 14, 20, UI.text);
     if (item.id === 'daily') {
       const today = NS.rng.dayKey();
