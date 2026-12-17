@@ -365,80 +365,128 @@
     return { headers, aligns };
   }
 
-  const FLAVOR_PRESETS = {
-    commonmark: {
-      id: 'commonmark',
-      label: 'CommonMark',
+  function makeFlavor(id, label, group, hint, overrides) {
+    return Object.assign({
+      id,
+      label,
+      group,
+      hint,
       tables: false,
       taskLists: false,
       strikethrough: false,
+      criticDel: false,
+      criticIns: false,
+      criticMark: false,
+      gitlabDiff: false,
+      plusIns: false,
+      highlight: false,
+      supStyle: '',
+      subscript: false,
+      supSub: false,
+      footnotes: false,
+      abbreviations: false,
+      defLists: false,
+      smartTypo: false,
+      tocStyle: '',
+      math: false,
+      mathDollar: false,
+      mathLatex: false,
+      mathFence: false,
+      mathMarkua: false,
       alerts: false,
       obsidianCallouts: false,
-      footnotes: false,
       safeHtml: false,
-      highlight: false,
-      supSub: false,
-      defLists: false,
       frontMatter: false,
-      math: false,
       wikilinks: false,
-      tags: false
-    },
-    gfm: {
-      id: 'gfm',
-      label: 'GitHub (GFM)',
-      tables: true,
-      taskLists: true,
-      strikethrough: true,
-      alerts: true,
-      obsidianCallouts: false,
-      footnotes: true,
-      safeHtml: true,
-      highlight: false,
-      supSub: false,
-      defLists: false,
-      frontMatter: false,
-      math: false,
-      wikilinks: false,
-      tags: false
-    },
-    extended: {
-      id: 'extended',
-      label: 'Extended',
-      tables: true,
-      taskLists: true,
-      strikethrough: true,
-      alerts: true,
-      obsidianCallouts: false,
-      footnotes: true,
-      safeHtml: true,
-      highlight: true,
-      supSub: true,
-      defLists: true,
-      frontMatter: true,
-      math: true,
-      wikilinks: false,
-      tags: false
-    },
-    obsidian: {
-      id: 'obsidian',
-      label: 'Obsidian / Wiki',
-      tables: true,
-      taskLists: true,
-      strikethrough: true,
-      alerts: true,
-      obsidianCallouts: true,
-      footnotes: true,
-      safeHtml: true,
-      highlight: true,
-      supSub: false,
-      defLists: false,
-      frontMatter: true,
-      math: true,
-      wikilinks: true,
-      tags: true
-    }
-  };
+      tags: false,
+      mermaidNative: false
+    }, overrides || {});
+  }
+
+  // All 20 dialects from the Markdown Flavors Comparison Table plus CommonMark, Extended, and Obsidian / Wiki
+  const FLAVOR_LIST = [
+    makeFlavor('commonmark', 'CommonMark', 'Core & Standards', 'Core headings, lists, links & code'),
+    makeFlavor('gfm', 'GitHub (GFM)', 'Platforms & Git', 'Tables, Tasks, ~~Del~~, Alerts, Footnotes, Mermaid', {
+      tables: true, taskLists: true, strikethrough: true, alerts: true, footnotes: true, safeHtml: true, mermaidNative: true
+    }),
+    makeFlavor('gitlab', 'GitLab (GLFM)', 'Platforms & Git', 'Tables, Tasks, {-Del-}, {+Ins+}, Footnotes, Math, Mermaid', {
+      tables: true, taskLists: true, strikethrough: true, gitlabDiff: true, footnotes: true, alerts: true, safeHtml: true,
+      math: true, mathDollar: true, mathFence: true, mermaidNative: true
+    }),
+    makeFlavor('extramark', 'ExtraMark', 'Standards & Publishing', '^Sup^, ~Sub~, CriticMarkup, Footnotes, Tasks, Tables, Abbr, DefList', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true, criticDel: true, criticIns: true, criticMark: true,
+      footnotes: true, taskLists: true, tables: true, abbreviations: true, defLists: true
+    }),
+    makeFlavor('multimarkdown', 'MultiMarkdown', 'Standards & Publishing', '^Sup^, ~Sub~, CriticMarkup, Abbr, DefList, Smart Typo, {{TOC}}, LaTeX Math', {
+      supStyle: 'caret', subscript: true, supSub: true, criticDel: true, criticIns: true, criticMark: true,
+      footnotes: true, tables: true, abbreviations: true, defLists: true, smartTypo: true, tocStyle: 'braces',
+      math: true, mathLatex: true, frontMatter: true
+    }),
+    makeFlavor('pandoc', 'Pandoc', 'Standards & Publishing', '^Sup^, ~Sub~, ~~Del~~, Footnotes, Tables, Abbr, DefList, $Math$, YAML', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true, footnotes: true, tables: true,
+      abbreviations: true, defLists: true, math: true, mathDollar: true, frontMatter: true
+    }),
+    makeFlavor('extended', 'Extended (All-in-One)', 'Standards & Publishing', 'GFM + ==Mark==, ^Sup^/~Sub~, DefList, Abbr, Smart Typo, Math, YAML', {
+      tables: true, taskLists: true, strikethrough: true, alerts: true, footnotes: true, safeHtml: true,
+      highlight: true, supStyle: 'caret', subscript: true, supSub: true, defLists: true, abbreviations: true,
+      frontMatter: true, math: true, mathDollar: true, mathFence: true, mermaidNative: true
+    }),
+    makeFlavor('markdown-extra', 'Markdown Extra', 'Standards & Publishing', 'Footnotes, Tables, Abbreviations, Definition Lists', {
+      footnotes: true, tables: true, abbreviations: true, defLists: true
+    }),
+    makeFlavor('kramdown', 'Kramdown', 'Standards & Publishing', 'Footnotes, Tables, Abbreviations, Definition Lists', {
+      footnotes: true, tables: true, abbreviations: true, defLists: true
+    }),
+    makeFlavor('markua', 'Markua', 'Standards & Publishing', '^Sup^, ~Sub~, CriticMarkup, Footnotes, Tables, DefList, `Math`$', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true, criticDel: true, criticIns: true, criticMark: true,
+      footnotes: true, tables: true, defLists: true, math: true, mathDollar: true, mathMarkua: true
+    }),
+    makeFlavor('maruku', 'Maruku', 'Standards & Publishing', 'Footnotes, Tables, Abbreviations, DefList, $Math$ / $$Math$$', {
+      footnotes: true, tables: true, abbreviations: true, defLists: true, math: true, mathDollar: true
+    }),
+    makeFlavor('scholarly', 'ScholarlyMarkdown', 'Standards & Publishing', '$Math$ and ```math fenced blocks', {
+      math: true, mathDollar: true, mathFence: true
+    }),
+    makeFlavor('obsidian', 'Obsidian / Wiki', 'Apps & Editors', 'GFM + [[Links]], ![[Embeds]], #Tags, Callouts, ==Mark==, Math, Mermaid', {
+      tables: true, taskLists: true, strikethrough: true, alerts: true, obsidianCallouts: true, footnotes: true, safeHtml: true,
+      highlight: true, frontMatter: true, math: true, mathDollar: true, wikilinks: true, tags: true, mermaidNative: true
+    }),
+    makeFlavor('ia-writer', 'iA Writer', 'Apps & Editors', 'Footnotes, Tasks, Tables, {{TOC}}, $Math$ & LaTeX Math', {
+      footnotes: true, taskLists: true, tables: true, tocStyle: 'braces', math: true, mathDollar: true, mathLatex: true
+    }),
+    makeFlavor('haroopad', 'Haroopad', 'Apps & Editors', '==Mark==, Task Lists, [TOC], Mermaid', {
+      highlight: true, taskLists: true, tocStyle: 'brackets', mermaidNative: true
+    }),
+    makeFlavor('ghost', 'Ghost', 'Apps & Editors', '^Sup^, ~Sub~, ~~Del~~, ==Mark==', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true, highlight: true
+    }),
+    makeFlavor('trello', 'Trello', 'Platforms & Git', 'Core Markdown + ~~Strikethrough~~', {
+      strikethrough: true
+    }),
+    makeFlavor('taiga', 'Taiga', 'Platforms & Git', 'Core Markdown + Tables', {
+      tables: true
+    }),
+    makeFlavor('remarkable', 'Remarkable', 'Parsers & Libraries', '^Sup^, ~Sub~, ~~Del~~, ++Ins++, ==Mark==, Smart Typo', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true, plusIns: true, highlight: true, smartTypo: true
+    }),
+    makeFlavor('showdown', 'Showdown', 'Parsers & Libraries', '~~Del~~, Footnotes, Tasks, Tables, [toc], Math & AsciiMath', {
+      strikethrough: true, footnotes: true, taskLists: true, tables: true, tocStyle: 'brackets',
+      math: true, mathDollar: true, mathLatex: true, mathFence: true
+    }),
+    makeFlavor('redcarpet', 'Redcarpet', 'Parsers & Libraries', '^(Sup), ~~Del~~, ==Mark==, Footnotes, Tables', {
+      supStyle: 'paren', strikethrough: true, highlight: true, footnotes: true, tables: true
+    }),
+    makeFlavor('markdown2', 'Markdown2', 'Parsers & Libraries', '^Sup^ and Tables', {
+      supStyle: 'caret', tables: true
+    }),
+    makeFlavor('s9e', 's9e\\TextFormatter', 'Parsers & Libraries', '^Sup^, ~Sub~, ~~Del~~', {
+      supStyle: 'caret', subscript: true, supSub: true, strikethrough: true
+    })
+  ];
+
+  const FLAVOR_PRESETS = Object.create(null);
+  for (let i = 0; i < FLAVOR_LIST.length; ++i)
+    FLAVOR_PRESETS[FLAVOR_LIST[i].id] = FLAVOR_LIST[i];
 
   function getFlavorFeatures(flavor) {
     const key = typeof flavor === 'string' ? flavor.toLowerCase() : 'gfm';
@@ -538,6 +586,72 @@
       ++i;
     }
     return { lines: out, defs };
+  }
+
+  function extractAbbreviations(lines) {
+    const defs = [];
+    const seen = new Map();
+    const out = [];
+    let inFence = null;
+    for (let i = 0; i < lines.length; ++i) {
+      const line = lines[i];
+      if (!inFence) {
+        const f = matchFenceOpen(line);
+        if (f) {
+          inFence = f;
+          out.push(line);
+          continue;
+        }
+        const m = /^\*\[([^\]]+)\]:[ \t]*(.+)$/.exec(line);
+        if (m) {
+          const term = m[1].trim();
+          const def = m[2].trim();
+          if (term && def)
+            seen.set(term, def);
+          continue;
+        }
+      } else if (isFenceClose(line, inFence)) {
+        inFence = null;
+      }
+      out.push(line);
+    }
+    seen.forEach((def, term) => defs.push({ term, def }));
+    defs.sort((a, b) => b.term.length - a.term.length);
+    return { lines: out, defs };
+  }
+
+  function applySmartTypography(text) {
+    return text
+      .replace(/\(c\)/gi, '\u00A9')
+      .replace(/\(r\)/gi, '\u00AE')
+      .replace(/\(tm\)/gi, '\u2122')
+      .replace(/\(p\)/gi, '\u2117')
+      .replace(/\+-/g, '\u00B1')
+      .replace(/\.\.\./g, '\u2026')
+      .replace(/---/g, '\u2014')
+      .replace(/--/g, '\u2013')
+      .replace(/"([^"\n]+)"/g, '\u201C$1\u201D');
+  }
+
+  function applyAbbreviationsHtml(escapedChunk, abbrs) {
+    if (!abbrs || abbrs.length === 0)
+      return escapedChunk;
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp('\\b(' + abbrs.map(a => escRe(escapeHtml(a.term))).join('|') + ')\\b', 'g');
+    const byTerm = new Map(abbrs.map(a => [escapeHtml(a.term), a.def]));
+    return escapedChunk.replace(pattern, m => {
+      const def = byTerm.get(m);
+      return def ? '<abbr title="' + escapeHtml(def) + '">' + m + '</abbr>' : m;
+    });
+  }
+
+  function matchTocMarker(line, tocStyle) {
+    const t = line.trim();
+    if (tocStyle === 'braces')
+      return /^\{\{TOC\}\}$/i.test(t);
+    if (tocStyle === 'brackets')
+      return /^\[TOC\]$/i.test(t);
+    return false;
   }
 
   function parseFrontMatter(lines) {
@@ -671,33 +785,70 @@
           blocks.push('<div class="mermaid-diagram">' + rendered + '</div>');
           continue;
         }
+        if (ctx.features.mathFence && (safeLang.toLowerCase() === 'math' || safeLang.toLowerCase() === 'asciimath')) {
+          blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(codeText.trim()) + '">' + formatMathExpression(codeText) + '</div>');
+          continue;
+        }
         const classAttr = safeLang ? ' class="language-' + escapeHtml(safeLang) + '"' : '';
         blocks.push('<pre><code' + classAttr + '>' + highlightCode(codeText, safeLang) + '</code></pre>');
         continue;
       }
 
-      // 2b. Math block ($$ ... $$) in Extended / Obsidian flavors
+      // 2a. Table of Contents marker ({{TOC}} or [TOC])
+      if (ctx.features.tocStyle && matchTocMarker(line, ctx.features.tocStyle)) {
+        ctx.hasToc = true;
+        blocks.push('<!--SZ_TOC-->');
+        ++i;
+        continue;
+      }
+
+      // 2b. Math block ($$ ... $$ or \[ ... \])
       if (ctx.features.math && countIndent(line) <= 3) {
         const trimmed = line.trim();
-        const singleMath = /^\$\$(.+?)\$\$$/.exec(trimmed);
-        if (singleMath) {
-          blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(singleMath[1].trim()) + '">' + formatMathExpression(singleMath[1]) + '</div>');
-          ++i;
-          continue;
-        }
-        if (trimmed === '$$') {
-          let closeIdx = -1;
-          for (let j = i + 1; j < lines.length; ++j) {
-            if (lines[j].trim() === '$$') {
-              closeIdx = j;
-              break;
+        if (ctx.features.mathDollar) {
+          const singleMath = /^\$\$(.+?)\$\$$/.exec(trimmed);
+          if (singleMath) {
+            blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(singleMath[1].trim()) + '">' + formatMathExpression(singleMath[1]) + '</div>');
+            ++i;
+            continue;
+          }
+          if (trimmed === '$$') {
+            let closeIdx = -1;
+            for (let j = i + 1; j < lines.length; ++j) {
+              if (lines[j].trim() === '$$') {
+                closeIdx = j;
+                break;
+              }
+            }
+            if (closeIdx !== -1) {
+              const mathBody = lines.slice(i + 1, closeIdx).join('\n');
+              blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(mathBody.trim()) + '">' + formatMathExpression(mathBody) + '</div>');
+              i = closeIdx + 1;
+              continue;
             }
           }
-          if (closeIdx !== -1) {
-            const mathBody = lines.slice(i + 1, closeIdx).join('\n');
-            blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(mathBody.trim()) + '">' + formatMathExpression(mathBody) + '</div>');
-            i = closeIdx + 1;
+        }
+        if (ctx.features.mathLatex) {
+          const singleLatex = /^\\\[(.+?)\\\]$/.exec(trimmed);
+          if (singleLatex) {
+            blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(singleLatex[1].trim()) + '">' + formatMathExpression(singleLatex[1]) + '</div>');
+            ++i;
             continue;
+          }
+          if (trimmed === '\\[') {
+            let closeIdx = -1;
+            for (let j = i + 1; j < lines.length; ++j) {
+              if (lines[j].trim() === '\\]') {
+                closeIdx = j;
+                break;
+              }
+            }
+            if (closeIdx !== -1) {
+              const mathBody = lines.slice(i + 1, closeIdx).join('\n');
+              blocks.push('<div class="md-math-block" data-latex="' + escapeHtml(mathBody.trim()) + '">' + formatMathExpression(mathBody) + '</div>');
+              i = closeIdx + 1;
+              continue;
+            }
           }
         }
       }
@@ -737,7 +888,11 @@
       // 3. ATX Heading
       const atx = matchAtxHeading(line);
       if (atx) {
-        blocks.push('<h' + atx.level + '>' + parseInline(atx.text, ctx) + '</h' + atx.level + '>');
+        const headingId = ctx.features.tocStyle ? slugifyId(atx.text) : '';
+        if (ctx.features.tocStyle)
+          ctx.headings.push({ level: atx.level, text: atx.text, id: headingId });
+        const idAttr = headingId ? ' id="' + escapeHtml(headingId) + '"' : '';
+        blocks.push('<h' + atx.level + idAttr + '>' + parseInline(atx.text, ctx) + '</h' + atx.level + '>');
         ++i;
         continue;
       }
@@ -1241,8 +1396,20 @@
     while (i < len) {
       const ch = src[i];
 
-      // 1. Backslash escape or backslash hard break
+      // 1. LaTeX inline math \(...\) & Backslash escape or backslash hard break
       if (ch === '\\') {
+        if (features.mathLatex && i + 1 < len && src[i + 1] === '(') {
+          const closeLatex = src.indexOf('\\)', i + 2);
+          if (closeLatex !== -1 && src.slice(i + 2, closeLatex).indexOf('\n') === -1) {
+            const expr = src.slice(i + 2, closeLatex);
+            nodes.push({
+              type: 'html',
+              value: '<span class="md-math-inline" data-latex="' + escapeHtml(expr) + '">' + formatMathExpression(expr) + '</span>'
+            });
+            i = closeLatex + 2;
+            continue;
+          }
+        }
         if (i + 1 < len && src[i + 1] === '\n') {
           nodes.push({ type: 'html', value: '<br>\n' });
           i += 2;
@@ -1303,6 +1470,14 @@
           let content = src.slice(i + ticks, closePos).replace(/\n/g, ' ');
           if (content.length >= 2 && content[0] === ' ' && content[content.length - 1] === ' ' && /[^ ]/.test(content))
             content = content.slice(1, -1);
+          if (features.mathMarkua && ticks === 1 && closePos + 1 < len && src[closePos + 1] === '$') {
+            nodes.push({
+              type: 'html',
+              value: '<span class="md-math-inline" data-latex="' + escapeHtml(content) + '">' + formatMathExpression(content) + '</span>'
+            });
+            i = closePos + 2;
+            continue;
+          }
           nodes.push({ type: 'html', value: '<code>' + escapeHtml(content) + '</code>' });
           i = closePos + ticks;
           continue;
@@ -1312,8 +1487,8 @@
         continue;
       }
 
-      // 3b. Inline math ($...$) in Extended / Obsidian flavors
-      if (features.math && ch === '$' && src[i + 1] !== '$' && i + 1 < len && !/\s/.test(src[i + 1])) {
+      // 3b. Inline math ($...$)
+      if (features.mathDollar && ch === '$' && src[i + 1] !== '$' && i + 1 < len && !/\s/.test(src[i + 1])) {
         let closePos = -1;
         for (let j = i + 1; j < len; ++j) {
           if (src[j] === '\\' && j + 1 < len) {
@@ -1496,7 +1671,67 @@
         continue;
       }
 
-      // 6b. Highlight ==mark== (Extended / Obsidian)
+      // 6a. CriticMarkup ({--del--}, {++ins++}, {==mark==}) & GitLab inline diff ({-del-}, {+ins+})
+      if (ch === '{' && (features.criticDel || features.criticIns || features.criticMark || features.gitlabDiff)) {
+        if (features.criticDel && src.startsWith('{--', i)) {
+          const endIdx = src.indexOf('--}', i + 3);
+          if (endIdx !== -1 && endIdx > i + 3) {
+            nodes.push({ type: 'html', value: '<del class="md-critic-del">' + parseInline(src.slice(i + 3, endIdx), ctx) + '</del>' });
+            i = endIdx + 3;
+            continue;
+          }
+        }
+        if (features.criticIns && src.startsWith('{++', i)) {
+          const endIdx = src.indexOf('++}', i + 3);
+          if (endIdx !== -1 && endIdx > i + 3) {
+            nodes.push({ type: 'html', value: '<ins class="md-critic-ins">' + parseInline(src.slice(i + 3, endIdx), ctx) + '</ins>' });
+            i = endIdx + 3;
+            continue;
+          }
+        }
+        if (features.criticMark && src.startsWith('{==', i)) {
+          const endIdx = src.indexOf('==}', i + 3);
+          if (endIdx !== -1 && endIdx > i + 3) {
+            nodes.push({ type: 'html', value: '<mark class="md-critic-mark">' + parseInline(src.slice(i + 3, endIdx), ctx) + '</mark>' });
+            i = endIdx + 3;
+            continue;
+          }
+        }
+        if (features.gitlabDiff && src.startsWith('{-', i) && !src.startsWith('{--', i)) {
+          const endIdx = src.indexOf('-}', i + 2);
+          if (endIdx !== -1 && endIdx > i + 2) {
+            nodes.push({ type: 'html', value: '<del class="md-gitlab-del">' + parseInline(src.slice(i + 2, endIdx).trim(), ctx) + '</del>' });
+            i = endIdx + 2;
+            continue;
+          }
+        }
+        if (features.gitlabDiff && src.startsWith('{+', i) && !src.startsWith('{++', i)) {
+          const endIdx = src.indexOf('+}', i + 2);
+          if (endIdx !== -1 && endIdx > i + 2) {
+            nodes.push({ type: 'html', value: '<ins class="md-gitlab-ins">' + parseInline(src.slice(i + 2, endIdx).trim(), ctx) + '</ins>' });
+            i = endIdx + 2;
+            continue;
+          }
+        }
+        nodes.push({ type: 'html', value: '{' });
+        ++i;
+        continue;
+      }
+
+      // 6a2. Remarkable insertion ++text++
+      if (features.plusIns && ch === '+' && src[i + 1] === '+') {
+        const endIdx = src.indexOf('++', i + 2);
+        if (endIdx !== -1 && endIdx > i + 2 && src.slice(i + 2, endIdx).indexOf('\n') === -1) {
+          nodes.push({ type: 'html', value: '<ins>' + parseInline(src.slice(i + 2, endIdx), ctx) + '</ins>' });
+          i = endIdx + 2;
+          continue;
+        }
+        nodes.push({ type: 'html', value: '++' });
+        i += 2;
+        continue;
+      }
+
+      // 6b. Highlight ==mark==
       if (features.highlight && ch === '=' && src[i + 1] === '=') {
         const closeMark = src.indexOf('==', i + 2);
         if (closeMark !== -1 && closeMark > i + 2 && src.slice(i + 2, closeMark).indexOf('\n') === -1) {
@@ -1510,15 +1745,24 @@
         continue;
       }
 
-      // 6c. Superscript ^text^ (Extended)
-      if (features.supSub && ch === '^' && i + 1 < len && !/\s/.test(src[i + 1])) {
-        const closeSup = src.indexOf('^', i + 1);
-        if (closeSup !== -1 && closeSup > i + 1) {
-          const inner = src.slice(i + 1, closeSup);
-          if (!/[\s\n]/.test(inner)) {
-            nodes.push({ type: 'html', value: '<sup>' + escapeHtml(inner) + '</sup>' });
-            i = closeSup + 1;
+      // 6c. Superscript ^text^ or Redcarpet ^(text)
+      if ((features.supStyle || features.supSub) && ch === '^' && i + 1 < len) {
+        if (features.supStyle === 'paren' && src[i + 1] === '(') {
+          const closeParen = src.indexOf(')', i + 2);
+          if (closeParen !== -1 && closeParen > i + 2 && src.slice(i + 2, closeParen).indexOf('\n') === -1) {
+            nodes.push({ type: 'html', value: '<sup>' + escapeHtml(src.slice(i + 2, closeParen)) + '</sup>' });
+            i = closeParen + 1;
             continue;
+          }
+        } else if (features.supStyle !== 'paren' && !/\s/.test(src[i + 1])) {
+          const closeSup = src.indexOf('^', i + 1);
+          if (closeSup !== -1 && closeSup > i + 1) {
+            const inner = src.slice(i + 1, closeSup);
+            if (!/[\s\n]/.test(inner)) {
+              nodes.push({ type: 'html', value: '<sup>' + escapeHtml(inner) + '</sup>' });
+              i = closeSup + 1;
+              continue;
+            }
           }
         }
         nodes.push({ type: 'html', value: '^' });
@@ -1585,7 +1829,7 @@
           i += run;
           continue;
         }
-        if (features.supSub && i + 1 < len && src[i + 1] !== '~' && !/\s/.test(src[i + 1])) {
+        if ((features.subscript || features.supSub) && i + 1 < len && src[i + 1] !== '~' && !/\s/.test(src[i + 1])) {
           const closeSub = src.indexOf('~', i + 1);
           if (closeSub !== -1 && closeSub > i + 1 && src[closeSub + 1] !== '~') {
             const inner = src.slice(i + 1, closeSub);
@@ -1603,20 +1847,28 @@
 
       // 8. Plain text chunk
       let j = i + 1;
+      const hasBraceOps = features.criticDel || features.criticIns || features.criticMark || features.gitlabDiff;
       while (j < len) {
         const c = src[j];
         if (
           c === '\\' || c === '\n' || c === '`' || c === '<' || c === '!' ||
           c === '[' || c === '*' || c === '_' || c === '~' ||
-          (features.math && c === '$') ||
+          (features.mathDollar && c === '$') ||
           (features.highlight && c === '=') ||
-          (features.supSub && c === '^') ||
-          (features.tags && c === '#')
+          ((features.supStyle || features.supSub) && c === '^') ||
+          (features.tags && c === '#') ||
+          (hasBraceOps && c === '{') ||
+          (features.plusIns && c === '+')
         )
           break;
         ++j;
       }
-      const chunk = escapeHtml(src.slice(i, j));
+      let rawChunk = src.slice(i, j);
+      if (features.smartTypo)
+        rawChunk = applySmartTypography(rawChunk);
+      let chunk = escapeHtml(rawChunk);
+      if (features.abbreviations && ctx && ctx.abbreviations && ctx.abbreviations.length > 0)
+        chunk = applyAbbreviationsHtml(chunk, ctx.abbreviations);
       if (nodes.length > 0 && nodes[nodes.length - 1].type === 'html')
         nodes[nodes.length - 1].value += chunk;
       else
@@ -1711,12 +1963,22 @@
       footnotes = extracted.defs;
     }
 
+    let abbreviations = null;
+    if (features.abbreviations) {
+      const extractedAbbr = extractAbbreviations(lines);
+      lines = extractedAbbr.lines;
+      abbreviations = extractedAbbr.defs;
+    }
+
     const mermaidRenderer = opts.mermaidRenderer || (global && global.SZ && global.SZ.MermaidRenderer) || null;
     const ctx = {
       features,
       footnotes,
+      abbreviations,
       footnoteNumbers: new Map(),
       usedFootnotes: [],
+      headings: [],
+      hasToc: false,
       mermaidRenderer
     };
 
@@ -1735,7 +1997,18 @@
       blocks.push(fnHtml);
     }
 
-    return blocks.join('\n');
+    let outHtml = blocks.join('\n');
+    if (ctx.hasToc) {
+      let tocHtml = '<nav class="md-toc"><div class="md-toc-title">Table of Contents</div><ul>';
+      for (let hi = 0; hi < ctx.headings.length; ++hi) {
+        const h = ctx.headings[hi];
+        tocHtml += '<li class="md-toc-l' + h.level + '"><a href="#' + escapeHtml(h.id) + '">' + escapeHtml(stripToPlainText(h.text)) + '</a></li>';
+      }
+      tocHtml += '</ul></nav>';
+      outHtml = outHtml.replace(/<!--SZ_TOC-->/g, tocHtml);
+    }
+
+    return outHtml;
   }
 
   const api = {
@@ -1743,6 +2016,7 @@
     safeUrl,
     highlightCode,
     FLAVORS: FLAVOR_PRESETS,
+    FLAVOR_LIST,
     getFlavorFeatures
   };
 

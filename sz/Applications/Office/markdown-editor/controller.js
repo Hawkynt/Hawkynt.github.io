@@ -15,13 +15,6 @@
   let updateTimer = null;
   const UPDATE_DELAY = 300;
 
-  const FLAVOR_META = {
-    commonmark: { label: 'CommonMark', hint: 'Core headings, lists, links & code' },
-    gfm: { label: 'GitHub (GFM)', hint: 'Tables, Tasks, Alerts, Footnotes' },
-    extended: { label: 'Extended', hint: 'GFM + Mark, Sup/Sub, Defs, Math, YAML' },
-    obsidian: { label: 'Obsidian / Wiki', hint: 'GFM + [[Links]], #Tags, Callouts, Math' }
-  };
-
   const source = document.getElementById('source');
   const preview = document.getElementById('preview');
   const splitContainer = document.getElementById('split-container');
@@ -78,29 +71,88 @@
   }
 
   // -----------------------------------------------------------------------
-  // Markdown flavor state & flavor-aware ribbon groups
+  // Markdown flavor state & capability-driven flavor-aware ribbon groups
   // -----------------------------------------------------------------------
   const rbFlavor = document.getElementById('rb-flavor');
   const rbFlavorHint = document.getElementById('rb-flavor-hint');
   const statusFlavor = document.getElementById('status-flavor');
 
-  function setFlavor(flavor) {
-    const key = FLAVOR_META[flavor] ? flavor : 'gfm';
-    currentFlavor = key;
-    const meta = FLAVOR_META[key];
-    if (rbFlavor && rbFlavor.value !== key)
-      rbFlavor.value = key;
-    if (rbFlavorHint)
-      rbFlavorHint.textContent = meta.hint;
-    if (statusFlavor)
-      statusFlavor.textContent = 'Flavor: ' + meta.label;
+  function getActiveFeatures() {
+    return SZ.MarkdownParser && typeof SZ.MarkdownParser.getFlavorFeatures === 'function'
+      ? SZ.MarkdownParser.getFlavorFeatures(currentFlavor)
+      : { id: 'gfm', label: 'GitHub (GFM)', hint: '' };
+  }
 
-    const flavorEls = document.querySelectorAll('[data-flavors]');
-    for (let i = 0; i < flavorEls.length; ++i) {
-      const el = flavorEls[i];
-      const allowed = String(el.getAttribute('data-flavors') || '').split(',').map(s => s.trim());
+  function populateFlavorSelector() {
+    const list = SZ.MarkdownParser && SZ.MarkdownParser.FLAVOR_LIST;
+    if (!list || !rbFlavor || typeof document.createElement !== 'function' || !rbFlavor.appendChild)
+      return;
+    rbFlavor.innerHTML = '';
+    const groups = new Map();
+    for (let i = 0; i < list.length; ++i) {
+      const f = list[i];
+      const gName = f.group || 'Other';
+      if (!groups.has(gName))
+        groups.set(gName, []);
+      groups.get(gName).push(f);
+    }
+    groups.forEach((items, gName) => {
+      const og = document.createElement('optgroup');
+      og.label = gName;
+      for (let i = 0; i < items.length; ++i) {
+        const opt = document.createElement('option');
+        opt.value = items[i].id;
+        opt.textContent = items[i].label;
+        og.appendChild(opt);
+      }
+      rbFlavor.appendChild(og);
+    });
+    rbFlavor.value = currentFlavor;
+  }
+
+  function checkFeature(f, cap) {
+    switch (cap) {
+      case 'anyDel': return !!(f.strikethrough || f.criticDel || f.gitlabDiff);
+      case 'criticOrGitlabDel': return !!(f.criticDel || f.gitlabDiff);
+      case 'anyIns': return !!(f.criticIns || f.plusIns || f.gitlabDiff);
+      case 'anyMark': return !!(f.highlight || f.criticMark);
+      case 'sup': return !!(f.supStyle || f.supSub);
+      case 'subscript': return !!(f.subscript || f.supSub);
+      case 'toc': return !!f.tocStyle;
+      case 'mathInline': return !!(f.mathDollar || f.mathLatex || f.mathMarkua);
+      case 'mathBlock': return !!(f.mathDollar || f.mathLatex || f.mathFence);
+      case 'gfmExtras': return !!(f.footnotes || f.safeHtml);
+      case 'alertsOnly': return !!(f.alerts && !f.obsidianCallouts);
+      case 'obsidian': return !!(f.wikilinks || f.obsidianCallouts);
+      case 'dialectExt':
+        return !!(f.highlight || f.criticMark || f.criticIns || f.criticDel || f.plusIns || f.gitlabDiff ||
+          f.supStyle || f.subscript || f.supSub || f.abbreviations || f.defLists || f.tocStyle ||
+          f.math || f.frontMatter || f.smartTypo);
+      case 'dialectBlocks':
+        return !!(f.math || f.tocStyle || f.abbreviations || f.frontMatter || f.defLists || f.obsidianCallouts);
+      default:
+        return !!f[cap];
+    }
+  }
+
+  function setFlavor(flavor) {
+    const f = SZ.MarkdownParser && typeof SZ.MarkdownParser.getFlavorFeatures === 'function'
+      ? SZ.MarkdownParser.getFlavorFeatures(flavor)
+      : { id: 'gfm', label: 'GitHub (GFM)', hint: '' };
+    currentFlavor = f.id;
+    if (rbFlavor && rbFlavor.value !== f.id)
+      rbFlavor.value = f.id;
+    if (rbFlavorHint)
+      rbFlavorHint.textContent = f.hint || f.label;
+    if (statusFlavor)
+      statusFlavor.textContent = 'Flavor: ' + f.label;
+
+    const featureEls = document.querySelectorAll('[data-feature]');
+    for (let i = 0; i < featureEls.length; ++i) {
+      const el = featureEls[i];
+      const cap = el.getAttribute('data-feature');
       if (el.classList)
-        el.classList.toggle('flavor-hidden', allowed.indexOf(key) === -1);
+        el.classList.toggle('flavor-hidden', !checkFeature(f, cap));
     }
 
     renderPreview();
@@ -297,7 +349,13 @@
       case 'insert-heading': prefixSelectedLines('# '); break;
       case 'insert-bold': wrapSelection('**'); break;
       case 'insert-italic': wrapSelection('*'); break;
-      case 'insert-strikethrough': wrapSelection('~~'); break;
+      case 'insert-strikethrough': {
+        const f = getActiveFeatures();
+        if (!f.strikethrough && f.criticDel) wrapSelection('{--', '--}', 'deleted');
+        else if (!f.strikethrough && f.gitlabDiff) wrapSelection('{- ', ' -}', 'deleted');
+        else wrapSelection('~~');
+        break;
+      }
       case 'insert-code': wrapSelection('`'); break;
       case 'insert-link': insertLink(); break;
       case 'insert-image': insertImage(); break;
@@ -334,24 +392,64 @@
       case 'insert-alert-caution':
         insertBlock('> [!CAUTION]\n> Advises about risks or negative outcomes.');
         break;
-      case 'insert-highlight':
-        wrapSelection('==', '==', 'highlighted');
+      case 'insert-highlight': {
+        const f = getActiveFeatures();
+        if (f.criticMark && !f.highlight) wrapSelection('{==', '==}', 'highlighted');
+        else wrapSelection('==', '==', 'highlighted');
         break;
-      case 'insert-superscript':
-        wrapSelection('^', '^', '2');
+      }
+      case 'insert-insertion': {
+        const f = getActiveFeatures();
+        if (f.criticIns) wrapSelection('{++', '++}', 'inserted');
+        else if (f.plusIns) wrapSelection('++', '++', 'inserted');
+        else if (f.gitlabDiff) wrapSelection('{+ ', ' +}', 'inserted');
+        else wrapSelection('{++', '++}', 'inserted');
         break;
+      }
+      case 'insert-deletion': {
+        const f = getActiveFeatures();
+        if (f.criticDel) wrapSelection('{--', '--}', 'deleted');
+        else if (f.gitlabDiff) wrapSelection('{- ', ' -}', 'deleted');
+        else wrapSelection('~~', '~~', 'deleted');
+        break;
+      }
+      case 'insert-superscript': {
+        const f = getActiveFeatures();
+        if (f.supStyle === 'paren') wrapSelection('^(', ')', '2');
+        else wrapSelection('^', '^', '2');
+        break;
+      }
       case 'insert-subscript':
         wrapSelection('~', '~', '2');
+        break;
+      case 'insert-abbr':
+        insertBlock('*[MD]: Markdown\n\nMD supports abbreviation tooltips.');
         break;
       case 'insert-deflist':
         insertBlock('Term\n: Definition of the term.');
         break;
-      case 'insert-math-inline':
-        wrapSelection('$', '$', 'E = mc^2');
+      case 'insert-toc': {
+        const f = getActiveFeatures();
+        insertBlock(f.tocStyle === 'brackets' ? '[TOC]' : '{{TOC}}');
         break;
-      case 'insert-math-block':
-        insertBlock('$$\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n$$');
+      }
+      case 'insert-smart-typo':
+        insertAtCursor('(c) 2026 -- Smart typography... (tm)');
         break;
+      case 'insert-math-inline': {
+        const f = getActiveFeatures();
+        if (f.mathLatex && !f.mathDollar) wrapSelection('\\(', '\\)', 'E = mc^2');
+        else if (f.mathMarkua && !f.mathDollar) wrapSelection('`', '`$', 'E = mc^2');
+        else wrapSelection('$', '$', 'E = mc^2');
+        break;
+      }
+      case 'insert-math-block': {
+        const f = getActiveFeatures();
+        if (f.mathFence && !f.mathDollar) insertBlock('```math\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n```');
+        else if (f.mathLatex && !f.mathDollar) insertBlock('\\[\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n\\]');
+        else insertBlock('$$\n\\sum_{i=1}^{n} x_i = \\frac{n(n+1)}{2}\n$$');
+        break;
+      }
       case 'insert-frontmatter':
         insertBlock('---\ntitle: Document Title\nauthor: Author\ntags: [notes, draft]\n---');
         break;
@@ -407,7 +505,8 @@
       'body{font-family:Segoe UI,Tahoma,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;line-height:1.55;color:#1e293b}' +
       'table{border-collapse:collapse;margin:8px 0}th,td{border:1px solid #cbd5e1;padding:6px 10px}th{background:#f1f5f9}' +
       'pre,code{font-family:Consolas,monospace;background:#f1f5f9;border-radius:3px}pre{padding:10px;overflow-x:auto}code{padding:1px 4px}pre code{padding:0}' +
-      'mark{background:#fef08a;padding:0 3px}kbd{border:1px solid #94a3b8;border-bottom-width:2px;border-radius:3px;padding:1px 5px;font-size:0.85em}' +
+      'mark{background:#fef08a;padding:0 3px}ins{background:#dcfce7;color:#15803d;padding:0 2px}abbr{text-decoration:underline dotted;cursor:help}kbd{border:1px solid #94a3b8;border-bottom-width:2px;border-radius:3px;padding:1px 5px;font-size:0.85em}' +
+      '.md-toc{border:1px solid #cbd5e1;background:#f8fafc;border-radius:4px;padding:8px 12px;margin:8px 0}.md-toc ul{list-style:none;padding-left:0;margin:4px 0 0}.md-toc-l2{padding-left:12px}.md-toc-l3{padding-left:24px}' +
       '.md-callout{border-left:4px solid #2563eb;background:#eff6ff;padding:8px 12px;margin:10px 0}.md-callout-title{font-weight:700;margin-bottom:4px}' +
       '.md-callout-tip{border-left-color:#16a34a;background:#f0fdf4}.md-callout-important{border-left-color:#7c3aed;background:#f5f3ff}' +
       '.md-callout-warning{border-left-color:#d97706;background:#fffbeb}.md-callout-caution{border-left-color:#dc2626;background:#fef2f2}' +
@@ -820,6 +919,7 @@
   // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
+  populateFlavorSelector();
   populateMermaidRibbon();
   setFlavor(currentFlavor);
   const cmd = Kernel32.GetCommandLine();
