@@ -233,10 +233,10 @@ describe('Markdown flavors (#261)', () => {
   });
 });
 
-describe('Offline Mermaid SVG renderer — all 35 official groups (#262, #264)', () => {
-  it('catalogs, detects, and renders all 35 official Mermaid diagram groups as valid SVG', () => {
-    assert.equal(mermaid.SUPPORTED_TYPES.length, 35);
-    assert.equal(catalog.DIAGRAMS.length, 35);
+describe('Offline Mermaid SVG renderer — all 38 diagram types, styles & themes (#262, #264, #269)', () => {
+  it('catalogs, detects, and renders all 38 Mermaid diagram types (incl. Swimlane, Agentflow, ZenUML) as valid SVG', () => {
+    assert.equal(mermaid.SUPPORTED_TYPES.length, 38);
+    assert.equal(catalog.DIAGRAMS.length, 38);
     assert.equal(catalog.CATEGORIES.length, 5);
 
     const catalogIds = new Set(catalog.DIAGRAMS.map(d => d.id));
@@ -251,6 +251,28 @@ describe('Offline Mermaid SVG renderer — all 35 official groups (#262, #264)',
       assert.ok(svg.includes('data-diagram-type="' + type + '"'), type + ' must stamp data-diagram-type');
       assert.ok(svg.endsWith('</svg>'), type + ' must close </svg>');
     }
+  });
+
+  it('honors node style/classDef colors, themes, and extracts block entities (#269)', () => {
+    const src = [
+      "%%{init: {'theme': 'dark'}}%%",
+      'flowchart LR',
+      '  A[Start] --> B[Review]',
+      '  classDef hot fill:#fee2e2,stroke:#dc2626,color:#7f1d1d',
+      '  class B hot',
+      '  style A fill:#dbeafe,stroke:#2563eb,color:#1e3a8a'
+    ].join('\n');
+    const svg = mermaid.renderMermaidToSvg(src);
+    assert.ok(svg.includes('data-mermaid-theme="dark"'));
+    assert.ok(svg.includes('fill="#0f172a"'), 'dark theme sets dark canvas background');
+    assert.ok(svg.includes('fill="#dbeafe"'), 'style directive applies fill color to A');
+    assert.ok(svg.includes('fill="#fee2e2"'), 'classDef/class applies fill color to B');
+
+    const info = mermaid.extractBlockEntities(src);
+    assert.equal(info.type, 'flowchart');
+    assert.equal(info.direction, 'LR');
+    assert.equal(info.theme, 'dark');
+    assert.deepEqual(info.nodes, ['A', 'B']);
   });
 
   it('supports Mermaid YAML frontmatter (title/config) and directives in JSON/YAML diagrams', () => {
@@ -434,7 +456,7 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
     assert.equal(obsState.hasWiki, true);
     assert.equal(obsState.hasCallout, true);
 
-    // 5. Switch to Mermaid ribbon tab, verify all 35 diagram buttons, context tools, and inline SVG rendering
+    // 5. Switch to Mermaid ribbon tab, verify all 38 diagram buttons, live in-block editing/styling, and SVG rendering
     const mmState = await page.eval(() => {
       document.querySelector('.ribbon-tab[data-tab="mermaid"]').click();
       const panel = document.getElementById('ribbon-mermaid');
@@ -442,8 +464,15 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
       const galleryBtns = [...panel.querySelectorAll('.rb-btn-mm[data-mermaid-id]')];
       const selectOpts = document.querySelectorAll('#rb-mermaid-diagram option').length;
 
-      // Click EVERY single one of the 35 gallery buttons and verify it inserts & renders an SVG
+      // Outside any mermaid block, Current Block & Style groups must stay hidden
       const src = document.getElementById('source');
+      src.value = 'Plain markdown paragraph.';
+      src.setSelectionRange(5, 5);
+      src.dispatchEvent(new Event('click'));
+      const outsideHidden = document.getElementById('mm-block-group').classList.contains('flavor-hidden') &&
+        document.getElementById('mm-style-group').classList.contains('flavor-hidden');
+
+      // Click EVERY single one of the 38 gallery buttons and verify it inserts & renders an SVG
       const flavorSel = document.getElementById('rb-flavor');
       const renderedTypes = [];
       for (const btn of galleryBtns) {
@@ -457,6 +486,29 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
           renderedTypes.push(svg.getAttribute('data-diagram-type'));
       }
 
+      // Live in-block editing: place cursor inside a Flowchart block, flip direction to LR, restyle node A red, set forest theme
+      src.value = '# Doc\n\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\n';
+      const posInFlow = src.value.indexOf('A[Start]');
+      src.setSelectionRange(posInFlow, posInFlow);
+      src.dispatchEvent(new Event('click'));
+
+      const insideVisible = !document.getElementById('mm-block-group').classList.contains('flavor-hidden') &&
+        !document.getElementById('mm-style-group').classList.contains('flavor-hidden');
+      const targetNodes = [...document.querySelectorAll('#rb-mm-target option')].map(o => o.value);
+      const badgeText = document.getElementById('mm-block-badge').textContent;
+
+      panel.querySelector('[data-action="mermaid-dir-LR"]').click();
+      panel.querySelector('[data-action="mermaid-swatch-red"]').click();
+      const themeSel = document.getElementById('rb-mm-theme');
+      themeSel.value = 'forest';
+      themeSel.dispatchEvent(new Event('change'));
+
+      const editedSource = src.value;
+      const styledSvg = document.querySelector('#preview svg.mermaid-svg');
+      const styledNode = styledSvg ? styledSvg.querySelector('[data-node-id="A"]') : null;
+      const styledFill = styledNode ? styledNode.getAttribute('fill') : null;
+      const styledTheme = styledSvg ? styledSvg.getAttribute('data-mermaid-theme') : null;
+
       // Verify context-aware tools update when selecting Kanban and clicking a Kanban tool
       const mmSel = document.getElementById('rb-mermaid-diagram');
       mmSel.value = 'kanban';
@@ -467,7 +519,7 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
       if (firstTool) firstTool.click();
       const toolInserted = src.value.length > beforeTool;
 
-      // Verify cursor auto-detection switches context tools when clicking inside a C4 fence
+      // Verify cursor auto-detection switches context tools when clicking inside C4 & Venn fences
       src.value = 'Intro\n\n```mermaid\nC4Context\n  Person(u, "User")\n```\n\n```mermaid\nvenn-beta\n  set A\n  set B\n```\n';
       const c4Pos = src.value.indexOf('Person');
       src.setSelectionRange(c4Pos, c4Pos);
@@ -493,9 +545,17 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
       return {
         panelActive: panel.classList.contains('active'),
         groups,
+        outsideHidden,
         galleryCount: galleryBtns.length,
         selectOpts,
         renderedCount: renderedTypes.length,
+        insideVisible,
+        targetNodes,
+        badgeText,
+        editedHasLR: editedSource.includes('flowchart LR'),
+        editedHasStyle: editedSource.includes('style A fill:#fee2e2'),
+        styledFill,
+        styledTheme,
         kanbanLabel,
         toolInserted,
         autoC4,
@@ -506,10 +566,18 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
       };
     });
     assert.equal(mmState.panelActive, true);
-    assert.deepEqual(mmState.groups, ['selector', 'tools', 'core', 'architecture', 'planning', 'charts', 'grammars']);
-    assert.equal(mmState.galleryCount, 35);
-    assert.equal(mmState.selectOpts, 35);
-    assert.equal(mmState.renderedCount, 35, 'All 35 Mermaid templates must render non-zero SVGs in Chromium');
+    assert.deepEqual(mmState.groups, ['block', 'tools', 'style', 'selector', 'core', 'architecture', 'planning', 'charts', 'grammars']);
+    assert.equal(mmState.outsideHidden, true);
+    assert.equal(mmState.galleryCount, 38);
+    assert.equal(mmState.selectOpts, 38);
+    assert.equal(mmState.renderedCount, 38, 'All 38 Mermaid templates must render non-zero SVGs in Chromium');
+    assert.equal(mmState.insideVisible, true);
+    assert.deepEqual(mmState.targetNodes, ['A', 'B']);
+    assert.ok(mmState.badgeText.includes('Flowchart'));
+    assert.equal(mmState.editedHasLR, true);
+    assert.equal(mmState.editedHasStyle, true);
+    assert.equal(mmState.styledFill, '#fee2e2');
+    assert.equal(mmState.styledTheme, 'forest');
     assert.equal(mmState.kanbanLabel, 'Kanban Tools');
     assert.equal(mmState.toolInserted, true);
     assert.equal(mmState.autoC4.selected, 'c4');

@@ -12,12 +12,78 @@
   ];
 
   const SUPPORTED_TYPES = [
-    'flowchart', 'sequence', 'class', 'state', 'er', 'usecase', 'requirement',
+    'flowchart', 'swimlane', 'agentflow', 'sequence', 'zenuml', 'class', 'state', 'er', 'usecase', 'requirement',
     'c4', 'architecture', 'block', 'packet', 'eventmodeling', 'gitGraph',
     'gantt', 'kanban', 'timeline', 'journey', 'mindmap', 'treeView', 'ishikawa',
     'pie', 'xychart', 'radar', 'sankey', 'treemap', 'quadrant', 'venn', 'wardley', 'cynefin',
     'railroad', 'railroad-ebnf', 'railroad-abnf', 'railroad-peg', 'json', 'yaml'
   ];
+
+  const THEMES = {
+    default: { bg: '#f8fafc', border: '#cbd5e1', arrow: '#475569' },
+    dark: { bg: '#0f172a', border: '#334155', arrow: '#94a3b8' },
+    forest: { bg: '#f0fdf4', border: '#86efac', arrow: '#166534' },
+    neutral: { bg: '#fafafa', border: '#d4d4d8', arrow: '#52525b' },
+    base: { bg: '#fffbeb', border: '#fcd34d', arrow: '#92400e' }
+  };
+
+  let activeThemeName = 'default';
+
+  function detectTheme(src) {
+    const m = /%%\{\s*init\s*:\s*\{[\s\S]*?['"]?theme['"]?\s*:\s*['"]([a-zA-Z]+)['"]/i.exec(String(src || ''));
+    if (m && THEMES[m[1].toLowerCase()])
+      return m[1].toLowerCase();
+    return 'default';
+  }
+
+  function safeCssColor(val) {
+    const v = String(val || '').trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(v) || /^[a-zA-Z]{3,20}$/.test(v) || /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[0-9.]+)?\s*\)$/.test(v))
+      return v;
+    return '';
+  }
+
+  function parseCssPairs(str) {
+    const out = {};
+    const parts = String(str || '').split(',');
+    for (let i = 0; i < parts.length; ++i) {
+      const colon = parts[i].indexOf(':');
+      if (colon === -1) continue;
+      const k = parts[i].slice(0, colon).trim().toLowerCase();
+      const v = parts[i].slice(colon + 1).trim();
+      if (k === 'fill' || k === 'stroke' || k === 'color') {
+        const c = safeCssColor(v);
+        if (c) out[k] = c;
+      } else if (k === 'stroke-width') {
+        const n = parseFloat(v);
+        if (!isNaN(n) && n > 0 && n <= 10) out.strokeWidth = n;
+      }
+    }
+    return out;
+  }
+
+  function parseNodeStyles(lines) {
+    const classDefs = new Map();
+    const styles = new Map();
+    for (let i = 0; i < lines.length; ++i) {
+      const line = lines[i].replace(/;$/, '').trim();
+      let m;
+      if ((m = /^classDef\s+([A-Za-z0-9_-]+)\s+(.+)$/i.exec(line))) {
+        classDefs.set(m[1], parseCssPairs(m[2]));
+      } else if ((m = /^style\s+([A-Za-z0-9_.-]+)\s+(.+)$/i.exec(line))) {
+        const prev = styles.get(m[1]) || {};
+        styles.set(m[1], Object.assign({}, prev, parseCssPairs(m[2])));
+      } else if ((m = /^class\s+([A-Za-z0-9_,.\s-]+)\s+([A-Za-z0-9_-]+)$/i.exec(line))) {
+        const def = classDefs.get(m[2]);
+        if (def) {
+          const ids = m[1].split(',').map(s => s.trim()).filter(Boolean);
+          for (const id of ids)
+            styles.set(id, Object.assign({}, def, styles.get(id) || {}));
+        }
+      }
+    }
+    return { classDefs, styles };
+  }
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -85,8 +151,14 @@
       return null;
     if (/^(?:flowchart|graph)(?:\s+(?:TB|TD|BT|RL|LR))?\b/i.test(first))
       return 'flowchart';
+    if (/^swimlane(?:-beta)?(?:\s+(?:TB|TD|BT|RL|LR))?\b/i.test(first))
+      return 'swimlane';
+    if (/^agentflow(?:\s+(?:TB|TD|BT|RL|LR))?\b/i.test(first))
+      return 'agentflow';
     if (/^sequenceDiagram\b/i.test(first))
       return 'sequence';
+    if (/^zenuml\b/i.test(first))
+      return 'zenuml';
     if (/^classDiagram(?:-v2)?\b/i.test(first))
       return 'class';
     if (/^stateDiagram(?:-v2)?\b/i.test(first))
@@ -163,22 +235,24 @@
     const width = Math.max(120, Math.ceil(w));
     const height = Math.max(80, Math.ceil(h));
     const d = defs || '';
+    const themeKey = THEMES[activeThemeName] ? activeThemeName : 'default';
+    const th = THEMES[themeKey];
     const scopedBody = body
       .replace(/url\(#mm-arrow\)/g, 'url(#' + uid + '-arrow)')
       .replace(/url\(#mm-arrow-open\)/g, 'url(#' + uid + '-arrow-open)')
       .replace(/url\(#mm-tri\)/g, 'url(#' + uid + '-tri)');
     return '<svg xmlns="http://www.w3.org/2000/svg" class="mermaid-svg mermaid-' + esc(type) + '" ' +
-      'data-diagram-type="' + esc(type) + '" viewBox="0 0 ' + width + ' ' + height + '" ' +
+      'data-diagram-type="' + esc(type) + '" data-mermaid-theme="' + esc(themeKey) + '" viewBox="0 0 ' + width + ' ' + height + '" ' +
       'width="' + width + '" height="' + height + '" role="img" aria-label="Mermaid ' + esc(type) + ' diagram">' +
       '<defs>' +
       '<marker id="' + uid + '-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
-      '<path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker>' +
+      '<path d="M 0 1 L 10 5 L 0 9 z" fill="' + th.arrow + '"/></marker>' +
       '<marker id="' + uid + '-arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">' +
-      '<path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#475569" stroke-width="1.6"/></marker>' +
+      '<path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="' + th.arrow + '" stroke-width="1.6"/></marker>' +
       '<marker id="' + uid + '-tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">' +
-      '<path d="M 1 1 L 11 6 L 1 11 z" fill="#ffffff" stroke="#475569" stroke-width="1.4"/></marker>' +
+      '<path d="M 1 1 L 11 6 L 1 11 z" fill="#ffffff" stroke="' + th.arrow + '" stroke-width="1.4"/></marker>' +
       d + '</defs>' +
-      '<rect x="0" y="0" width="' + width + '" height="' + height + '" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>' +
+      '<rect x="0" y="0" width="' + width + '" height="' + height + '" rx="6" fill="' + th.bg + '" stroke="' + th.border + '" stroke-width="1"/>' +
       scopedBody + '</svg>';
   }
 
@@ -506,34 +580,38 @@
       }
     }
 
-    // Nodes
+    // Nodes (honoring style / classDef overrides)
+    const { styles: nodeStyles } = parseNodeStyles(lines);
     for (let ni = 0; ni < nodeOrder.length; ++ni) {
       const n = nodeOrder[ni];
+      const st = nodeStyles.get(n.id) || {};
       const x = n.cx - n.w / 2;
       const y = n.cy - n.h / 2;
-      const fill = n.shape === 'diamond' ? '#fef3c7' : (n.shape === 'database' ? '#e0f2fe' : '#ffffff');
-      const stroke = n.shape === 'diamond' ? '#d97706' : (n.shape === 'database' ? '#0284c7' : '#3b82f6');
+      const fill = st.fill || (n.shape === 'diamond' ? '#fef3c7' : (n.shape === 'database' ? '#e0f2fe' : (n.shape === 'hexagon' ? '#ede9fe' : (n.shape === 'circle' ? '#ecfdf5' : '#ffffff'))));
+      const stroke = st.stroke || (n.shape === 'diamond' ? '#d97706' : (n.shape === 'database' ? '#0284c7' : (n.shape === 'hexagon' ? '#7c3aed' : (n.shape === 'circle' ? '#059669' : '#3b82f6'))));
+      const textColor = st.color || '#0f172a';
+      const sw = st.strokeWidth || 1.6;
       if (n.shape === 'diamond') {
         const pts = n.cx + ',' + y + ' ' + (x + n.w) + ',' + n.cy + ' ' + n.cx + ',' + (y + n.h) + ' ' + x + ',' + n.cy;
-        body += '<polygon points="' + pts + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/>';
+        body += '<polygon data-node-id="' + esc(n.id) + '" points="' + pts + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
       } else if (n.shape === 'hexagon') {
         const dx = 12;
         const pts = (x + dx) + ',' + y + ' ' + (x + n.w - dx) + ',' + y + ' ' + (x + n.w) + ',' + n.cy + ' ' +
           (x + n.w - dx) + ',' + (y + n.h) + ' ' + (x + dx) + ',' + (y + n.h) + ' ' + x + ',' + n.cy;
-        body += '<polygon points="' + pts + '" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.6"/>';
+        body += '<polygon data-node-id="' + esc(n.id) + '" points="' + pts + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
       } else if (n.shape === 'circle') {
-        body += '<circle cx="' + n.cx + '" cy="' + n.cy + '" r="' + (n.w / 2) + '" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>';
+        body += '<circle data-node-id="' + esc(n.id) + '" cx="' + n.cx + '" cy="' + n.cy + '" r="' + (n.w / 2) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
       } else if (n.shape === 'database') {
         const ry = 7;
-        body += '<path d="M ' + x + ' ' + (y + ry) + ' L ' + x + ' ' + (y + n.h - ry) +
+        body += '<path data-node-id="' + esc(n.id) + '" d="M ' + x + ' ' + (y + ry) + ' L ' + x + ' ' + (y + n.h - ry) +
           ' A ' + (n.w / 2) + ' ' + ry + ' 0 0 0 ' + (x + n.w) + ' ' + (y + n.h - ry) +
-          ' L ' + (x + n.w) + ' ' + (y + ry) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/>' +
-          '<ellipse cx="' + n.cx + '" cy="' + (y + ry) + '" rx="' + (n.w / 2) + '" ry="' + ry + '" fill="#bae6fd" stroke="' + stroke + '" stroke-width="1.6"/>';
+          ' L ' + (x + n.w) + ' ' + (y + ry) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>' +
+          '<ellipse cx="' + n.cx + '" cy="' + (y + ry) + '" rx="' + (n.w / 2) + '" ry="' + ry + '" fill="' + (st.fill || '#bae6fd') + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
       } else {
         const rx = n.shape === 'stadium' ? (n.h / 2) : (n.shape === 'round' ? 10 : 4);
-        body += '<rect x="' + x + '" y="' + y + '" width="' + n.w + '" height="' + n.h + '" rx="' + rx + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/>';
+        body += '<rect data-node-id="' + esc(n.id) + '" x="' + x + '" y="' + y + '" width="' + n.w + '" height="' + n.h + '" rx="' + rx + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
       }
-      body += '<text x="' + n.cx + '" y="' + (n.cy + 4) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="11.5" font-weight="500" fill="#0f172a">' +
+      body += '<text x="' + n.cx + '" y="' + (n.cy + 4) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="11.5" font-weight="500" fill="' + textColor + '">' +
         esc(trimText(n.label, 28)) + '</text>';
     }
 
@@ -3345,6 +3423,460 @@
     return renderStructuredTree(root, 'yaml', 'YAML Root');
   }
 
+  // -------------------------------------------------------------------------
+  // 36. Swimlane Diagram renderer (swimlane / swimlane-beta)
+  // -------------------------------------------------------------------------
+  function renderSwimlane(src) {
+    const lines = cleanLines(src).map(l => l.trim()).filter(Boolean);
+    const headM = /^swimlane(?:-beta)?(?:\s+(TB|TD|BT|RL|LR))?/i.exec(lines[0] || '');
+    const dir = (headM && headM[1] ? headM[1] : 'LR').toUpperCase();
+    const horizontalLanes = dir === 'LR' || dir === 'RL';
+
+    const lanes = [];
+    const laneMap = new Map();
+    const nodes = [];
+    const nodeMap = new Map();
+    const edges = [];
+    let curLane = null;
+
+    function ensureLane(id, title) {
+      let l = laneMap.get(id);
+      if (!l) {
+        l = { id, title: title || id, nodes: [] };
+        laneMap.set(id, l);
+        lanes.push(l);
+      }
+      return l;
+    }
+
+    function ensureNode(tok) {
+      if (!tok) return null;
+      let n = nodeMap.get(tok.id);
+      if (!n) {
+        const lane = curLane || ensureLane('General', 'General');
+        n = { id: tok.id, label: tok.label, shape: tok.shape, lane: lane.id };
+        nodeMap.set(tok.id, n);
+        nodes.push(n);
+        lane.nodes.push(n);
+      } else if (tok.explicit) {
+        n.label = tok.label;
+        n.shape = tok.shape;
+      }
+      return n;
+    }
+
+    const edgeTokenRe = /(<-->|==>|-\.->|-->|---|-\.-|===|==\s*[^=\n]+?\s*==>|-\.\s*[^.\n]+?\s*\.->|--\s*[^-\n]+?\s*-->)/;
+
+    for (let i = 1; i < lines.length; ++i) {
+      const line = lines[i].replace(/;$/, '').trim();
+      if (!line || /^(?:style|classDef|class|linkStyle|click)\b/i.test(line))
+        continue;
+      const sgM = /^subgraph\s+([^\[\n]+?)(?:\s*\[([^\]]+)\])?$/i.exec(line);
+      if (sgM) {
+        curLane = ensureLane(sgM[1].trim(), (sgM[2] || sgM[1]).replace(/^["']|["']$/g, '').trim());
+        continue;
+      }
+      if (/^end$/i.test(line)) { curLane = null; continue; }
+
+      if (edgeTokenRe.test(line)) {
+        const parts = [];
+        let rem = line;
+        while (rem) {
+          const m = edgeTokenRe.exec(rem);
+          if (!m) { parts.push({ kind: 'node', raw: rem.trim() }); break; }
+          const left = rem.slice(0, m.index).trim();
+          if (left) parts.push({ kind: 'node', raw: left });
+          let after = rem.slice(m.index + m[0].length).trim();
+          let label = '';
+          if (after.startsWith('|')) {
+            const cp = after.indexOf('|', 1);
+            if (cp !== -1) { label = after.slice(1, cp).trim(); after = after.slice(cp + 1).trim(); }
+          }
+          parts.push({ kind: 'edge', label, dotted: m[1].indexOf('-.') !== -1 });
+          rem = after;
+        }
+        for (let p = 0; p + 2 < parts.length; p += 2) {
+          if (parts[p].kind === 'node' && parts[p + 1].kind === 'edge' && parts[p + 2].kind === 'node') {
+            const a = ensureNode(parseNodeToken(parts[p].raw));
+            const b = ensureNode(parseNodeToken(parts[p + 2].raw));
+            if (a && b) edges.push({ from: a.id, to: b.id, label: parts[p + 1].label, dotted: parts[p + 1].dotted });
+          }
+        }
+      } else {
+        const tok = parseNodeToken(line);
+        if (tok) ensureNode(tok);
+      }
+    }
+
+    if (nodes.length === 0)
+      return errorFallback('No nodes or lanes found in Swimlane diagram.', src);
+
+    const rank = computeDagRanks(nodes.map(n => n.id), edges, nodes[0].id);
+    const maxRank = Math.max(...Array.from(rank.values()), 0);
+    const { styles: nodeStyles } = parseNodeStyles(lines);
+
+    const pad = 16;
+    const hdrSize = 112;
+    const laneH = 78;
+    const stepW = 148;
+    let svgW, svgH;
+    let body = '';
+
+    if (horizontalLanes) {
+      svgW = Math.max(420, pad * 2 + hdrSize + (maxRank + 1) * stepW + 24);
+      svgH = pad * 2 + lanes.length * laneH;
+      for (let li = 0; li < lanes.length; ++li) {
+        const l = lanes[li];
+        const y = pad + li * laneH;
+        const col = PALETTE[li % PALETTE.length];
+        const soft = PALETTE_SOFT[li % PALETTE_SOFT.length];
+        body += '<rect x="' + pad + '" y="' + y + '" width="' + (svgW - pad * 2) + '" height="' + (laneH - 4) + '" rx="4" fill="' + (li % 2 ? '#ffffff' : '#f1f5f9') + '" stroke="#cbd5e1"/>' +
+          '<rect x="' + pad + '" y="' + y + '" width="' + hdrSize + '" height="' + (laneH - 4) + '" rx="4" fill="' + soft + '" stroke="' + col + '" stroke-width="1.3"/>' +
+          '<text x="' + (pad + hdrSize / 2) + '" y="' + (y + laneH / 2 + 2) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">' + esc(trimText(l.title, 14)) + '</text>';
+        // Place lane nodes by topological rank
+        const rankSlots = new Map();
+        for (const n of l.nodes) {
+          const r = rank.get(n.id) || 0;
+          const idxInSlot = rankSlots.get(r) || 0;
+          rankSlots.set(r, idxInSlot + 1);
+          n.w = Math.max(92, Math.min(132, n.label.length * 6.8 + 22));
+          n.h = 34;
+          n.cx = pad + hdrSize + 20 + r * stepW + n.w / 2;
+          n.cy = y + (laneH - 4) / 2 + (idxInSlot ? (idxInSlot % 2 ? -14 : 14) : 0);
+        }
+      }
+    } else {
+      const colW = 166;
+      const stepH = 72;
+      svgW = Math.max(360, pad * 2 + lanes.length * colW);
+      svgH = Math.max(220, pad * 2 + 34 + (maxRank + 1) * stepH + 20);
+      for (let li = 0; li < lanes.length; ++li) {
+        const l = lanes[li];
+        const x = pad + li * colW;
+        const col = PALETTE[li % PALETTE.length];
+        const soft = PALETTE_SOFT[li % PALETTE_SOFT.length];
+        body += '<rect x="' + x + '" y="' + pad + '" width="' + (colW - 4) + '" height="' + (svgH - pad * 2) + '" rx="4" fill="' + (li % 2 ? '#ffffff' : '#f1f5f9') + '" stroke="#cbd5e1"/>' +
+          '<rect x="' + x + '" y="' + pad + '" width="' + (colW - 4) + '" height="30" rx="4" fill="' + soft + '" stroke="' + col + '" stroke-width="1.3"/>' +
+          '<text x="' + (x + (colW - 4) / 2) + '" y="' + (pad + 19) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">' + esc(trimText(l.title, 18)) + '</text>';
+        for (const n of l.nodes) {
+          const r = rank.get(n.id) || 0;
+          n.w = Math.max(96, Math.min(144, n.label.length * 6.8 + 22));
+          n.h = 34;
+          n.cx = x + (colW - 4) / 2;
+          n.cy = pad + 56 + r * stepH;
+        }
+      }
+    }
+
+    // Edges
+    for (const e of edges) {
+      const a = nodeMap.get(e.from);
+      const b = nodeMap.get(e.to);
+      if (!a || !b) continue;
+      const x1 = horizontalLanes ? (a.cx + (b.cx >= a.cx ? a.w / 2 : -a.w / 2)) : a.cx;
+      const y1 = horizontalLanes ? a.cy : (a.cy + (b.cy >= a.cy ? a.h / 2 : -a.h / 2));
+      const x2 = horizontalLanes ? (b.cx + (b.cx >= a.cx ? -b.w / 2 : b.w / 2)) : b.cx;
+      const y2 = horizontalLanes ? b.cy : (b.cy + (b.cy >= a.cy ? -b.h / 2 : b.h / 2));
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      body += '<path d="M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2 +
+        '" fill="none" stroke="#475569" stroke-width="1.5"' + (e.dotted ? ' stroke-dasharray="4,3"' : '') + ' marker-end="url(#mm-arrow)"/>';
+      if (e.label) {
+        const lw = Math.max(28, e.label.length * 6 + 10);
+        body += '<rect x="' + (mx - lw / 2) + '" y="' + (my - 8) + '" width="' + lw + '" height="16" rx="3" fill="#ffffff" stroke="#cbd5e1"/>' +
+          '<text x="' + mx + '" y="' + (my + 3) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="9.5" fill="#334155">' + esc(trimText(e.label, 18)) + '</text>';
+      }
+    }
+
+    // Nodes
+    for (const n of nodes) {
+      const st = nodeStyles.get(n.id) || {};
+      const fill = st.fill || (n.shape === 'diamond' ? '#fef3c7' : '#ffffff');
+      const stroke = st.stroke || (n.shape === 'diamond' ? '#d97706' : '#2563eb');
+      const fg = st.color || '#0f172a';
+      const x = n.cx - n.w / 2;
+      const y = n.cy - n.h / 2;
+      body += '<rect data-node-id="' + esc(n.id) + '" x="' + x + '" y="' + y + '" width="' + n.w + '" height="' + n.h + '" rx="' + (n.shape === 'round' ? 12 : 5) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.5"/>' +
+        '<text x="' + n.cx + '" y="' + (n.cy + 4) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="10.5" font-weight="500" fill="' + fg + '">' + esc(trimText(n.label, 20)) + '</text>';
+    }
+
+    return svgWrap(svgW, svgH, 'swimlane', body);
+  }
+
+  // -------------------------------------------------------------------------
+  // 37. Agentflow Diagram renderer (agentflow TB/LR)
+  // -------------------------------------------------------------------------
+  function renderAgentflow(src) {
+    const lines = cleanLines(src).map(l => l.trim()).filter(Boolean);
+    const headM = /^agentflow(?:\s+(TB|TD|BT|RL|LR))?/i.exec(lines[0] || '');
+    const dir = (headM && headM[1] ? headM[1] : 'TB').toUpperCase();
+    const horizontal = dir === 'LR' || dir === 'RL';
+
+    const containers = [];
+    const nodes = [];
+    const nMap = new Map();
+    const edges = [];
+    let activeCont = null;
+
+    function ensureNode(id, label, shape) {
+      let n = nMap.get(id);
+      if (!n) {
+        n = { id, label: label || id, shape: shape || 'task', cont: activeCont ? activeCont.id : null };
+        nMap.set(id, n);
+        nodes.push(n);
+      } else {
+        if (label) n.label = label;
+        if (shape) n.shape = shape;
+      }
+      if (activeCont && !n.cont) n.cont = activeCont.id;
+      return n;
+    }
+
+    const edgeRe = /(--x|-\.-|-->|--\s*[^-\n]+?\s*-->)/;
+    for (let i = 1; i < lines.length; ++i) {
+      const line = lines[i].replace(/;$/, '').trim();
+      if (!line || /^(?:style|classDef|class)\b/i.test(line))
+        continue;
+      const flowM = /^flow\s+([A-Za-z0-9_-]+)(?:\["?([^"\]]+)"?\])?$/i.exec(line);
+      if (flowM) {
+        activeCont = { id: flowM[1], title: flowM[2] || flowM[1], kind: 'flow' };
+        containers.push(activeCont);
+        continue;
+      }
+      if (/^global$/i.test(line)) {
+        activeCont = { id: '__global__', title: 'Global Context', kind: 'global' };
+        containers.push(activeCont);
+        continue;
+      }
+      if (/^end$/i.test(line)) { activeCont = null; continue; }
+
+      const nodeDecl = /^([A-Za-z0-9_-]+)(?:\["?([^"\]]+)"?\])?(?:@\{\s*shape\s*:\s*([A-Za-z0-9_-]+)\s*\})?$/i.exec(line);
+      if (nodeDecl && !edgeRe.test(line)) {
+        ensureNode(nodeDecl[1], nodeDecl[2] || nodeDecl[1], nodeDecl[3] ? nodeDecl[3].toLowerCase() : 'task');
+        continue;
+      }
+
+      if (edgeRe.test(line)) {
+        const parts = [];
+        let rem = line;
+        while (rem) {
+          const m = edgeRe.exec(rem);
+          if (!m) { parts.push({ kind: 'node', raw: rem.trim() }); break; }
+          const left = rem.slice(0, m.index).trim();
+          if (left) parts.push({ kind: 'node', raw: left });
+          const op = m[1].trim();
+          const lblM = /^--\s*(.+?)\s*-->$/.exec(op);
+          parts.push({
+            kind: 'edge',
+            label: lblM ? lblM[1].trim() : '',
+            fail: op === '--x',
+            ref: op === '-.-'
+          });
+          rem = rem.slice(m.index + m[0].length).trim();
+        }
+        for (let p = 0; p + 2 < parts.length; p += 2) {
+          if (parts[p].kind === 'node' && parts[p + 1].kind === 'edge' && parts[p + 2].kind === 'node') {
+            const a = ensureNode(parts[p].raw.split(/[\[@(]/)[0].trim());
+            const b = ensureNode(parts[p + 2].raw.split(/[\[@(]/)[0].trim());
+            if (a && b) edges.push({ from: a.id, to: b.id, label: parts[p + 1].label, fail: parts[p + 1].fail, ref: parts[p + 1].ref });
+          }
+        }
+      }
+    }
+
+    if (nodes.length === 0)
+      return errorFallback('No nodes found in Agentflow diagram.', src);
+
+    const rank = computeDagRanks(nodes.map(n => n.id), edges.filter(e => !e.fail), nodes[0].id);
+    const maxRank = Math.max(...Array.from(rank.values()), 0);
+    const layers = Array.from({ length: maxRank + 1 }, () => []);
+    for (const n of nodes) {
+      n.w = Math.max(106, Math.min(180, n.label.length * 7 + 34));
+      n.h = 40;
+      layers[rank.get(n.id) || 0].push(n);
+    }
+
+    const pad = 34;
+    const gapMain = horizontal ? 62 : 52;
+    const gapCross = 32;
+    const layerMain = layers.map(l => Math.max(...l.map(n => horizontal ? n.w : n.h), 40));
+    const layerCross = layers.map(l => l.reduce((s, n) => s + (horizontal ? n.h : n.w), 0) + Math.max(0, l.length - 1) * gapCross);
+    const maxCross = Math.max(...layerCross, 120);
+
+    let cursor = pad;
+    for (let li = 0; li < layers.length; ++li) {
+      let cc = pad + (maxCross - layerCross[li]) / 2;
+      for (const n of layers[li]) {
+        if (horizontal) {
+          n.cx = cursor + layerMain[li] / 2;
+          n.cy = cc + n.h / 2;
+          cc += n.h + gapCross;
+        } else {
+          n.cx = cc + n.w / 2;
+          n.cy = cursor + layerMain[li] / 2;
+          cc += n.w + gapCross;
+        }
+      }
+      cursor += layerMain[li] + gapMain;
+    }
+
+    const svgW = horizontal ? (cursor - gapMain + pad) : (maxCross + pad * 2);
+    const svgH = horizontal ? (maxCross + pad * 2) : (cursor - gapMain + pad);
+    const { styles: nodeStyles } = parseNodeStyles(lines);
+    let body = '';
+
+    for (const c of containers) {
+      const members = nodes.filter(n => n.cont === c.id);
+      if (!members.length) continue;
+      const minX = Math.min(...members.map(n => n.cx - n.w / 2)) - 14;
+      const maxX = Math.max(...members.map(n => n.cx + n.w / 2)) + 14;
+      const minY = Math.min(...members.map(n => n.cy - n.h / 2)) - 24;
+      const maxY = Math.max(...members.map(n => n.cy + n.h / 2)) + 14;
+      body += '<rect x="' + minX + '" y="' + minY + '" width="' + (maxX - minX) + '" height="' + (maxY - minY) +
+        '" rx="8" fill="' + (c.kind === 'global' ? '#f8fafc' : '#eff6ff') + '" stroke="' + (c.kind === 'global' ? '#94a3b8' : '#60a5fa') + '" stroke-width="1.3" stroke-dasharray="5,3"/>' +
+        '<text x="' + (minX + 10) + '" y="' + (minY + 14) + '" font-family="Segoe UI,Tahoma,sans-serif" font-size="10.5" font-weight="700" fill="#1e40af">' + esc(c.title) + '</text>';
+    }
+
+    for (const e of edges) {
+      const a = nMap.get(e.from);
+      const b = nMap.get(e.to);
+      if (!a || !b) continue;
+      const stroke = e.fail ? '#dc2626' : (e.ref ? '#64748b' : '#334155');
+      const dash = (e.ref || e.fail) ? ' stroke-dasharray="4,3"' : '';
+      const mx = (a.cx + b.cx) / 2;
+      const my = (a.cy + b.cy) / 2;
+      body += '<path d="M ' + a.cx + ' ' + a.cy + ' Q ' + (e.fail ? mx + 36 : mx) + ' ' + my + ' ' + b.cx + ' ' + b.cy +
+        '" fill="none" stroke="' + stroke + '" stroke-width="1.6"' + dash + (e.ref ? '' : ' marker-end="url(#mm-arrow)"') + '/>';
+      if (e.label || e.fail) {
+        const lbl = e.fail ? (e.label || '\u2716 retry') : e.label;
+        const lw = Math.max(30, lbl.length * 6 + 10);
+        body += '<rect x="' + (mx - lw / 2) + '" y="' + (my - 8) + '" width="' + lw + '" height="16" rx="3" fill="#ffffff" stroke="' + stroke + '"/>' +
+          '<text x="' + mx + '" y="' + (my + 3) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="9.5" fill="' + stroke + '">' + esc(lbl) + '</text>';
+      }
+    }
+
+    const shapeStyle = {
+      input: { fill: '#e0f2fe', stroke: '#0284c7', icon: '\u25B6 ' },
+      task: { fill: '#ffffff', stroke: '#2563eb', icon: '\u2699 ' },
+      tool: { fill: '#ede9fe', stroke: '#7c3aed', icon: '\uD83D\uDD27 ' },
+      decision: { fill: '#fef3c7', stroke: '#d97706', icon: '\u25C7 ' },
+      action: { fill: '#dcfce7', stroke: '#16a34a', icon: '\u26A1 ' },
+      refdoc: { fill: '#f1f5f9', stroke: '#64748b', icon: '\uD83D\uDCC4 ' }
+    };
+
+    for (const n of nodes) {
+      const def = shapeStyle[n.shape] || shapeStyle.task;
+      const st = nodeStyles.get(n.id) || {};
+      const fill = st.fill || def.fill;
+      const stroke = st.stroke || def.stroke;
+      const fg = st.color || '#0f172a';
+      const x = n.cx - n.w / 2;
+      const y = n.cy - n.h / 2;
+      body += '<rect data-node-id="' + esc(n.id) + '" x="' + x + '" y="' + y + '" width="' + n.w + '" height="' + n.h + '" rx="' + (n.shape === 'action' ? 18 : 6) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6"/>' +
+        '<text x="' + n.cx + '" y="' + (n.cy + 4) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="10.5" font-weight="600" fill="' + fg + '">' +
+        esc(def.icon + trimText(n.label, 18)) + '</text>';
+    }
+
+    return svgWrap(svgW, svgH, 'agentflow', body);
+  }
+
+  // -------------------------------------------------------------------------
+  // 38. ZenUML Sequence Diagram renderer
+  // -------------------------------------------------------------------------
+  function renderZenUml(src) {
+    const lines = cleanLines(src).map(l => l.trim()).filter(l => l && !l.startsWith('//'));
+    const translated = ['sequenceDiagram'];
+    for (let i = 1; i < lines.length; ++i) {
+      const line = lines[i];
+      if (/^title\s+/i.test(line))
+        continue;
+      const annM = /^@(Actor|Database|Boundary|Control|Entity)\s+([A-Za-z0-9_-]+)/i.exec(line);
+      if (annM) {
+        translated.push((annM[1].toLowerCase() === 'actor' ? 'actor ' : 'participant ') + annM[2]);
+        continue;
+      }
+      const ifM = /^if\s*\(([^)]+)\)\s*\{?$/i.exec(line);
+      if (ifM) { translated.push('alt ' + ifM[1].trim()); continue; }
+      const whileM = /^(?:while|forEach|loop)\s*\(([^)]+)\)\s*\{?$/i.exec(line);
+      if (whileM) { translated.push('loop ' + whileM[1].trim()); continue; }
+      if (/^else\b/i.test(line)) { translated.push('else'); continue; }
+      if (line === '}') { translated.push('end'); continue; }
+      const msgM = /^([A-Za-z0-9_-]+)\s*->\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+      if (msgM) {
+        translated.push(msgM[1] + '->>' + msgM[2] + ': ' + msgM[3]);
+        continue;
+      }
+      if (/^[A-Za-z0-9_-]+$/.test(line))
+        translated.push('participant ' + line);
+    }
+    const out = renderSequence(translated.join('\n'));
+    return out.replace('data-diagram-type="sequence"', 'data-diagram-type="zenuml"').replace('mermaid-sequence', 'mermaid-zenuml');
+  }
+
+  // -------------------------------------------------------------------------
+  // Block entity inspector for live in-block ribbon editing
+  // -------------------------------------------------------------------------
+  function extractBlockEntities(src) {
+    const type = detectDiagramType(src);
+    const theme = detectTheme(src);
+    const lines = cleanLines(src).map(l => l.trim()).filter(Boolean);
+    const first = lines[0] || '';
+    const dirM = /\b(TD|TB|LR|RL|BT)\b/.exec(first);
+    const direction = dirM ? dirM[1] : '';
+    const ids = [];
+    const seen = new Set();
+    const addId = id => {
+      const clean = String(id || '').trim();
+      if (clean && !seen.has(clean) && !/^(?:end|subgraph|style|classDef|class|linkStyle|click|title|section|global|flow|alt|else|loop|opt|Note|if|while|direction|columns|space|min|max|bar|line|x-axis|y-axis)$/i.test(clean)) {
+        seen.add(clean);
+        ids.push(clean);
+      }
+    };
+
+    for (let i = 1; i < lines.length; ++i) {
+      const line = lines[i].replace(/;$/, '').trim();
+      if (!line || /^(?:style|classDef|class|linkStyle|click|title|section|Note|%%)/i.test(line))
+        continue;
+      if (type === 'flowchart' || type === 'swimlane') {
+        if (/^subgraph\s+/i.test(line) || /^end$/i.test(line)) continue;
+        const toks = line.split(/(?:<-->|==>|-\.->|-->|---|-\.-|===|--\s*[^-\n]+?\s*-->)/);
+        for (const raw of toks) {
+          const cleaned = raw.replace(/^\|[^|]*\|/, '').trim();
+          const m = /^([A-Za-z0-9_.-]+)/.exec(cleaned);
+          if (m) addId(m[1]);
+        }
+      } else if (type === 'agentflow') {
+        const fm = /^flow\s+([A-Za-z0-9_-]+)/i.exec(line);
+        if (fm) { addId(fm[1]); continue; }
+        const nm = /^([A-Za-z0-9_-]+)(?:\[|@\{|\s*(?:-->|--x|-\.-|--))/.exec(line);
+        if (nm) addId(nm[1]);
+      } else if (type === 'sequence' || type === 'zenuml') {
+        const pm = /^(?:participant|actor|@[A-Za-z]+)\s+([A-Za-z0-9_-]+)/i.exec(line);
+        if (pm) addId(pm[1]);
+        const mm = /^([A-Za-z0-9_-]+)\s*(?:-->>|->>|-->|->)\s*([A-Za-z0-9_-]+)/.exec(line);
+        if (mm) { addId(mm[1]); addId(mm[2]); }
+      } else if (type === 'class') {
+        const cm = /^class\s+([A-Za-z0-9_-]+)/i.exec(line);
+        if (cm) addId(cm[1]);
+        const rm = /^([A-Za-z0-9_-]+)\s*(?:<\||\*--|\o--|-->|\.\.|--)\s*([A-Za-z0-9_-]+)/.exec(line);
+        if (rm) { addId(rm[1]); addId(rm[2]); }
+      } else if (type === 'state') {
+        const sm = /^([A-Za-z0-9_-]+)\s*-->\s*([A-Za-z0-9_-]+)/.exec(line);
+        if (sm) { addId(sm[1]); addId(sm[2]); }
+        const sm2 = /^\[\*\]\s*-->\s*([A-Za-z0-9_-]+)/.exec(line);
+        if (sm2) addId(sm2[1]);
+      } else if (type === 'er') {
+        const em = /^([A-Za-z0-9_-]+)\s*(?:\{|[|o}{]+--)/.exec(line);
+        if (em) addId(em[1]);
+      } else {
+        const gm = /^([A-Za-z0-9_-]+)(?:\[|\(|:)/.exec(line);
+        if (gm) addId(gm[1]);
+      }
+    }
+
+    return { type, direction, theme, nodes: ids };
+  }
+
   function renderMermaidToSvg(src) {
     const trimmed = String(src || '').trim();
     if (!trimmed)
@@ -3354,10 +3886,15 @@
     if (!type)
       return errorFallback('Unrecognized Mermaid diagram header.', trimmed);
 
+    const prevTheme = activeThemeName;
+    activeThemeName = detectTheme(trimmed);
     try {
       switch (type) {
         case 'flowchart': return renderFlowchart(trimmed);
+        case 'swimlane': return renderSwimlane(trimmed);
+        case 'agentflow': return renderAgentflow(trimmed);
         case 'sequence': return renderSequence(trimmed);
+        case 'zenuml': return renderZenUml(trimmed);
         case 'class': return renderClassDiagram(trimmed);
         case 'state': return renderStateDiagram(trimmed);
         case 'er': return renderErDiagram(trimmed);
@@ -3396,12 +3933,16 @@
       }
     } catch (err) {
       return errorFallback('Render error: ' + (err && err.message ? err.message : String(err)), trimmed);
+    } finally {
+      activeThemeName = prevTheme;
     }
   }
 
   const api = {
     SUPPORTED_TYPES,
     detectDiagramType,
+    detectTheme,
+    extractBlockEntities,
     renderMermaidToSvg
   };
 

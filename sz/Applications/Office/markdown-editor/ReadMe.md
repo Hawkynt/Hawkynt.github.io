@@ -10,7 +10,7 @@ Markdown Editor provides a dedicated environment for writing and previewing Mark
 ### Key Capabilities
 - Split-pane interface with draggable splitter and switchable view modes (split, source-only, preview-only)
 - Selectable Markdown flavors covering 23 dialects (`CommonMark`, `GitHub (GFM)`, `GitLab (GLFM)`, `ExtraMark`, `MultiMarkdown`, `Pandoc`, `Extended`, `Markdown Extra`, `Kramdown`, `Markua`, `Maruku`, `ScholarlyMarkdown`, `Obsidian / Wiki`, `iA Writer`, `Haroopad`, `Ghost`, `Trello`, `Taiga`, `Remarkable`, `Showdown`, `Redcarpet`, `Markdown2`, `s9e\TextFormatter`) with capability-driven flavor-aware ribbon groups, dialect-native insertion, and status bar flavor badge
-- Dedicated `Mermaid` ribbon tab covering all 35 official Mermaid Examples Gallery diagram groups with a context-aware builder group that follows the diagram at the cursor, backed by a zero-dependency offline SVG preview renderer
+- Dedicated `Mermaid` ribbon tab covering all 38 Mermaid diagram types (including Swimlane, Agentflow, and ZenUML) with live in-block editing, layout direction switching, node color styling (`style`/`classDef`), theme presets (`%%{init}%%`), and a zero-dependency offline SVG preview renderer
 - Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, alerts/callouts, footnotes, tables, front matter, math, wikilinks, and horizontal rules
 - Toolbar and menu-driven Markdown insertion shortcuts for core formatting, dialect syntax, and Mermaid diagrams
 - Full file management with new, open, save, and save-as operations plus dirty-state tracking and unsaved-changes prompts
@@ -121,7 +121,7 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 ### Markdown Flavors & Mermaid Diagrams
 - [x] As a user, I can switch between 23 Markdown flavors (CommonMark, GFM, GitLab, ExtraMark, MultiMarkdown, Pandoc, Extended, Markdown Extra, Kramdown, Markua, Maruku, ScholarlyMarkdown, Obsidian / Wiki, iA Writer, Haroopad, Ghost, Trello, Taiga, Remarkable, Showdown, Redcarpet, Markdown2, s9e\TextFormatter)
 - [x] As a user, I see ribbon groups dynamically adapt to the active dialect's capabilities (tables, task lists, alerts, footnotes, CriticMarkup, GitLab diff, abbreviations, definition lists, smart typography, generated TOC, LaTeX/dollar/fenced/Markua math, YAML front matter, wikilinks, embeds, tags, and callouts) and insert dialect-native syntax
-- [x] As a user, I can switch to the dedicated Mermaid ribbon tab with all 35 official diagram groups (Core & UML, Architecture & Systems, Planning & Structure, Charts & Strategy, Grammars & Data) and context-aware per-diagram editing tools that auto-detect the diagram under the cursor
+- [x] As a user, I can switch to the dedicated Mermaid ribbon tab with all 38 diagram types (Core & UML, Architecture & Systems, Planning & Structure, Charts & Strategy, Grammars & Data) and live in-block editing controls (direction, title, comments, node color swatches/custom colors, `classDef`, theme switcher, and per-diagram tools) that automatically appear when the cursor is inside a fenced `mermaid` block
 - [x] As a user, I see fenced Mermaid diagrams rendered offline as inline SVG in both the live preview and exported HTML, with graceful fallback on invalid diagrams
 
 ### Future Enhancements

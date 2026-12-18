@@ -51,6 +51,8 @@ body {
   background: var(--sz-color-button-face);
 }
 
+.mm-group-block .ribbon-group-label { color: #059669; font-weight: 700; }
+.mm-group-style .ribbon-group-label { color: #db2777; font-weight: 700; }
 .mm-group-selector .ribbon-group-label { color: #0f766e; font-weight: 700; }
 .mm-group-tools .ribbon-group-label { color: #7c3aed; font-weight: 700; }
 .mm-group-core .ribbon-group-label { color: #2563eb; }
@@ -58,6 +60,54 @@ body {
 .mm-group-planning .ribbon-group-label { color: #0f766e; }
 .mm-group-charts .ribbon-group-label { color: #b45309; }
 .mm-group-grammars .ribbon-group-label { color: #be123c; }
+
+.ribbon-tab.mm-in-block {
+  border-top: 2px solid #059669;
+  font-weight: 700;
+}
+
+.mm-block-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+  white-space: nowrap;
+}
+
+.rb-mm-target {
+  min-width: 82px;
+  max-width: 118px;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+}
+
+.rb-mm-theme {
+  min-width: 102px;
+  font-size: 10.5px;
+}
+
+.mm-swatch {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: 3px;
+}
+
+.mm-color-input {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--sz-color-button-shadow);
+  background: transparent;
+  cursor: pointer;
+}
 
 #ribbon-mermaid .rb-btn-mm {
   font-size: 10px;
