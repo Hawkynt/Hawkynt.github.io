@@ -47,6 +47,7 @@
     }
     schedulePreviewUpdate();
     updateStatusBar();
+    detectMermaidAtCursor();
   });
 
   // -----------------------------------------------------------------------
@@ -163,12 +164,19 @@
   }
 
   // -----------------------------------------------------------------------
-  // Mermaid 35-group catalog & context-aware Diagram Tools ribbon
+  // Mermaid 38-group catalog & live in-block editing/styling ribbon
   // -----------------------------------------------------------------------
   const rbMermaidDiagram = document.getElementById('rb-mermaid-diagram');
   const rbMermaidHint = document.getElementById('rb-mermaid-hint');
   const mmContextTools = document.getElementById('mm-context-tools');
   const mmContextLabel = document.getElementById('mm-context-label');
+  const mmBlockBadge = document.getElementById('mm-block-badge');
+  const rbMmTarget = document.getElementById('rb-mm-target');
+  const rbMmFill = document.getElementById('rb-mm-fill');
+  const rbMmStroke = document.getElementById('rb-mm-stroke');
+  const rbMmTheme = document.getElementById('rb-mm-theme');
+  const ribbonTabMermaid = document.getElementById('ribbon-tab-mermaid');
+  let activeMermaidBlock = null;
 
   function populateMermaidRibbon() {
     const catalog = SZ.MermaidCatalog;
@@ -219,6 +227,9 @@
         host.appendChild(stack);
       }
     }
+
+    if (rbMmTheme && typeof rbMmTheme.addEventListener === 'function')
+      rbMmTheme.addEventListener('change', () => applyMermaidTheme(rbMmTheme.value));
 
     setActiveMermaidType(activeMermaidType, false);
   }
@@ -273,22 +284,23 @@
     }
   }
 
-  function detectMermaidAtCursor() {
-    if (!SZ.MermaidRenderer || !SZ.MermaidCatalog)
-      return;
+  function findMermaidBlockAtCursor() {
     const text = source.value || '';
     const pos = source.selectionStart || 0;
     const lines = text.split('\n');
-    let offset = 0;
+    const starts = [];
+    let off = 0;
     let curLine = 0;
     for (let i = 0; i < lines.length; ++i) {
-      const next = offset + lines[i].length + 1;
-      if (pos <= next) {
+      starts.push(off);
+      const next = off + lines[i].length + 1;
+      if (pos <= next && curLine === 0 && pos >= off)
         curLine = i;
-        break;
-      }
-      offset = next;
+      off = next;
     }
+    if (pos >= off && lines.length > 0)
+      curLine = lines.length - 1;
+
     let openLine = -1;
     let fenceChar = '';
     for (let i = curLine; i >= 0; --i) {
@@ -300,20 +312,219 @@
         break;
       }
       if (/^(?:`{3,}|~{3,})[ \t]*$/.test(t) && i < curLine)
-        return;
+        return null;
     }
     if (openLine === -1)
-      return;
-    const bodyLines = [];
+      return null;
+
+    let closeLine = lines.length;
     for (let i = openLine + 1; i < lines.length; ++i) {
       const t = lines[i].trim();
-      if ((fenceChar === '`' && /^`{3,}[ \t]*$/.test(t)) || (fenceChar === '~' && /^~{3,}[ \t]*$/.test(t)))
+      if ((fenceChar === '`' && /^`{3,}[ \t]*$/.test(t)) || (fenceChar === '~' && /^~{3,}[ \t]*$/.test(t))) {
+        closeLine = i;
         break;
-      bodyLines.push(lines[i]);
+      }
     }
-    const detected = SZ.MermaidRenderer.detectDiagramType(bodyLines.join('\n'));
-    if (detected && detected !== activeMermaidType)
-      setActiveMermaidType(detected, true);
+    if (curLine > closeLine)
+      return null;
+
+    const bodyLines = lines.slice(openLine + 1, closeLine);
+    const bodyStart = starts[openLine + 1] !== undefined ? starts[openLine + 1] : text.length;
+    const bodyEnd = closeLine < lines.length ? starts[closeLine] : text.length;
+    return {
+      openLine,
+      closeLine,
+      bodyLines,
+      bodyText: bodyLines.join('\n'),
+      bodyStart,
+      bodyEnd,
+      hasClosingFence: closeLine < lines.length
+    };
+  }
+
+  function replaceActiveMermaidBlock(newBodyLines) {
+    const blk = findMermaidBlockAtCursor();
+    if (!blk)
+      return false;
+    const prevPos = source.selectionStart;
+    const replacement = newBodyLines.join('\n') + (blk.hasClosingFence ? '\n' : '');
+    source.setRangeText(replacement, blk.bodyStart, blk.bodyEnd, 'end');
+    const clampedPos = Math.min(prevPos, blk.bodyStart + replacement.length);
+    source.setSelectionRange(clampedPos, clampedPos);
+    source.dispatchEvent(new Event('input'));
+    renderPreview();
+    detectMermaidAtCursor();
+    source.focus();
+    return true;
+  }
+
+  function applyMermaidDirection(dir) {
+    const blk = findMermaidBlockAtCursor();
+    if (!blk)
+      return;
+    const lines = blk.bodyLines.slice();
+    for (let i = 0; i < lines.length; ++i) {
+      const t = lines[i].trim();
+      if (!t || t.startsWith('%%'))
+        continue;
+      if (/^(?:flowchart|graph|swimlane(?:-beta)?|agentflow)\b/i.test(t)) {
+        if (/\b(?:TD|TB|LR|RL|BT)\b/.test(lines[i]))
+          lines[i] = lines[i].replace(/\b(?:TD|TB|LR|RL|BT)\b/, dir);
+        else
+          lines[i] = lines[i].replace(/\s*$/, ' ' + dir);
+        replaceActiveMermaidBlock(lines);
+        return;
+      }
+      if (/^(?:stateDiagram|classDiagram|erDiagram|json|yaml)\b/i.test(t)) {
+        const dirIdx = lines.findIndex((l, idx) => idx > i && /^\s*direction\s+(?:TD|TB|LR|RL|BT)\b/i.test(l));
+        if (dirIdx !== -1)
+          lines[dirIdx] = lines[dirIdx].replace(/\b(?:TD|TB|LR|RL|BT)\b/, dir);
+        else
+          lines.splice(i + 1, 0, '  direction ' + dir);
+        replaceActiveMermaidBlock(lines);
+        return;
+      }
+      break;
+    }
+  }
+
+  function applyMermaidNodeStyle(fill, stroke, textColor) {
+    const blk = findMermaidBlockAtCursor();
+    if (!blk)
+      return;
+    const targetId = (rbMmTarget && rbMmTarget.value) || (activeMermaidBlock && activeMermaidBlock.nodes && activeMermaidBlock.nodes[0]) || 'A';
+    const styleLine = '  style ' + targetId + ' fill:' + fill + ',stroke:' + stroke + ',color:' + (textColor || '#0f172a');
+    const lines = blk.bodyLines.slice();
+    const re = new RegExp('^\\s*style\\s+' + targetId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
+    const existing = lines.findIndex(l => re.test(l));
+    if (existing !== -1)
+      lines[existing] = styleLine;
+    else
+      lines.push(styleLine);
+    replaceActiveMermaidBlock(lines);
+  }
+
+  function applyMermaidTheme(themeName) {
+    const blk = findMermaidBlockAtCursor();
+    if (!blk)
+      return;
+    const lines = blk.bodyLines.slice();
+    const initRe = /^\s*%%\{\s*init\s*:[\s\S]*?\}%%\s*$/;
+    const existing = lines.findIndex(l => initRe.test(l));
+    if (themeName === 'default') {
+      if (existing !== -1)
+        lines.splice(existing, 1);
+    } else {
+      const directive = "%%{init: {'theme': '" + themeName + "'}}%%";
+      if (existing !== -1)
+        lines[existing] = directive;
+      else
+        lines.unshift(directive);
+    }
+    replaceActiveMermaidBlock(lines);
+  }
+
+  function applyMermaidBlockTitle() {
+    const blk = findMermaidBlockAtCursor();
+    if (!blk)
+      return;
+    const lines = blk.bodyLines.slice();
+    const tIdx = lines.findIndex(l => /^\s*title\s+/i.test(l));
+    if (tIdx !== -1)
+      lines[tIdx] = '  title Diagram Title';
+    else if (lines.length > 0 && /^(?:pie|gantt|timeline|journey|quadrantChart|xychart|venn|wardley|cynefin|railroad|C4|zenuml)/i.test(lines[0].trim()))
+      lines.splice(1, 0, '  title Diagram Title');
+    else
+      lines.unshift('---', 'title: "Diagram Title"', '---');
+    replaceActiveMermaidBlock(lines);
+  }
+
+  function updateMermaidBlockUi(blockInfo) {
+    activeMermaidBlock = blockInfo;
+    const inBlock = !!(blockInfo && blockInfo.type);
+    const inBlockEls = document.querySelectorAll('[data-mm-inblock]');
+    for (let i = 0; i < inBlockEls.length; ++i) {
+      if (inBlockEls[i].classList)
+        inBlockEls[i].classList.toggle('flavor-hidden', !inBlock);
+    }
+    if (ribbonTabMermaid && ribbonTabMermaid.classList)
+      ribbonTabMermaid.classList.toggle('mm-in-block', inBlock);
+    if (!inBlock)
+      return;
+
+    const catalog = SZ.MermaidCatalog;
+    const diag = catalog ? catalog.getDiagram(blockInfo.type) : { label: blockInfo.type };
+    if (mmBlockBadge) {
+      const count = blockInfo.nodes ? blockInfo.nodes.length : 0;
+      mmBlockBadge.textContent = diag.label + (count > 0 ? ' (' + count + ')' : '');
+    }
+
+    const supportsDir = !!(catalog && catalog.DIRECTIONAL_TYPES && catalog.DIRECTIONAL_TYPES.has(blockInfo.type));
+    const dirEls = document.querySelectorAll('[data-mm-directional]');
+    for (let i = 0; i < dirEls.length; ++i) {
+      if (dirEls[i].classList)
+        dirEls[i].classList.toggle('flavor-hidden', !supportsDir);
+    }
+    const dirBtns = document.querySelectorAll('[data-mm-dir]');
+    for (let i = 0; i < dirBtns.length; ++i) {
+      const b = dirBtns[i];
+      const d = b.getAttribute('data-mm-dir');
+      const cur = blockInfo.direction === 'TB' ? 'TD' : blockInfo.direction;
+      if (b.classList)
+        b.classList.toggle('active', d === cur);
+    }
+
+    const supportsStyle = !!(catalog && catalog.STYLEABLE_TYPES && catalog.STYLEABLE_TYPES.has(blockInfo.type));
+    const styleEls = document.querySelectorAll('[data-mm-styleable]');
+    for (let i = 0; i < styleEls.length; ++i) {
+      if (styleEls[i].classList)
+        styleEls[i].classList.toggle('flavor-hidden', !supportsStyle);
+    }
+
+    if (rbMmTarget && typeof document.createElement === 'function' && rbMmTarget.appendChild) {
+      const prevVal = rbMmTarget.value;
+      rbMmTarget.innerHTML = '';
+      const ids = (blockInfo.nodes && blockInfo.nodes.length) ? blockInfo.nodes : ['A'];
+      for (let i = 0; i < ids.length; ++i) {
+        const opt = document.createElement('option');
+        opt.value = ids[i];
+        opt.textContent = ids[i];
+        rbMmTarget.appendChild(opt);
+      }
+      if (ids.indexOf(prevVal) !== -1)
+        rbMmTarget.value = prevVal;
+    }
+
+    if (rbMmTheme && blockInfo.theme)
+      rbMmTheme.value = blockInfo.theme;
+  }
+
+  function detectMermaidAtCursor() {
+    if (!SZ.MermaidRenderer || !SZ.MermaidCatalog)
+      return;
+    const blk = findMermaidBlockAtCursor();
+    if (!blk) {
+      updateMermaidBlockUi(null);
+      return;
+    }
+    const info = typeof SZ.MermaidRenderer.extractBlockEntities === 'function'
+      ? SZ.MermaidRenderer.extractBlockEntities(blk.bodyText)
+      : { type: SZ.MermaidRenderer.detectDiagramType(blk.bodyText), direction: '', theme: 'default', nodes: [] };
+    if (info && info.type) {
+      if (info.type !== activeMermaidType)
+        setActiveMermaidType(info.type, true);
+      updateMermaidBlockUi(info);
+    } else {
+      updateMermaidBlockUi(null);
+    }
+  }
+
+  function insertMermaidTemplate(tpl) {
+    insertBlock(tpl);
+    const fenceIdx = source.value.lastIndexOf('\n```', source.selectionStart);
+    if (fenceIdx !== -1)
+      source.setSelectionRange(fenceIdx, fenceIdx);
+    detectMermaidAtCursor();
   }
 
   // -----------------------------------------------------------------------
@@ -467,19 +678,58 @@
         break;
       case 'mermaid-insert-selected':
         if (SZ.MermaidCatalog)
-          insertBlock(SZ.MermaidCatalog.getDiagram(activeMermaidType).template);
+          insertMermaidTemplate(SZ.MermaidCatalog.getDiagram(activeMermaidType).template);
         break;
+      case 'mermaid-block-title':
+        applyMermaidBlockTitle();
+        break;
+      case 'mermaid-block-comment':
+        insertAtCursor('  %% Note\n');
+        break;
+      case 'mermaid-dir-TD': applyMermaidDirection('TD'); break;
+      case 'mermaid-dir-LR': applyMermaidDirection('LR'); break;
+      case 'mermaid-dir-RL': applyMermaidDirection('RL'); break;
+      case 'mermaid-dir-BT': applyMermaidDirection('BT'); break;
+      case 'mermaid-apply-custom-color':
+        applyMermaidNodeStyle(
+          (rbMmFill && rbMmFill.value) || '#dbeafe',
+          (rbMmStroke && rbMmStroke.value) || '#2563eb',
+          '#0f172a'
+        );
+        break;
+      case 'mermaid-insert-classdef': {
+        const blk = findMermaidBlockAtCursor();
+        const fill = (rbMmFill && rbMmFill.value) || '#dbeafe';
+        const stroke = (rbMmStroke && rbMmStroke.value) || '#2563eb';
+        const targetId = (rbMmTarget && rbMmTarget.value) || 'A';
+        if (blk) {
+          const lines = blk.bodyLines.slice();
+          lines.push('  classDef accent fill:' + fill + ',stroke:' + stroke + ',color:#0f172a');
+          lines.push('  class ' + targetId + ' accent');
+          replaceActiveMermaidBlock(lines);
+        } else {
+          insertAtCursor('  classDef accent fill:' + fill + ',stroke:' + stroke + ',color:#0f172a\n  class ' + targetId + ' accent\n');
+        }
+        break;
+      }
       case 'print': window.print(); break;
       case 'export-html': doExportHtml(); break;
       case 'zoom-in': doZoom(10); break;
       case 'zoom-out': doZoom(-10); break;
       case 'about': SZ.Dialog.show('dlg-about'); break;
       default:
-        if (action && action.startsWith('mermaid-tpl:') && SZ.MermaidCatalog) {
+        if (action && action.startsWith('mermaid-swatch:') || (action && action.startsWith('mermaid-swatch-'))) {
+          const presetId = action.replace(/^mermaid-swatch[:-]/, '');
+          const preset = SZ.MermaidCatalog && SZ.MermaidCatalog.COLOR_PRESETS
+            ? SZ.MermaidCatalog.COLOR_PRESETS.find(p => p.id === presetId)
+            : null;
+          if (preset)
+            applyMermaidNodeStyle(preset.fill, preset.stroke, preset.color);
+        } else if (action && action.startsWith('mermaid-tpl:') && SZ.MermaidCatalog) {
           const id = action.slice('mermaid-tpl:'.length);
           const diag = SZ.MermaidCatalog.getDiagram(id);
           setActiveMermaidType(diag.id, false);
-          insertBlock(diag.template);
+          insertMermaidTemplate(diag.template);
         } else if (action && action.startsWith('mermaid-tool:') && SZ.MermaidCatalog) {
           const parts = action.slice('mermaid-tool:'.length).split(':');
           const diag = SZ.MermaidCatalog.getDiagram(parts[0]);

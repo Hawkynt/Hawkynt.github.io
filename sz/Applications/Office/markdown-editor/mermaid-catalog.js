@@ -32,6 +32,54 @@
       ]
     },
     {
+      id: 'swimlane',
+      group: 'core',
+      label: 'Swimlane',
+      title: 'Swimlane Diagram',
+      icon: '\uD83C\uDFCA',
+      template: '```mermaid\nswimlane LR\n  subgraph Customer\n    request[Request service]\n    receive[Receive update]\n  end\n  subgraph Support\n    triage[Triage request]\n    answer[Send answer]\n  end\n  subgraph Engineering\n    investigate[Investigate issue]\n    fix[Prepare fix]\n  end\n  request --> triage\n  triage -->|Known issue| answer\n  triage -->|Needs fix| investigate\n  investigate --> fix --> answer\n  answer --> receive\n```',
+      tools: [
+        { label: 'Lane', icon: '\uD83C\uDFCA', title: 'Add Swimlane Subgraph', snippet: '  subgraph NewLane\n    step1[Lane Step]\n  end\n' },
+        { label: 'Step', icon: '\u25AD', title: 'Lane Step Node', snippet: '    task[Process Task]\n' },
+        { label: 'Decision', icon: '\u25C7', title: 'Decision Node', snippet: '    check{Approved?}\n' },
+        { label: 'Handoff', icon: '\u2192', title: 'Cross-Lane Arrow', snippet: '  stepA --> stepB\n' },
+        { label: 'Labeled', icon: '\uD83C\uDFF7', title: 'Labeled Handoff', snippet: '  stepA -->|handoff| stepB\n' }
+      ]
+    },
+    {
+      id: 'agentflow',
+      group: 'core',
+      label: 'Agentflow',
+      title: 'Agentflow Diagram',
+      icon: '\uD83E\uDD16',
+      template: '```mermaid\nagentflow TB\n  global\n    guide["Style guide"]@{ shape: refdoc }\n  end\n  flow reviewer["Review Agent"]\n    changes["Gather diff"]@{ shape: input }\n    lint["run_linter"]@{ shape: tool }\n    ok["Tests pass?"]@{ shape: decision }\n    ship["Ship release"]@{ shape: action }\n    fix["Fix issue"]@{ shape: task }\n    changes --> lint --> ok\n    ok -- yes --> ship\n    ok -- no --> fix\n    fix --x ok\n    fix -.- guide\n  end\n```',
+      tools: [
+        { label: 'Agent Flow', icon: '\uD83E\uDD16', title: 'Agent Flow Container', snippet: '  flow agent["Agent Name"]\n    step["Work"]@{ shape: task }\n  end\n' },
+        { label: 'Input', icon: '\u25B6', title: 'Input Node', snippet: '    in1["Input Data"]@{ shape: input }\n' },
+        { label: 'Task', icon: '\u25AD', title: 'Task Node', snippet: '    t1["Run Step"]@{ shape: task }\n' },
+        { label: 'Tool', icon: '\uD83D\uDD27', title: 'Tool Call Node', snippet: '    tool1["call_tool"]@{ shape: tool }\n' },
+        { label: 'Decision', icon: '\u25C7', title: 'Decision Node', snippet: '    chk["Valid?"]@{ shape: decision }\n' },
+        { label: 'Action', icon: '\u26A1', title: 'Action Node', snippet: '    act["Execute"]@{ shape: action }\n' },
+        { label: 'RefDoc', icon: '\uD83D\uDCC4', title: 'Reference Doc Node', snippet: '    doc["Policy Doc"]@{ shape: refdoc }\n' },
+        { label: 'Fail --x', icon: '\u2716', title: 'Failure / Retry Path', snippet: '    fix --x check\n' }
+      ]
+    },
+    {
+      id: 'zenuml',
+      group: 'core',
+      label: 'ZenUML',
+      title: 'ZenUML Sequence',
+      icon: '\uD83D\uDCAC',
+      template: '```mermaid\nzenuml\n  title Order Checkout\n  @Actor Customer\n  @Boundary WebApp\n  @Database OrdersDB\n  Customer->WebApp: Submit order\n  WebApp->OrdersDB: Save order\n  OrdersDB->WebApp: Order ID\n  WebApp->Customer: Confirmation\n```',
+      tools: [
+        { label: '@Actor', icon: '\uD83D\uDC64', title: 'Annotate Actor', snippet: '  @Actor User\n' },
+        { label: '@Database', icon: '\uD83D\uDDC4', title: 'Annotate Database', snippet: '  @Database StoreDB\n' },
+        { label: '@Boundary', icon: '\u25A2', title: 'Annotate Boundary', snippet: '  @Boundary Gateway\n' },
+        { label: 'Call ->', icon: '\u2192', title: 'Message Call', snippet: '  Client->Server: request()\n' },
+        { label: 'If Block', icon: '\uD83D\uDD00', title: 'Conditional Block', snippet: '  if (valid) {\n    Server->DB: save()\n  }\n' }
+      ]
+    },
+    {
       id: 'sequence',
       group: 'core',
       label: 'Sequence',
@@ -546,10 +594,30 @@
     return BY_ID[id] || DIAGRAMS[0];
   }
 
+  const DIRECTIONAL_TYPES = new Set([
+    'flowchart', 'swimlane', 'agentflow', 'state', 'class', 'er', 'json', 'yaml'
+  ]);
+
+  const STYLEABLE_TYPES = new Set([
+    'flowchart', 'swimlane', 'agentflow', 'state', 'class', 'block', 'mindmap', 'json', 'yaml'
+  ]);
+
+  const COLOR_PRESETS = [
+    { id: 'blue', label: 'Blue', fill: '#dbeafe', stroke: '#2563eb', color: '#1e3a8a' },
+    { id: 'green', label: 'Green', fill: '#dcfce7', stroke: '#16a34a', color: '#14532d' },
+    { id: 'amber', label: 'Amber', fill: '#fef3c7', stroke: '#d97706', color: '#78350f' },
+    { id: 'red', label: 'Red', fill: '#fee2e2', stroke: '#dc2626', color: '#7f1d1d' },
+    { id: 'purple', label: 'Purple', fill: '#ede9fe', stroke: '#7c3aed', color: '#4c1d95' },
+    { id: 'slate', label: 'Slate', fill: '#e2e8f0', stroke: '#475569', color: '#0f172a' }
+  ];
+
   const api = {
     CATEGORIES,
     DIAGRAMS,
     BY_ID,
+    DIRECTIONAL_TYPES,
+    STYLEABLE_TYPES,
+    COLOR_PRESETS,
     getDiagram
   };
 

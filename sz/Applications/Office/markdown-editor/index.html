@@ -46,7 +46,7 @@
     <button class="ribbon-file-btn" id="ribbon-file-btn">File</button>
     <button class="ribbon-tab active" data-tab="home">Home</button>
     <button class="ribbon-tab" data-tab="insert">Insert</button>
-    <button class="ribbon-tab" data-tab="mermaid">Mermaid</button>
+    <button class="ribbon-tab" data-tab="mermaid" id="ribbon-tab-mermaid">Mermaid</button>
     <button class="ribbon-tab" data-tab="view">View</button>
   </div>
 </div>
@@ -354,31 +354,84 @@
 
 <!-- Mermaid Tab -->
 <div class="ribbon-panel" data-panel="mermaid" id="ribbon-mermaid">
-  <div class="ribbon-group mm-group-selector" data-mermaid-group="selector">
+  <div class="ribbon-group mm-group-block flavor-hidden" id="mm-block-group" data-mermaid-group="block" data-mm-inblock="true">
     <div class="ribbon-group-content">
       <div class="rb-stack">
         <div class="rb-row">
-          <select class="rb-select rb-mermaid-select" id="rb-mermaid-diagram" title="Select Active Mermaid Diagram (auto-detects at cursor)"></select>
-          <button class="rb-btn rb-fmt rb-mm-insert" data-action="mermaid-insert-selected" title="Insert Selected Diagram Template">&#10133; Insert</button>
+          <span class="mm-block-badge" id="mm-block-badge">In Block</span>
+          <button class="rb-btn rb-fmt" data-action="mermaid-block-title" title="Add or Update Diagram Title">&#127991; Title</button>
+          <button class="rb-btn rb-fmt" data-action="mermaid-block-comment" title="Insert Mermaid Comment (%%)">&#128172; Note</button>
         </div>
-        <div class="rb-flavor-hint" id="rb-mermaid-hint">35 official diagram types (auto-follows cursor)</div>
+        <div class="rb-row" id="mm-dir-row" data-mm-directional="true">
+          <button class="rb-btn rb-fmt" data-action="mermaid-dir-TD" data-mm-dir="TD" title="Top to Bottom (TD)">&#8595; TD</button>
+          <button class="rb-btn rb-fmt" data-action="mermaid-dir-LR" data-mm-dir="LR" title="Left to Right (LR)">&#8594; LR</button>
+          <button class="rb-btn rb-fmt" data-action="mermaid-dir-RL" data-mm-dir="RL" title="Right to Left (RL)">&#8592; RL</button>
+          <button class="rb-btn rb-fmt" data-action="mermaid-dir-BT" data-mm-dir="BT" title="Bottom to Top (BT)">&#8593; BT</button>
+        </div>
       </div>
     </div>
-    <div class="ribbon-group-label">Active Diagram</div>
+    <div class="ribbon-group-label">Current Block</div>
   </div>
 
-  <div class="ribbon-sep"></div>
+  <div class="ribbon-sep flavor-hidden" data-mm-inblock="true"></div>
 
   <div class="ribbon-group mm-group-tools" id="mm-context-group" data-mermaid-group="tools">
     <div class="ribbon-group-content" id="mm-context-tools"></div>
     <div class="ribbon-group-label" id="mm-context-label">Flowchart Tools</div>
   </div>
 
+  <div class="ribbon-sep flavor-hidden" data-mm-inblock="true"></div>
+
+  <div class="ribbon-group mm-group-style flavor-hidden" id="mm-style-group" data-mermaid-group="style" data-mm-inblock="true">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row" id="mm-style-node-row" data-mm-styleable="true">
+          <select class="rb-select rb-mm-target" id="rb-mm-target" title="Target Node in Current Block"></select>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-blue" style="background:#dbeafe;border-color:#2563eb;" title="Style Node Blue"></button>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-green" style="background:#dcfce7;border-color:#16a34a;" title="Style Node Green"></button>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-amber" style="background:#fef3c7;border-color:#d97706;" title="Style Node Amber"></button>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-red" style="background:#fee2e2;border-color:#dc2626;" title="Style Node Red"></button>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-purple" style="background:#ede9fe;border-color:#7c3aed;" title="Style Node Purple"></button>
+          <button class="rb-btn mm-swatch" data-action="mermaid-swatch-slate" style="background:#e2e8f0;border-color:#475569;" title="Style Node Slate"></button>
+        </div>
+        <div class="rb-row">
+          <input type="color" class="mm-color-input" id="rb-mm-fill" value="#dbeafe" title="Custom Node Fill Color" data-mm-styleable="true">
+          <input type="color" class="mm-color-input" id="rb-mm-stroke" value="#2563eb" title="Custom Node Border Color" data-mm-styleable="true">
+          <button class="rb-btn rb-fmt" data-action="mermaid-apply-custom-color" data-mm-styleable="true" title="Apply Custom Colors to Selected Node">&#127912; Apply</button>
+          <button class="rb-btn rb-fmt" data-action="mermaid-insert-classdef" data-mm-styleable="true" title="Insert Reusable classDef">classDef</button>
+          <select class="rb-select rb-mm-theme" id="rb-mm-theme" title="Mermaid Diagram Theme">
+            <option value="default">Theme: Default</option>
+            <option value="dark">Theme: Dark</option>
+            <option value="forest">Theme: Forest</option>
+            <option value="neutral">Theme: Neutral</option>
+            <option value="base">Theme: Base</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">Style &amp; Colors</div>
+  </div>
+
+  <div class="ribbon-sep"></div>
+
+  <div class="ribbon-group mm-group-selector" data-mermaid-group="selector">
+    <div class="ribbon-group-content">
+      <div class="rb-stack">
+        <div class="rb-row">
+          <select class="rb-select rb-mermaid-select" id="rb-mermaid-diagram" title="Select Active Mermaid Diagram (38 types)"></select>
+          <button class="rb-btn rb-fmt rb-mm-insert" data-action="mermaid-insert-selected" title="Insert Selected Diagram Template">&#10133; Insert</button>
+        </div>
+        <div class="rb-flavor-hint" id="rb-mermaid-hint">38 official diagram types (auto-follows cursor)</div>
+      </div>
+    </div>
+    <div class="ribbon-group-label">New Diagram</div>
+  </div>
+
   <div class="ribbon-sep"></div>
 
   <div class="ribbon-group mm-group-core" data-mermaid-group="core">
     <div class="ribbon-group-content" id="mm-gallery-core"></div>
-    <div class="ribbon-group-label">Core &amp; UML (7)</div>
+    <div class="ribbon-group-label">Core &amp; UML (10)</div>
   </div>
 
   <div class="ribbon-sep"></div>
