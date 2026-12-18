@@ -20,14 +20,15 @@
   ];
 
   const THEMES = {
-    default: { bg: '#f8fafc', border: '#cbd5e1', arrow: '#475569' },
-    dark: { bg: '#0f172a', border: '#334155', arrow: '#94a3b8' },
-    forest: { bg: '#f0fdf4', border: '#86efac', arrow: '#166534' },
-    neutral: { bg: '#fafafa', border: '#d4d4d8', arrow: '#52525b' },
-    base: { bg: '#fffbeb', border: '#fcd34d', arrow: '#92400e' }
+    default: { bg: '#f8fafc', border: '#cbd5e1', arrow: '#475569', text: '#0f172a', muted: '#64748b' },
+    dark: { bg: '#0f172a', border: '#334155', arrow: '#94a3b8', text: '#f1f5f9', muted: '#94a3b8' },
+    forest: { bg: '#f0fdf4', border: '#86efac', arrow: '#166534', text: '#14532d', muted: '#4d7c0f' },
+    neutral: { bg: '#fafafa', border: '#d4d4d8', arrow: '#52525b', text: '#18181b', muted: '#71717a' },
+    base: { bg: '#fffbeb', border: '#fcd34d', arrow: '#92400e', text: '#451a03', muted: '#92400e' }
   };
 
   let activeThemeName = 'default';
+  let activeFrontmatterTitle = '';
 
   function detectTheme(src) {
     const m = /%%\{\s*init\s*:\s*\{[\s\S]*?['"]?theme['"]?\s*:\s*['"]([a-zA-Z]+)['"]/i.exec(String(src || ''));
@@ -104,9 +105,11 @@
     const normalized = String(src || '').replace(/\r\n?/g, '\n');
     const lines = normalized.split('\n');
     let start = 0;
-    while (start < lines.length && !lines[start].trim())
+    while (start < lines.length && (!lines[start].trim() || /^[ \t]*%%/.test(lines[start])))
       ++start;
     let title = '';
+    let bitsPerRow = 32;
+    let showBits = true;
     if (start < lines.length && /^---[ \t]*$/.test(lines[start])) {
       let closeIdx = -1;
       for (let i = start + 1; i < lines.length; ++i) {
@@ -117,11 +120,20 @@
         const tm = /^[ \t]*title[ \t]*:[ \t]*(.+)$/i.exec(lines[i]);
         if (tm)
           title = tm[1].trim().replace(/^["']|["']$/g, '');
+        const bm = /^[ \t]*bitsPerRow[ \t]*:[ \t]*(\d+)/i.exec(lines[i]);
+        if (bm) {
+          const n = parseInt(bm[1], 10);
+          if (n >= 4 && n <= 64)
+            bitsPerRow = n;
+        }
+        const sm = /^[ \t]*showBits[ \t]*:[ \t]*(true|false)/i.exec(lines[i]);
+        if (sm)
+          showBits = sm[1].toLowerCase() !== 'false';
       }
       if (closeIdx !== -1)
-        return { body: lines.slice(closeIdx + 1).join('\n'), title };
+        return { body: lines.slice(closeIdx + 1).join('\n'), title, bitsPerRow, showBits };
     }
-    return { body: normalized, title };
+    return { body: normalized, title, bitsPerRow, showBits };
   }
 
   function cleanLines(src) {
@@ -232,8 +244,9 @@
 
   function svgWrap(w, h, type, body, defs) {
     const uid = 'mm' + (++svgIdSeq);
+    const titleOffset = activeFrontmatterTitle ? 26 : 0;
     const width = Math.max(120, Math.ceil(w));
-    const height = Math.max(80, Math.ceil(h));
+    const height = Math.max(80, Math.ceil(h) + titleOffset);
     const d = defs || '';
     const themeKey = THEMES[activeThemeName] ? activeThemeName : 'default';
     const th = THEMES[themeKey];
@@ -241,6 +254,12 @@
       .replace(/url\(#mm-arrow\)/g, 'url(#' + uid + '-arrow)')
       .replace(/url\(#mm-arrow-open\)/g, 'url(#' + uid + '-arrow-open)')
       .replace(/url\(#mm-tri\)/g, 'url(#' + uid + '-tri)');
+    const titleSvg = titleOffset
+      ? '<text x="' + (width / 2) + '" y="20" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="' + th.text + '">' + esc(activeFrontmatterTitle) + '</text>'
+      : '';
+    const innerBody = titleOffset
+      ? '<g transform="translate(0,' + titleOffset + ')">' + scopedBody + '</g>'
+      : scopedBody;
     return '<svg xmlns="http://www.w3.org/2000/svg" class="mermaid-svg mermaid-' + esc(type) + '" ' +
       'data-diagram-type="' + esc(type) + '" data-mermaid-theme="' + esc(themeKey) + '" viewBox="0 0 ' + width + ' ' + height + '" ' +
       'width="' + width + '" height="' + height + '" role="img" aria-label="Mermaid ' + esc(type) + ' diagram">' +
@@ -253,7 +272,7 @@
       '<path d="M 1 1 L 11 6 L 1 11 z" fill="#ffffff" stroke="' + th.arrow + '" stroke-width="1.4"/></marker>' +
       d + '</defs>' +
       '<rect x="0" y="0" width="' + width + '" height="' + height + '" rx="6" fill="' + th.bg + '" stroke="' + th.border + '" stroke-width="1"/>' +
-      scopedBody + '</svg>';
+      titleSvg + innerBody + '</svg>';
   }
 
   function errorFallback(message, src) {
@@ -2303,9 +2322,10 @@
     const cy = title ? 162 : 148;
     const r = 98;
     const n = axes.length;
+    const th = THEMES[THEMES[activeThemeName] ? activeThemeName : 'default'];
     let body = '';
     if (title)
-      body += '<text x="' + (svgW / 2) + '" y="22" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">' + esc(title) + '</text>';
+      body += '<text x="' + (svgW / 2) + '" y="22" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="' + th.text + '">' + esc(title) + '</text>';
 
     // Concentric rings
     for (let ring = 1; ring <= 4; ++ring) {
@@ -2538,58 +2558,126 @@
   // -------------------------------------------------------------------------
   // 21. Packet Diagram renderer
   // -------------------------------------------------------------------------
-  function renderPacket(src) {
+  function parsePacketFields(src) {
     const fm = stripMermaidFrontmatter(src);
     const lines = cleanLines(src).map(l => l.trim()).filter(Boolean);
+    let title = fm.title || '';
     const fields = [];
+    let nextBit = 0;
+
     for (let i = 1; i < lines.length; ++i) {
-      const m = /^(\d+)(?:-(\d+))?\s*:\s*"?([^"]+)"?$/.exec(lines[i]);
-      if (m) {
-        const start = parseInt(m[1], 10);
-        const end = m[2] !== undefined ? parseInt(m[2], 10) : start;
-        if (end >= start)
-          fields.push({ start, end, label: m[3].trim() });
+      const line = lines[i];
+      if (/^(?:style|classDef|class|linkStyle|click)\s+/i.test(line))
+        continue;
+      const tm = /^title\s+(.+)$/i.exec(line);
+      if (tm) {
+        title = tm[1].trim().replace(/^["']|["']$/g, '');
+        continue;
+      }
+      const rel = /^\+(\d+)\s*:\s*(?:"([^"]*)"|'([^']*)'|(.+))$/.exec(line);
+      if (rel) {
+        const count = parseInt(rel[1], 10);
+        if (count > 0 && nextBit + count <= 4096) {
+          const start = nextBit;
+          const end = start + count - 1;
+          const label = (rel[2] !== undefined ? rel[2] : (rel[3] !== undefined ? rel[3] : rel[4])).trim();
+          const id = start === end ? String(start) : (start + '-' + end);
+          fields.push({ id, start, end, label });
+          nextBit = end + 1;
+        }
+        continue;
+      }
+      const abs = /^(\d+)(?:\s*-\s*(\d+))?\s*:\s*(?:"([^"]*)"|'([^']*)'|(.+))$/.exec(line);
+      if (abs) {
+        const start = parseInt(abs[1], 10);
+        const end = abs[2] !== undefined ? parseInt(abs[2], 10) : start;
+        if (end >= start && end < 4096) {
+          const label = (abs[3] !== undefined ? abs[3] : (abs[4] !== undefined ? abs[4] : abs[5])).trim();
+          const id = start === end ? String(start) : (start + '-' + end);
+          fields.push({ id, start, end, label });
+          nextBit = Math.max(nextBit, end + 1);
+        }
       }
     }
+    return { fm, lines, title, fields };
+  }
+
+  function renderPacket(src) {
+    const parsed = parsePacketFields(src);
+    const { fm, lines, title, fields } = parsed;
     if (fields.length === 0)
       return errorFallback('No bit fields found in Packet diagram.', src);
 
-    const maxBit = Math.max(...fields.map(f => f.end), 31);
-    const totalRows = Math.floor(maxBit / 32) + 1;
-    const padX = 24;
-    const topY = fm.title ? 46 : 28;
-    const bitW = 14;
-    const rowH = 38;
-    const svgW = padX * 2 + 32 * bitW;
-    const svgH = topY + 20 + totalRows * (rowH + 6) + 16;
+    const { styles } = parseNodeStyles(lines);
+    const themeKey = THEMES[activeThemeName] ? activeThemeName : 'default';
+    const th = THEMES[themeKey];
+
+    const bitsPerRow = fm.bitsPerRow || 32;
+    const showBits = fm.showBits !== false;
+    const maxBit = Math.max(...fields.map(f => f.end), bitsPerRow - 1);
+    const totalRows = Math.floor(maxBit / bitsPerRow) + 1;
+    const padLeft = 42;
+    const padRight = 20;
+    const topY = title ? 44 : 20;
+    const rulerH = showBits ? 22 : 6;
+    const bitW = bitsPerRow <= 16 ? 26 : 16;
+    const rowH = 44;
+    const rowGap = 8;
+    const svgW = padLeft + bitsPerRow * bitW + padRight;
+    const svgH = topY + rulerH + totalRows * (rowH + rowGap) + 12;
 
     let body = '';
-    if (fm.title)
-      body += '<text x="' + (svgW / 2) + '" y="22" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">' + esc(fm.title) + '</text>';
+    if (title)
+      body += '<text x="' + (svgW / 2) + '" y="24" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="' + th.text + '">' + esc(title) + '</text>';
 
-    for (const b of [0, 4, 8, 12, 16, 20, 24, 28, 31]) {
-      body += '<text x="' + (padX + b * bitW + bitW / 2) + '" y="' + (topY + 10) + '" text-anchor="middle" font-family="Consolas,monospace" font-size="9.5" fill="#64748b">' + b + '</text>';
+    if (showBits) {
+      const step = bitsPerRow <= 16 ? 1 : 4;
+      for (let b = 0; b < bitsPerRow; ++b) {
+        const cx = padLeft + b * bitW + bitW / 2;
+        const isMajor = (b % step === 0) || (b === bitsPerRow - 1);
+        body += '<line x1="' + (padLeft + b * bitW) + '" y1="' + (topY + rulerH - (isMajor ? 6 : 3)) + '" x2="' + (padLeft + b * bitW) + '" y2="' + (topY + rulerH) + '" stroke="' + th.border + '" stroke-width="1"/>';
+        if (isMajor)
+          body += '<text x="' + cx + '" y="' + (topY + 11) + '" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="' + th.muted + '">' + b + '</text>';
+      }
+      body += '<line x1="' + (padLeft + bitsPerRow * bitW) + '" y1="' + (topY + rulerH - 6) + '" x2="' + (padLeft + bitsPerRow * bitW) + '" y2="' + (topY + rulerH) + '" stroke="' + th.border + '" stroke-width="1"/>';
+    }
+
+    for (let r = 0; r < totalRows; ++r) {
+      const ry = topY + rulerH + r * (rowH + rowGap);
+      body += '<rect x="' + padLeft + '" y="' + ry + '" width="' + (bitsPerRow * bitW) + '" height="' + rowH + '" rx="2" fill="none" stroke="' + th.border + '" stroke-dasharray="3 2" stroke-width="0.9"/>';
+      body += '<text x="' + (padLeft - 6) + '" y="' + (ry + rowH / 2 + 3.5) + '" text-anchor="end" font-family="Consolas,monospace" font-size="9.5" fill="' + th.muted + '">' + (r * bitsPerRow) + '</text>';
     }
 
     for (let fi = 0; fi < fields.length; ++fi) {
       const f = fields[fi];
-      const fill = PALETTE_SOFT[fi % PALETTE_SOFT.length];
-      const stroke = PALETTE[fi % PALETTE.length];
+      const st = styles.get(f.id) || styles.get(f.label.replace(/\s+/g, '_')) || {};
+      const fill = st.fill || PALETTE_SOFT[fi % PALETTE_SOFT.length];
+      const stroke = st.stroke || PALETTE[fi % PALETTE.length];
+      const textColor = st.color || '#0f172a';
+      const sw = st.strokeWidth || 1.3;
       let cur = f.start;
       while (cur <= f.end) {
-        const row = Math.floor(cur / 32);
-        const rowEnd = Math.min(f.end, (row + 1) * 32 - 1);
-        const c0 = cur % 32;
+        const row = Math.floor(cur / bitsPerRow);
+        const rowEnd = Math.min(f.end, (row + 1) * bitsPerRow - 1);
+        const c0 = cur % bitsPerRow;
         const span = rowEnd - cur + 1;
-        const x = padX + c0 * bitW;
-        const y = topY + 18 + row * (rowH + 6);
+        const x = padLeft + c0 * bitW;
+        const y = topY + rulerH + row * (rowH + rowGap);
         const w = span * bitW;
-        body += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + rowH + '" rx="2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.3"/>';
-        if (w >= 26) {
-          const maxCh = Math.max(3, Math.floor(w / 6.5));
-          body += '<text x="' + (x + w / 2) + '" y="' + (y + 17) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="10" font-weight="600" fill="#0f172a">' + esc(trimText(f.label, maxCh)) + '</text>' +
-            '<text x="' + (x + w / 2) + '" y="' + (y + 30) + '" text-anchor="middle" font-family="Consolas,monospace" font-size="8.5" fill="#64748b">' + cur + (rowEnd > cur ? '-' + rowEnd : '') + '</text>';
+        const bitRangeText = cur + (rowEnd > cur ? '-' + rowEnd : '');
+        body += '<g data-node-id="' + esc(f.id) + '">' +
+          '<title>' + esc(f.label) + ' (bit ' + bitRangeText + ')</title>' +
+          '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + rowH + '" rx="2" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>';
+        if (w >= 40) {
+          const maxCh = Math.max(4, Math.floor((w - 8) / 6.2));
+          body += '<text x="' + (x + w / 2) + '" y="' + (y + 19) + '" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="10.5" font-weight="600" fill="' + textColor + '">' + esc(trimText(f.label, maxCh)) + '</text>' +
+            '<text x="' + (x + w / 2) + '" y="' + (y + 34) + '" text-anchor="middle" font-family="Consolas,monospace" font-size="8.5" fill="#475569">' + bitRangeText + '</text>';
+        } else {
+          const cx = x + w / 2;
+          const cy = y + rowH / 2;
+          body += '<text x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" transform="rotate(-90 ' + cx + ' ' + cy + ')" font-family="Segoe UI,Tahoma,sans-serif" font-size="8.5" font-weight="700" fill="' + textColor + '">' + esc(trimText(f.label, 6)) + '</text>';
         }
+        body += '</g>';
         cur = rowEnd + 1;
       }
     }
@@ -3211,9 +3299,10 @@
     const svgW = Math.max(380, 128 + maxToks * 84 + 44);
     const svgH = topY + rules.length * rowH + 18;
 
+    const th = THEMES[THEMES[activeThemeName] ? activeThemeName : 'default'];
     let body = '';
     if (title)
-      body += '<text x="' + (svgW / 2) + '" y="22" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="#0f172a">' + esc(title) + '</text>';
+      body += '<text x="' + (svgW / 2) + '" y="22" text-anchor="middle" font-family="Segoe UI,Tahoma,sans-serif" font-size="13.5" font-weight="700" fill="' + th.text + '">' + esc(title) + '</text>';
 
     for (let ri = 0; ri < rules.length; ++ri) {
       const rule = rules[ri];
@@ -3786,10 +3875,14 @@
   function renderZenUml(src) {
     const lines = cleanLines(src).map(l => l.trim()).filter(l => l && !l.startsWith('//'));
     const translated = ['sequenceDiagram'];
+    let zenTitle = '';
     for (let i = 1; i < lines.length; ++i) {
       const line = lines[i];
-      if (/^title\s+/i.test(line))
+      const tm = /^title\s+(.+)$/i.exec(line);
+      if (tm) {
+        zenTitle = tm[1].trim().replace(/^["']|["']$/g, '');
         continue;
+      }
       const annM = /^@(Actor|Database|Boundary|Control|Entity)\s+([A-Za-z0-9_-]+)/i.exec(line);
       if (annM) {
         translated.push((annM[1].toLowerCase() === 'actor' ? 'actor ' : 'participant ') + annM[2]);
@@ -3809,8 +3902,15 @@
       if (/^[A-Za-z0-9_-]+$/.test(line))
         translated.push('participant ' + line);
     }
-    const out = renderSequence(translated.join('\n'));
-    return out.replace('data-diagram-type="sequence"', 'data-diagram-type="zenuml"').replace('mermaid-sequence', 'mermaid-zenuml');
+    const prevTitle = activeFrontmatterTitle;
+    if (zenTitle && !activeFrontmatterTitle)
+      activeFrontmatterTitle = zenTitle;
+    try {
+      const out = renderSequence(translated.join('\n'));
+      return out.replace('data-diagram-type="sequence"', 'data-diagram-type="zenuml"').replace('mermaid-sequence', 'mermaid-zenuml');
+    } finally {
+      activeFrontmatterTitle = prevTitle;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -3868,10 +3968,18 @@
       } else if (type === 'er') {
         const em = /^([A-Za-z0-9_-]+)\s*(?:\{|[|o}{]+--)/.exec(line);
         if (em) addId(em[1]);
+      } else if (type === 'packet') {
+        // Handled after loop via parsePacketFields so relative +N bit offsets match rendered IDs
       } else {
         const gm = /^([A-Za-z0-9_-]+)(?:\[|\(|:)/.exec(line);
         if (gm) addId(gm[1]);
       }
+    }
+
+    if (type === 'packet') {
+      const parsedPacket = parsePacketFields(src);
+      for (const f of parsedPacket.fields)
+        addId(f.id);
     }
 
     return { type, direction, theme, nodes: ids };
@@ -3887,7 +3995,10 @@
       return errorFallback('Unrecognized Mermaid diagram header.', trimmed);
 
     const prevTheme = activeThemeName;
+    const prevTitle = activeFrontmatterTitle;
     activeThemeName = detectTheme(trimmed);
+    const fm = stripMermaidFrontmatter(trimmed);
+    activeFrontmatterTitle = (type !== 'packet' && type !== 'radar' && type !== 'c4') ? (fm.title || '') : '';
     try {
       switch (type) {
         case 'flowchart': return renderFlowchart(trimmed);
@@ -3935,6 +4046,7 @@
       return errorFallback('Render error: ' + (err && err.message ? err.message : String(err)), trimmed);
     } finally {
       activeThemeName = prevTheme;
+      activeFrontmatterTitle = prevTitle;
     }
   }
 

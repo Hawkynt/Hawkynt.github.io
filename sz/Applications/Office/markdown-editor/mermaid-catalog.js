@@ -599,7 +599,7 @@
   ]);
 
   const STYLEABLE_TYPES = new Set([
-    'flowchart', 'swimlane', 'agentflow', 'state', 'class', 'block', 'mindmap', 'json', 'yaml'
+    'flowchart', 'swimlane', 'agentflow', 'state', 'class', 'block', 'packet', 'mindmap', 'json', 'yaml'
   ]);
 
   const COLOR_PRESETS = [
