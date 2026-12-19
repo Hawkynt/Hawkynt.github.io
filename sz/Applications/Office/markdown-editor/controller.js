@@ -60,7 +60,10 @@
   }
 
   function renderPreview() {
-    updateTimer = null;
+    if (updateTimer) {
+      clearTimeout(updateTimer);
+      updateTimer = null;
+    }
     preview.innerHTML = markdownToHtml(source.value);
   }
 
@@ -404,6 +407,19 @@
     replaceActiveMermaidBlock(lines);
   }
 
+  function findFrontmatterBounds(lines) {
+    let start = 0;
+    while (start < lines.length && (!lines[start].trim() || /^\s*%%/.test(lines[start])))
+      ++start;
+    if (start < lines.length && /^---[ \t]*$/.test(lines[start])) {
+      for (let i = start + 1; i < lines.length; ++i) {
+        if (/^---[ \t]*$/.test(lines[i]))
+          return { start, end: i };
+      }
+    }
+    return null;
+  }
+
   function applyMermaidTheme(themeName) {
     const blk = findMermaidBlockAtCursor();
     if (!blk)
@@ -416,26 +432,57 @@
         lines.splice(existing, 1);
     } else {
       const directive = "%%{init: {'theme': '" + themeName + "'}}%%";
-      if (existing !== -1)
+      if (existing !== -1) {
         lines[existing] = directive;
-      else
-        lines.unshift(directive);
+      } else {
+        const fm = findFrontmatterBounds(lines);
+        if (fm)
+          lines.splice(fm.end + 1, 0, directive);
+        else
+          lines.unshift(directive);
+      }
     }
     replaceActiveMermaidBlock(lines);
   }
 
-  function applyMermaidBlockTitle() {
+  function applyMermaidBlockTitle(titleText) {
     const blk = findMermaidBlockAtCursor();
     if (!blk)
       return;
+    const label = titleText || 'Diagram Title';
     const lines = blk.bodyLines.slice();
+    const fm = findFrontmatterBounds(lines);
+    if (fm) {
+      let updated = false;
+      for (let i = fm.start + 1; i < fm.end; ++i) {
+        if (/^\s*title\s*:/i.test(lines[i])) {
+          lines[i] = 'title: "' + label + '"';
+          updated = true;
+          break;
+        }
+      }
+      if (!updated)
+        lines.splice(fm.end, 0, 'title: "' + label + '"');
+      replaceActiveMermaidBlock(lines);
+      return;
+    }
+
     const tIdx = lines.findIndex(l => /^\s*title\s+/i.test(l));
-    if (tIdx !== -1)
-      lines[tIdx] = '  title Diagram Title';
-    else if (lines.length > 0 && /^(?:pie|gantt|timeline|journey|quadrantChart|xychart|venn|wardley|cynefin|railroad|C4|zenuml)/i.test(lines[0].trim()))
-      lines.splice(1, 0, '  title Diagram Title');
-    else
-      lines.unshift('---', 'title: "Diagram Title"', '---');
+    if (tIdx !== -1) {
+      lines[tIdx] = '  title ' + label;
+      replaceActiveMermaidBlock(lines);
+      return;
+    }
+
+    let hdrIdx = 0;
+    while (hdrIdx < lines.length && (!lines[hdrIdx].trim() || /^\s*%%/.test(lines[hdrIdx])))
+      ++hdrIdx;
+    const hdr = hdrIdx < lines.length ? lines[hdrIdx].trim() : '';
+    if (/^(?:pie|gantt|timeline|journey|quadrantChart|xychart|venn|wardley|cynefin|railroad|C4|zenuml|packet(?:-beta)?|radar(?:-beta)?)\b/i.test(hdr)) {
+      lines.splice(hdrIdx + 1, 0, '  title ' + label);
+    } else {
+      lines.splice(0, 0, '---', 'title: "' + label + '"', '---');
+    }
     replaceActiveMermaidBlock(lines);
   }
 
@@ -519,12 +566,195 @@
     }
   }
 
+  function getDiagramHeaderFromTemplate(diag) {
+    const raw = String(diag.template || '')
+      .replace(/^```mermaid\n/, '')
+      .replace(/\n```$/, '');
+    const lines = raw.split('\n');
+    const fm = findFrontmatterBounds(lines);
+    let idx = fm ? fm.end + 1 : 0;
+    while (idx < lines.length && (!lines[idx].trim() || /^\s*%%/.test(lines[idx])))
+      ++idx;
+    const hdr = idx < lines.length ? lines[idx].trim() : diag.id;
+    if (/^pie\b/i.test(hdr))
+      return 'pie';
+    return hdr;
+  }
+
+  function computeNextPacketBit(bodyLines) {
+    let nextBit = 0;
+    const fm = findFrontmatterBounds(bodyLines);
+    const startIdx = fm ? fm.end + 1 : 0;
+    for (let i = startIdx; i < bodyLines.length; ++i) {
+      const t = bodyLines[i].trim();
+      const rel = /^\+(\d+)\s*:/.exec(t);
+      if (rel) {
+        nextBit += parseInt(rel[1], 10);
+        continue;
+      }
+      const abs = /^(\d+)(?:\s*-\s*(\d+))?\s*:/.exec(t);
+      if (abs) {
+        const s = parseInt(abs[1], 10);
+        const e = abs[2] !== undefined ? parseInt(abs[2], 10) : s;
+        if (e >= s)
+          nextBit = Math.max(nextBit, e + 1);
+      }
+    }
+    return nextBit;
+  }
+
+  function adaptPacketSnippet(snippet, nextBit) {
+    const trimmed = snippet.trim();
+    const abs = /^(\d+)(?:\s*-\s*(\d+))?\s*:\s*(.+)$/.exec(trimmed);
+    if (!abs)
+      return trimmed;
+    const s = parseInt(abs[1], 10);
+    const e = abs[2] !== undefined ? parseInt(abs[2], 10) : s;
+    const width = Math.max(1, e - s + 1);
+    const endBit = nextBit + width - 1;
+    const range = width === 1 ? String(nextBit) : (nextBit + '-' + endBit);
+    return range + ': ' + abs[3];
+  }
+
+  function insertJsonSnippetIntoBlock(blk, snippet) {
+    const cleanProp = snippet.trim().replace(/,\s*$/, '');
+    const propLines = cleanProp.split('\n').map((l, idx) => (idx === 0 ? '  ' + l.trimStart() : '  ' + l));
+    const lines = blk.bodyLines.slice();
+    let closeBraceIdx = -1;
+    for (let i = lines.length - 1; i >= 0; --i) {
+      if (/^\s*\}\s*$/.test(lines[i])) {
+        closeBraceIdx = i;
+        break;
+      }
+    }
+    if (closeBraceIdx === -1)
+      return false;
+    let prevIdx = closeBraceIdx - 1;
+    while (prevIdx >= 0 && !lines[prevIdx].trim())
+      --prevIdx;
+    if (prevIdx >= 0 && !/[{,]\s*$/.test(lines[prevIdx]))
+      lines[prevIdx] = lines[prevIdx].replace(/\s*$/, ',');
+    lines.splice(closeBraceIdx, 0, ...propLines);
+    return replaceActiveMermaidBlock(lines);
+  }
+
   function insertMermaidTemplate(tpl) {
+    const existingBlk = findMermaidBlockAtCursor();
+    if (existingBlk) {
+      const text = source.value || '';
+      const lines = text.split('\n');
+      let afterPos = text.length;
+      if (existingBlk.hasClosingFence) {
+        let off = 0;
+        for (let i = 0; i <= existingBlk.closeLine && i < lines.length; ++i)
+          off += lines[i].length + 1;
+        afterPos = Math.min(off, text.length);
+      }
+      source.setSelectionRange(afterPos, afterPos);
+    }
     insertBlock(tpl);
     const fenceIdx = source.value.lastIndexOf('\n```', source.selectionStart);
     if (fenceIdx !== -1)
       source.setSelectionRange(fenceIdx, fenceIdx);
+    renderPreview();
     detectMermaidAtCursor();
+  }
+
+  function insertMermaidTool(diag, tool) {
+    if (!diag || !tool)
+      return;
+    const blk = findMermaidBlockAtCursor();
+    const blkType = blk && SZ.MermaidRenderer ? SZ.MermaidRenderer.detectDiagramType(blk.bodyText) : null;
+
+    if (blk && blkType === diag.id) {
+      // Title tool updates/inserts title cleanly at the top of the current block
+      if (/^Title$/i.test(tool.label) || /^---\s*\ntitle:/i.test(tool.snippet.trim())) {
+        const tm = /title\s*[:\s]\s*"?([^"\n]+)"?/i.exec(tool.snippet);
+        applyMermaidBlockTitle(tm ? tm[1].trim() : 'Diagram Title');
+        return;
+      }
+
+      // Packet tools auto-advance bit ranges instead of overwriting bits 0-15
+      if (diag.id === 'packet') {
+        const lines = blk.bodyLines.slice();
+        const nextBit = computeNextPacketBit(lines);
+        const adapted = adaptPacketSnippet(tool.snippet, nextBit);
+        let insertAt = lines.length;
+        while (insertAt > 0 && /^\s*(?:style|classDef|class|linkStyle|click)\s+/i.test(lines[insertAt - 1]))
+          --insertAt;
+        lines.splice(insertAt, 0, adapted);
+        replaceActiveMermaidBlock(lines);
+        return;
+      }
+
+      // JSON tools insert valid properties inside the root object with proper commas
+      if (diag.id === 'json' && insertJsonSnippetIntoBlock(blk, tool.snippet))
+        return;
+
+      // Inline expression snippets (no trailing newline, e.g. railroad combinators) insert at the cursor;
+      // when the caret sits after a rule's terminating ';', the expression goes in front of it
+      if (!tool.snippet.endsWith('\n')) {
+        const text = source.value || '';
+        const pos = source.selectionStart || 0;
+        const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+        let lineEnd = text.indexOf('\n', pos);
+        if (lineEnd === -1)
+          lineEnd = text.length;
+        const semi = /\s*;\s*$/.exec(text.slice(lineStart, lineEnd));
+        if (semi && source.selectionStart === source.selectionEnd && pos >= lineStart + semi.index) {
+          const at = lineStart + semi.index;
+          source.setSelectionRange(at, at);
+          insertAtCursor(' ' + tool.snippet.trim());
+        } else {
+          insertAtCursor(tool.snippet);
+        }
+        return;
+      }
+
+      // Line/block snippets insert cleanly on their own line inside the block
+      const snippetLines = tool.snippet.replace(/\n$/, '').split('\n');
+      const lines = blk.bodyLines.slice();
+      const text = source.value || '';
+      const pos = source.selectionStart || 0;
+      const beforeBlock = text.slice(0, blk.bodyStart);
+      const beforeCursor = text.slice(0, pos);
+      const cursorInBlockLine = beforeCursor.split('\n').length - beforeBlock.split('\n').length;
+      const insertIdx = Math.max(1, Math.min(lines.length, cursorInBlockLine + 1));
+      lines.splice(insertIdx, 0, ...snippetLines);
+      replaceActiveMermaidBlock(lines);
+      return;
+    }
+
+    // Outside a matching Mermaid block: auto-create a valid fenced block so preview renders WYSIWYG immediately
+    const header = getDiagramHeaderFromTemplate(diag);
+    let candidateBody = '';
+    if (diag.id === 'packet') {
+      if (/^Title$/i.test(tool.label) || /^---\s*\ntitle:/i.test(tool.snippet.trim()))
+        candidateBody = '---\ntitle: "Protocol Header"\n---\npacket\n0-15: "Header Field"';
+      else
+        candidateBody = 'packet\n' + adaptPacketSnippet(tool.snippet, 0);
+    } else if (diag.id === 'json') {
+      const cleanProp = tool.snippet.trim().replace(/,\s*$/, '');
+      candidateBody = 'json\n{\n  ' + cleanProp.replace(/\n/g, '\n  ') + '\n}';
+    } else {
+      candidateBody = header + '\n' + tool.snippet.replace(/\n$/, '');
+    }
+
+    const rendered = SZ.MermaidRenderer && typeof SZ.MermaidRenderer.renderMermaidToSvg === 'function'
+      ? SZ.MermaidRenderer.renderMermaidToSvg(candidateBody)
+      : '';
+
+    if (rendered && rendered.startsWith('<svg ')) {
+      insertMermaidTemplate('```mermaid\n' + candidateBody + '\n```');
+      return;
+    }
+
+    // The snippet alone is not a renderable diagram (e.g. a gitGraph branch or a class field):
+    // start from the full template and apply the tool inside it, so the click is never lost.
+    insertMermaidTemplate(diag.template);
+    const inserted = findMermaidBlockAtCursor();
+    if (inserted && SZ.MermaidRenderer && SZ.MermaidRenderer.detectDiagramType(inserted.bodyText) === diag.id)
+      insertMermaidTool(diag, tool);
   }
 
   // -----------------------------------------------------------------------
@@ -735,7 +965,7 @@
           const diag = SZ.MermaidCatalog.getDiagram(parts[0]);
           const tool = diag.tools && diag.tools[parseInt(parts[1], 10)];
           if (tool)
-            insertAtCursor(tool.snippet);
+            insertMermaidTool(diag, tool);
         }
         break;
     }
@@ -808,6 +1038,7 @@
     const pos = source.selectionStart;
     source.setRangeText(text, pos, source.selectionEnd, 'end');
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 
@@ -820,6 +1051,7 @@
     const trail = after.length > 0 && !after.startsWith('\n') ? '\n' : '\n';
     source.setRangeText(lead + blockText + trail, start, end, 'end');
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 
@@ -833,6 +1065,7 @@
       source.setRangeText(prefix, lineStart, lineStart, 'end');
       source.setSelectionRange(start + prefix.length, start + prefix.length);
       source.dispatchEvent(new Event('input'));
+      renderPreview();
       source.focus();
       return;
     }
@@ -848,6 +1081,7 @@
     }).join('\n');
     source.setRangeText(prefixed, lineStart, lineEnd, 'select');
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 
@@ -862,6 +1096,7 @@
     if (!selected)
       source.setSelectionRange(start + wrap.length, start + wrap.length + fallback.length);
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 
@@ -879,6 +1114,7 @@
       source.setSelectionRange(start + 1, start + 1 + text.length);
     }
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 
@@ -896,6 +1132,7 @@
       source.setSelectionRange(start + 2, start + 2 + alt.length);
     }
     source.dispatchEvent(new Event('input'));
+    renderPreview();
     source.focus();
   }
 

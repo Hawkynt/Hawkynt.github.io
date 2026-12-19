@@ -285,6 +285,42 @@ describe('Offline Mermaid SVG renderer — all 38 diagram types, styles & themes
     assert.ok(jsonSvg.startsWith('<svg ') && jsonSvg.includes('data-diagram-type="json"'));
   });
 
+  it('supports official Packet relative bits (+N), inline title, bitsPerRow, 1-bit labels, styling, and frontmatter+init (#271)', () => {
+    const relSrc = [
+      "%%{init: {'theme': 'dark'}}%%",
+      '---',
+      'title: "UDP / Flags Header"',
+      'config:',
+      '  packet:',
+      '    bitsPerRow: 16',
+      '---',
+      'packet-beta',
+      '+16: "Source Port"',
+      '+16: "Dest Port"',
+      '+1: "URG"',
+      '+1: "ACK"',
+      'style 0-15 fill:#fee2e2,stroke:#dc2626,color:#7f1d1d'
+    ].join('\n');
+    assert.equal(mermaid.detectDiagramType(relSrc), 'packet');
+    const svg = mermaid.renderMermaidToSvg(relSrc);
+    assert.ok(svg.startsWith('<svg ') && svg.includes('data-diagram-type="packet"'));
+    assert.ok(svg.includes('data-mermaid-theme="dark"'));
+    assert.ok(svg.includes('UDP / Flags Header'));
+    assert.ok(svg.includes('Source Port') && svg.includes('Dest Port'));
+    assert.ok(svg.includes('>URG<') && svg.includes('>ACK<'), '1-bit flags must render visible labels');
+    assert.ok(svg.includes('fill="#fee2e2"'), 'Packet field style must apply fill color');
+
+    const entities = mermaid.extractBlockEntities(relSrc);
+    assert.equal(entities.type, 'packet');
+    assert.deepEqual(entities.nodes, ['0-15', '16-31', '32', '33']);
+
+    // Inline title + shared frontmatter title on flowchart
+    const inlineTitleSvg = mermaid.renderMermaidToSvg('packet\ntitle Inline Packet Title\n0-7: "Type"\n8-15: "Code"');
+    assert.ok(inlineTitleSvg.includes('Inline Packet Title'));
+    const fmFlowSvg = mermaid.renderMermaidToSvg('---\ntitle: "Flow Title"\n---\nflowchart LR\n  A --> B');
+    assert.ok(fmFlowSvg.startsWith('<svg ') && fmFlowSvg.includes('Flow Title'));
+  });
+
   it('integrates with markdownToHtml and escapes XSS inside Mermaid labels', () => {
     const md = '```mermaid\nflowchart LR\n  A[<script>alert(1)</script>] --> B[Safe]\n```';
     const html = markdownToHtml(md, { flavor: 'gfm', mermaidRenderer: mermaid });
@@ -587,7 +623,126 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
     assert.equal(mmState.svgCount, 2);
     assert.equal(mmState.uniqueMarkerIds, mmState.allMarkerIdsCount, 'Every Mermaid SVG must use unique marker IDs');
 
-    // 6. Malformed Mermaid block degrades gracefully without breaking surrounding Markdown
+    // 6. WYSIWYG Packet & all-38 Mermaid tool insertion, auto-advancing bits, theming & title (#271)
+    const wysiwygState = await page.eval(() => {
+      const src = document.getElementById('source');
+      const mmSel = document.getElementById('rb-mermaid-diagram');
+      const themeSel = document.getElementById('rb-mm-theme');
+      document.getElementById('ribbon-tab-mermaid').click();
+
+      // Build a Packet diagram from scratch using ONLY Packet Tools (no template button, no wait!)
+      src.value = '';
+      src.setSelectionRange(0, 0);
+      src.dispatchEvent(new Event('input'));
+      mmSel.value = 'packet';
+      mmSel.dispatchEvent(new Event('change'));
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:packet:0"]').click(); // 16-bit -> 0-15
+      const firstClickSvg = !!document.querySelector('#preview svg[data-diagram-type="packet"]');
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:packet:0"]').click(); // 16-bit -> 16-31
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:packet:3"]').click(); // 1-bit -> 32
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:packet:4"]').click(); // Title
+      document.querySelector('#ribbon-mermaid button[data-action="mermaid-swatch-red"]').click(); // Style 0-15 red
+      themeSel.value = 'dark';
+      themeSel.dispatchEvent(new Event('change'));
+
+      const packetSvg = document.querySelector('#preview svg[data-diagram-type="packet"]');
+      const packetCheck = {
+        firstClickSvg,
+        source: src.value,
+        hasSvg: !!packetSvg,
+        hasErr: !!document.querySelector('#preview .mermaid-error'),
+        theme: packetSvg ? packetSvg.getAttribute('data-mermaid-theme') : '',
+        hasRed: !!(packetSvg && packetSvg.querySelector('[fill="#fee2e2"]')),
+        hasFlag: !!(packetSvg && packetSvg.textContent.includes('FLAG')),
+        hasTitle: !!(packetSvg && packetSvg.textContent.includes('Protocol Header')),
+        targets: [...document.getElementById('rb-mm-target').options].map(o => o.value)
+      };
+
+      // Verify frontmatter diagrams (packet, radar) + JSON survive theme, title, and tool buttons
+      const broken = [];
+      for (const id of ['packet', 'radar', 'json', 'zenuml']) {
+        src.value = '';
+        src.setSelectionRange(0, 0);
+        src.dispatchEvent(new Event('input'));
+        document.querySelector('#ribbon-mermaid button[data-mermaid-id="' + id + '"]').click();
+        document.querySelector('#mm-context-tools button').click();
+        themeSel.value = 'dark';
+        themeSel.dispatchEvent(new Event('change'));
+        document.querySelector('#ribbon-mermaid button[data-action="mermaid-block-title"]').click();
+        const svg = document.querySelector('#preview svg[data-diagram-type="' + id + '"]');
+        if (!svg || document.querySelector('#preview .mermaid-error') || !svg.textContent.includes('Diagram Title'))
+          broken.push(id);
+      }
+
+      // Verify inserting a Packet tool while cursor is inside a Flowchart block never nests fences
+      src.value = '';
+      src.setSelectionRange(0, 0);
+      src.dispatchEvent(new Event('input'));
+      document.querySelector('#ribbon-mermaid button[data-mermaid-id="flowchart"]').click();
+      mmSel.value = 'packet';
+      mmSel.dispatchEvent(new Event('change'));
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:packet:0"]').click();
+      const nonNested = {
+        flowCount: document.querySelectorAll('#preview svg[data-diagram-type="flowchart"]').length,
+        packetCount: document.querySelectorAll('#preview svg[data-diagram-type="packet"]').length,
+        errCount: document.querySelectorAll('#preview .mermaid-error').length
+      };
+
+      return { packetCheck, broken, nonNested };
+    });
+    assert.equal(wysiwygState.packetCheck.firstClickSvg, true, 'Clicking a Packet tool on empty doc must immediately render Packet SVG');
+    assert.equal(wysiwygState.packetCheck.hasSvg, true);
+    assert.equal(wysiwygState.packetCheck.hasErr, false);
+    assert.equal(wysiwygState.packetCheck.theme, 'dark');
+    assert.equal(wysiwygState.packetCheck.hasRed, true);
+    assert.equal(wysiwygState.packetCheck.hasFlag, true);
+    assert.equal(wysiwygState.packetCheck.hasTitle, true);
+    assert.deepEqual(wysiwygState.packetCheck.targets, ['0-15', '16-31', '32']);
+    assert.deepEqual(wysiwygState.broken, [], 'Packet, Radar, JSON, and ZenUML must survive tool + theme + title');
+    assert.deepEqual(wysiwygState.nonNested, { flowCount: 1, packetCount: 1, errCount: 0 });
+
+    // 7. Every tool of every diagram type, clicked on an empty document, keeps its own content
+    //    and renders; inline grammar expressions land before a rule's terminating ';' (#271)
+    const toolSweep = await page.eval(() => {
+      const src = document.getElementById('source');
+      const mmSel = document.getElementById('rb-mermaid-diagram');
+      const reset = () => {
+        src.value = '';
+        src.setSelectionRange(0, 0);
+        src.dispatchEvent(new Event('input'));
+      };
+      const lost = [];
+      let checked = 0;
+      for (const id of [...mmSel.options].map(o => o.value).filter(Boolean)) {
+        const diag = SZ.MermaidCatalog.getDiagram(id);
+        (diag.tools || []).forEach((tool, i) => {
+          reset();
+          mmSel.value = id;
+          mmSel.dispatchEvent(new Event('change'));
+          document.querySelector('#mm-context-tools button[data-action="mermaid-tool:' + id + ':' + i + '"]').click();
+          ++checked;
+          const svg = document.querySelector('#preview svg[data-diagram-type="' + id + '"]');
+          const key = tool.snippet.trim().split('\n').pop().replace(/^[\d+-]+:\s*/, '').replace(/,$/, '').trim();
+          if (!svg || document.querySelector('#preview .mermaid-error') || (!/^title$/i.test(tool.label) && !src.value.includes(key)))
+            lost.push(id + ':' + tool.label);
+        });
+      }
+
+      reset();
+      document.querySelector('#ribbon-mermaid button[data-mermaid-id="railroad"]').click();
+      mmSel.value = 'railroad';
+      mmSel.dispatchEvent(new Event('change'));
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:railroad:1"]').click();
+      const railroadLine = src.value.split('\n').filter(l => l.includes('choice(terminal("x")'))[0] || '';
+      const railroadSvg = document.querySelector('#preview svg[data-diagram-type="railroad"]');
+      return { checked, lost, railroadLine, railroadHasX: !!railroadSvg && [...railroadSvg.querySelectorAll('text')].some(t => t.textContent.trim() === 'x') };
+    });
+    assert.ok(toolSweep.checked > 150, 'Tool sweep must cover all diagram tools');
+    assert.deepEqual(toolSweep.lost, [], 'Tools whose snippet alone cannot render must apply inside the template');
+    assert.match(toolSweep.railroadLine, /choice\(terminal\("x"\), terminal\("y"\)\) ;$/);
+    assert.equal(toolSweep.railroadHasX, true);
+
+    // 8. Malformed Mermaid block degrades gracefully without breaking surrounding Markdown
     const badState = await page.eval(() => {
       const src = document.getElementById('source');
       src.value = '# Still Works\n\n```mermaid\nbroken syntax\n```\n\nParagraph after.';
