@@ -701,7 +701,48 @@ test('Markdown Editor E2E: flavor-aware ribbon and Mermaid tab in Chromium (#261
     assert.deepEqual(wysiwygState.broken, [], 'Packet, Radar, JSON, and ZenUML must survive tool + theme + title');
     assert.deepEqual(wysiwygState.nonNested, { flowCount: 1, packetCount: 1, errCount: 0 });
 
-    // 7. Malformed Mermaid block degrades gracefully without breaking surrounding Markdown
+    // 7. Every tool of every diagram type, clicked on an empty document, keeps its own content
+    //    and renders; inline grammar expressions land before a rule's terminating ';' (#271)
+    const toolSweep = await page.eval(() => {
+      const src = document.getElementById('source');
+      const mmSel = document.getElementById('rb-mermaid-diagram');
+      const reset = () => {
+        src.value = '';
+        src.setSelectionRange(0, 0);
+        src.dispatchEvent(new Event('input'));
+      };
+      const lost = [];
+      let checked = 0;
+      for (const id of [...mmSel.options].map(o => o.value).filter(Boolean)) {
+        const diag = SZ.MermaidCatalog.getDiagram(id);
+        (diag.tools || []).forEach((tool, i) => {
+          reset();
+          mmSel.value = id;
+          mmSel.dispatchEvent(new Event('change'));
+          document.querySelector('#mm-context-tools button[data-action="mermaid-tool:' + id + ':' + i + '"]').click();
+          ++checked;
+          const svg = document.querySelector('#preview svg[data-diagram-type="' + id + '"]');
+          const key = tool.snippet.trim().split('\n').pop().replace(/^[\d+-]+:\s*/, '').replace(/,$/, '').trim();
+          if (!svg || document.querySelector('#preview .mermaid-error') || (!/^title$/i.test(tool.label) && !src.value.includes(key)))
+            lost.push(id + ':' + tool.label);
+        });
+      }
+
+      reset();
+      document.querySelector('#ribbon-mermaid button[data-mermaid-id="railroad"]').click();
+      mmSel.value = 'railroad';
+      mmSel.dispatchEvent(new Event('change'));
+      document.querySelector('#mm-context-tools button[data-action="mermaid-tool:railroad:1"]').click();
+      const railroadLine = src.value.split('\n').filter(l => l.includes('choice(terminal("x")'))[0] || '';
+      const railroadSvg = document.querySelector('#preview svg[data-diagram-type="railroad"]');
+      return { checked, lost, railroadLine, railroadHasX: !!railroadSvg && [...railroadSvg.querySelectorAll('text')].some(t => t.textContent.trim() === 'x') };
+    });
+    assert.ok(toolSweep.checked > 150, 'Tool sweep must cover all diagram tools');
+    assert.deepEqual(toolSweep.lost, [], 'Tools whose snippet alone cannot render must apply inside the template');
+    assert.match(toolSweep.railroadLine, /choice\(terminal\("x"\), terminal\("y"\)\) ;$/);
+    assert.equal(toolSweep.railroadHasX, true);
+
+    // 8. Malformed Mermaid block degrades gracefully without breaking surrounding Markdown
     const badState = await page.eval(() => {
       const src = document.getElementById('source');
       src.value = '# Still Works\n\n```mermaid\nbroken syntax\n```\n\nParagraph after.';

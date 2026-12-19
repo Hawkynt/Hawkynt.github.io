@@ -691,9 +691,23 @@
       if (diag.id === 'json' && insertJsonSnippetIntoBlock(blk, tool.snippet))
         return;
 
-      // Inline expression snippets (no trailing newline, e.g. railroad combinators) insert at cursor
+      // Inline expression snippets (no trailing newline, e.g. railroad combinators) insert at the cursor;
+      // when the caret sits after a rule's terminating ';', the expression goes in front of it
       if (!tool.snippet.endsWith('\n')) {
-        insertAtCursor(tool.snippet);
+        const text = source.value || '';
+        const pos = source.selectionStart || 0;
+        const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+        let lineEnd = text.indexOf('\n', pos);
+        if (lineEnd === -1)
+          lineEnd = text.length;
+        const semi = /\s*;\s*$/.exec(text.slice(lineStart, lineEnd));
+        if (semi && source.selectionStart === source.selectionEnd && pos >= lineStart + semi.index) {
+          const at = lineStart + semi.index;
+          source.setSelectionRange(at, at);
+          insertAtCursor(' ' + tool.snippet.trim());
+        } else {
+          insertAtCursor(tool.snippet);
+        }
         return;
       }
 
@@ -732,9 +746,15 @@
 
     if (rendered && rendered.startsWith('<svg ')) {
       insertMermaidTemplate('```mermaid\n' + candidateBody + '\n```');
-    } else {
-      insertMermaidTemplate(diag.template);
+      return;
     }
+
+    // The snippet alone is not a renderable diagram (e.g. a gitGraph branch or a class field):
+    // start from the full template and apply the tool inside it, so the click is never lost.
+    insertMermaidTemplate(diag.template);
+    const inserted = findMermaidBlockAtCursor();
+    if (inserted && SZ.MermaidRenderer && SZ.MermaidRenderer.detectDiagramType(inserted.bodyText) === diag.id)
+      insertMermaidTool(diag, tool);
   }
 
   // -----------------------------------------------------------------------
