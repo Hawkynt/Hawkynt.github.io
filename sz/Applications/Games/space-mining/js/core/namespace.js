@@ -6,10 +6,14 @@
   const SZ = window.SZ || (window.SZ = {});
   const NS = SZ.SpaceMining || (SZ.SpaceMining = {});
 
-  /* state and dom are owned by their own modules, not pre-created here */
-  const MODULES = ['constants', 'data', 'world', 'economy', 'mining', 'ship', 'powerups',
-    'hints', 'flow', 'os', 'background', 'entities', 'hud', 'overlays', 'scene',
-    'input', 'highscores', 'menu', 'app'];
+  const MODULES = ['constants', 'rng', 'ores', 'ships', 'treeData', 'goals', 'colonyData', 'fleetData', 'eventData', 'opsData', 'weaponData', 'syndicateData', 'ops', 'tiers', 'skill', 'budget', 'pacing', 'combat', 'fuel', 'escort', 'syndicate', 'rules',
+    'economy', 'supply', 'colony', 'trade', 'production', 'outbreak', 'calendar', 'cosmeticData', 'cosmetics', 'save', 'saveFile', 'audio', 'music',
+    'grid', 'fx', 'camera', 'ship', 'asteroids', 'mining', 'hazards', 'pirates', 'drones', 'formations', 'orders', 'base',
+    'supplies', 'turrets', 'hardpoints', 'freighters', 'units', 'abilities', 'aiBase', 'allies', 'enemies', 'waves', 'life', 'refuel', 'events', 'operation', 'command', 'resume', 'trip', 'cinematics', 'sim',
+    'artKit', 'shipArt', 'rockArt', 'propArt', 'stationArt', 'backdropArt', 'colonyArt', 'fleetArt', 'view', 'backdrop',
+    'world', 'baseRender', 'fleetRender', 'fxRender', 'weaponRender', 'escortRender', 'abilityRender', 'opHud', 'hud', 'cineRender', 'kit', 'widgets', 'screens', 'statusBar', 'touch',
+    'title', 'station', 'shipyard', 'hangar', 'colonies', 'supplyUi', 'saveUi', 'map', 'tree', 'help', 'pause', 'results', 'commandHud', 'buildMenu', 'selPanel',
+    'frame', 'commandInput', 'input', 'app'];
   for (let i = 0; i < MODULES.length; ++i)
     NS[MODULES[i]] = NS[MODULES[i]] || {};
 })();

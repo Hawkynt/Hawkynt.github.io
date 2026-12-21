@@ -112,6 +112,7 @@
         } else {
           G.gameState = 'levelComplete';
           G.levelCompleteTimer = 1500;
+          NS.meta.deed('waves', 1);
           G.sweep = 0.6;
           particles.confetti(GAME_W / 2, GAME_H / 2, 30);
         }
@@ -148,6 +149,7 @@
         G.gameState = 'gameover';
         G.menuCursor = 0;
         playSfx('lose');
+        NS.autosave.clear();
         endRun();
         if (G.gameMode === 'classic' || G.gameMode === 'survival' || G.gameMode === 'bossRush')
           checkHighScore();

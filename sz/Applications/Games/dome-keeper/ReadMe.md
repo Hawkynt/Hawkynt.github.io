@@ -1,6 +1,6 @@
 # Product Requirements Document
 
-## Dome Keeper for SynthelicZ Desktop
+## Deepdome for SynthelicZ Desktop (formerly "Dome Keeper"; app id `dome-keeper` unchanged)
 
 **Document Status:** v1.3 (arsenal update: Tools branch, bombs, secret chests and artifacts, skill combat, stronger monsters, fading HUD)
 **Product Type:** Single-player desktop action/strategy game
@@ -14,7 +14,7 @@
 
 ## 1. Product Overview
 
-**Dome Keeper** is a hybrid mine-and-defend game where the player alternates between two tightly linked activities:
+**Deepdome** is a hybrid mine-and-defend game where the player alternates between two tightly linked activities:
 
 1. **Surface defense:** protect a dome from timed enemy attack waves.
 2. **Underground mining:** excavate a destructible mine, collect resources, and return them to the dome to purchase upgrades.
@@ -233,6 +233,7 @@ The player must immediately understand:
 ### Tutorial and Persistence
 - [x] As a player, I can see a 9-page help on first launch explaining the controls, day and night, seasons and weather, monsters, upgrades, drones, relocation, gadgets and tools so that I understand the game loop quickly
 - [x] As a player, I can press H to toggle the tutorial overlay at any time so that I can review instructions
+- [x] As a first-time player, I see the title first; How to Play opens once the landing scene is over and holds the day until I close it, and never again after that
 - [x] As a player, I can have my tutorial completion and high scores (top 5) persisted via localStorage so that my progress is remembered
 
 ### UI and Integration
@@ -1089,6 +1090,7 @@ Readable pixel-art or stylized 2D rendering with bright effects over a dark sci-
 **Start-up**
 
 * `js/app.js` -- Game loop, menu actions, OS integration and start-up
+* `js/logo-art.js` -- The Deepdome logo painted on the title canvas in its own lettering: Bungee (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded
 
 ### Shared Libraries
 
@@ -1399,6 +1401,21 @@ These decisions have been resolved and implemented:
 * OS integration: window title updates, WM_SIZE/WM_THEMECHANGED handling
 
 ---
+
+## 🏆 Goals, Daily Run and story
+
+Through the shared `SZ.GameGoals` and `SZ.GameStory` (wired in `js/systems/meta.js`, saved under `sz-goals-dome-keeper` and `sz-story-dome-keeper`, so the run save is untouched):
+
+- [x] As a player, I earn 25 achievements from my lifetime statistics (monsters, nights, best nights in one dig, tiles mined, relocations, the furthest site, upgrades, secret chests, digs, Daily Runs, the streak, quests, festivals, best score), each paying iron
+- [x] As a player, I get three daily quests and a day streak; quest and achievement iron goes into the running dig or is banked for the next one
+- [x] As a player, I collect festival tokens during the six real-date festivals; each track pays iron and a festival dome skin
+- [x] As a player, I can unlock and equip 13 dome skins that recolour the glass and its rim
+- [x] As a player, I can play the Daily Run: the same first site and twist (Swarm Nights, Thin Glass, Rich Veins, Lean Rock) for everyone each day, my most nights kept
+- [x] As a player, I meet Keeper Ada, her drone PIP and the Swarm Mother in story scenes at the landing, the first night, every new biome, the first time the glass cracks and the first fall, and can watch them again under Goals > Story (Game > Goals and Daily Run)
+
+## 🎵 Soundtrack
+
+The soundtrack comes from the shared `SZ.GameMusic` engine: a theme per biome (a dusty funk on the rocky badlands, a hot electro drive over the dunes, glassy trance on the frozen shelf, a humid synthwave in the alien jungle, a dubstep grind in the ashen caldera, an epic swell over the crystal fields) and a menu theme. Each theme is arranged by the shared engine into an endless song (intro, groove, build-up, drop, breakdown, every pass a little different); every site plays a song of its own made from its biome's theme. Digging by day stays calm, dusk lifts it, and a night attack or a cracking dome pushes it into the drop. The theme logic lives in `js/core/music.js`; Game > Music On/Off switches it (shared by every game).
 
 ## 20. SEO / Metadata Requirements
 

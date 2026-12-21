@@ -17,6 +17,8 @@
 
 > The »SynthelicZ« website — a collection of educational software projects, cryptographic tools and historical development archives, live at [hawkynt.github.io](https://hawkynt.github.io), built to run on anything from Lynx and IE5 to current browsers.
 
+![Hawkynt.github.io](docs/hero.svg)
+
 ## 🧭 Vision
 
 »SynthelicZ« is a collection of educational software projects — cryptography, algorithms and

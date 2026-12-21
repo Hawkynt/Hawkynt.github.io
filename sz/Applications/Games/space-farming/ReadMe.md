@@ -1,4 +1,4 @@
-# Space Farming
+# Orbit Acres (formerly "Space Farming"; app id `space-farming` unchanged)
 
 Casual pixel-art farm simulation on an alien planet for the SynthelicZ Desktop. Grow crops through their growth stages and favourite seasons, raise space critters, research a five-branch tech tree, fill trader orders, keep pests and storms away, and turn produce into credits.
 
@@ -63,6 +63,7 @@ Plain browser scripts without a build step. Every file is an IIFE that adds its 
 - `js/ui/screens.js` — building inspector, pause, Season Over and title screens.
 - `js/ui/input.js` — keyboard, pointer, touch and wheel input.
 - `js/app.js` — the game loop with the frame-time monitor, menu actions, window messages and start-up.
+- `js/logo-art.js` — The Orbit Acres logo painted on the title canvas in its own lettering: Fredoka (SIL Open Font License, `fonts/` with `OFL.txt`); the plain headline shows until the font has loaded.
 
 The page also uses the shared desktop libraries `../../shared/menu.js`, `dialog.js`, `game-effects.js`, `game-autopause.js` and `game-audio.js`.
 
@@ -165,7 +166,7 @@ The page also uses the shared desktop libraries `../../shared/menu.js`, `dialog.
 - [x] As a player, I can see a ghost of the selected crop or building and the building's range under the cursor
 
 ### Game Management
-- [x] As a player, I can read an illustrated How to play guide (H) on first launch and anytime
+- [x] As a player, I can read an illustrated How to play guide (H) anytime; on my first visit it opens on the farm once the arrival scene is over, never over the title
 - [x] As a player, I can continue my autosaved farm from the title screen, with a confirmation before a new farm replaces it
 - [x] As a player, I can pause with Escape and the game pauses itself when its window is hidden
 - [x] As a player, I get a warning when my credits no longer buy the cheapest seed and nothing is left to sell
@@ -227,6 +228,28 @@ All buildings can be upgraded from L1 to L6 (5 upgrades). Each upgrade costs 50%
 | Auto-Collector | 8s interval, range 1 | 1s interval, range 6 |
 | Grow Lamp | +15% night growth, range 1 | +40% night growth, range 6 |
 | Pest Zapper | Range 2 | Range 7 |
+
+## 🌾 Farm modes
+
+Chosen on the title (`js/core/modes.js`, the mode is kept in the farm's save):
+
+- [x] As a player, I can start a Classic farm that ends when it can no longer earn anything
+- [x] As a player, I can start a Relaxed farm with triple starting credits that never ends
+- [x] As a player, I can play Harvest Rush: earn 5,000 credits within 14 days, with the progress in the window title and a toast every new day, won or lost on the results panel
+- [x] As a player, I can play the Daily Farm: the same seeded field for everyone today, seven days, my most credits earned kept as today's best
+
+## 🏆 Goals and story
+
+Through the shared `SZ.GameGoals` and `SZ.GameStory` (wired in `js/core/meta.js`, saved under `sz-goals-space-farming` and `sz-story-space-farming`):
+
+- [x] As a player, I earn 16 achievements (harvests, animal products, days, expansions, research, credits earned, the streak, quests, festivals), each paying credits
+- [x] As a player, I get three daily quests, a day streak and real-date festival tracks (separate from the farm's own seasons), paying credits and festival fence paints
+- [x] As a player, I can unlock and apply 12 fence paints to the fence around my field
+- [x] As a player, I follow the settler Juno, Dr. Reyes, the farm robot SPUD and Baron Krell: an arrival scene and scenes at the first harvest, the first expansion, the first storm, week four and the first million credits; the farm holds while they talk, and every scene can be watched again under Game > Goals and Story
+
+## 🎵 Soundtrack
+
+The soundtrack comes from the shared `SZ.GameMusic` engine: the farm's weeks take turns with four themes (a sunny funk, a warm synthwave, an easy house groove and a bright chiptune) and every week of the farm plays a song of its own made from its theme; the title has a calm menu theme. Each song is arranged by the shared engine into an endless one (intro, groove, build-up, drop, breakdown, every pass a little different). Nights quieten it, rain and snow keep it soft, dust storms and thunderstorms raise the intensity: layers come in and the music pushes into the drop. The theme logic lives in `js/core/music.js`; Game > Music On/Off switches it (shared by every game).
 
 ## SEO Keywords
 

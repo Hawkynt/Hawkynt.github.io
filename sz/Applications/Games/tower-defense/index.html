@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Tower Defense — pixel-art campaign of 24 maps in six regions. Build sixteen tower families that branch into two specializations, research permanent upgrades, hold maps whose waves never stop, win relics from bosses and call in airstrikes against waves of monsters and seven bosses in the SynthelicZ Desktop.">
+<meta name="description" content="Bannerhold — pixel-art tower defense: campaign of 24 maps in six regions. Build sixteen tower families that branch into two specializations, research permanent upgrades, hold maps whose waves never stop, win relics from bosses and call in airstrikes against waves of monsters and seven bosses in the SynthelicZ Desktop.">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Tower Defense -- &raquo;SynthelicZ&laquo; Desktop">
+<meta property="og:title" content="Bannerhold -- &raquo;SynthelicZ&laquo; Desktop">
 <meta property="og:description" content="Pixel-art tower defense: 24 campaign maps in six regions with endless waves, sixteen tower families with two specializations each, a research tree, active abilities, over twenty monster types and seven bosses.">
 <meta property="og:url" content="https://hawkynt.github.io/sz/Applications/Games/tower-defense/index.html">
 <link rel="canonical" href="index.html">
@@ -14,7 +14,7 @@
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Tower Defense",
+  "name": "Bannerhold",
   "url": "https://hawkynt.github.io/sz/Applications/Games/tower-defense/index.html",
   "description": "Pixel-art tower defense with a 24-map campaign in six regions, sixteen tower families with tier IV specializations and tier V mastery, targeting modes, endless waves on every map, boss relics, game speeds up to 20x, a persistent research tree, active abilities, over twenty monster types and seven bosses.",
   "applicationCategory": "GameApplication",
@@ -22,14 +22,14 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<title>Tower Defense</title>
-<script src="../../sz-app-bootstrap.js?v=91ca7024"></script>
+<title>Bannerhold</title>
+<script src="../../sz-app-bootstrap.js?v=c7f4db17"></script>
 <link rel="stylesheet" href="../../shared/menu.css?v=705a98bf">
 <link rel="stylesheet" href="../../shared/dialog.css?v=e0232036">
 <link rel="stylesheet" href="styles.css?v=7f6b68ba">
 </head>
 <body>
-<noscript><p>Tower Defense — place towers to stop waves of enemies. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
+<noscript><p>Bannerhold — place towers to stop waves of enemies. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
 
 <!-- Menu Bar -->
 <div class="menu-bar" id="menuBar">
@@ -37,11 +37,13 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="new">New Game<span class="shortcut">F2</span></div>
       <div class="menu-entry" data-action="pause">Pause<span class="shortcut">Esc</span></div>
+      <div class="menu-entry" data-action="music">Music On/Off</div>
       <div class="menu-entry" data-action="auto-wave">Auto-Wave Mode<span class="shortcut">A</span></div>
       <div class="menu-separator"></div>
       <div class="menu-entry" data-action="campaign">Campaign...<span class="shortcut">C</span></div>
       <div class="menu-entry" data-action="research">Research...</div>
       <div class="menu-entry" data-action="relics">Relics...<span class="shortcut">K</span></div>
+      <div class="menu-entry" data-action="goals">Goals and Daily Siege...</div>
       <div class="menu-separator"></div>
       <div class="menu-entry" data-action="high-scores">High Scores...</div>
       <div class="menu-separator"></div>
@@ -52,7 +54,7 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="howto">How to Play<span class="shortcut">H</span></div>
       <div class="menu-entry" data-action="controls">Controls...</div>
-      <div class="menu-entry" data-action="about">About Tower Defense</div>
+      <div class="menu-entry" data-action="about">About Bannerhold</div>
     </div>
   </div>
 </div>
@@ -148,9 +150,9 @@
 <!-- About Dialog -->
 <div class="dialog-overlay" id="dlg-about">
   <div class="dialog">
-    <div class="dialog-title">About Tower Defense</div>
+    <div class="dialog-title">About Bannerhold</div>
     <div class="dialog-body">
-      <strong>Tower Defense</strong><br><br>
+      <strong>Bannerhold</strong><br><br>
       Hold a campaign of twenty-four maps across meadows, swamps, desert, crystal caverns, tundra and volcanic wastes.
       Build sixteen tower families, upgrade them through three tiers, pick one of two
       specializations and master it. Earn research to unlock towers, drill them and
@@ -167,7 +169,7 @@
 </div>
 
 <div id="seo-content" style="position:absolute;left:-9999px;overflow:hidden;width:1px;height:1px">
-<h1>Tower Defense - Free Pixel-Art Tower Defense Browser Game</h1>
+<h1>Bannerhold - Free Pixel-Art Tower Defense Browser Game</h1>
 <p>Defend a campaign of twenty-four maps in six regions with sixteen tower families, tier IV specializations and tier V mastery, a persistent research tree and active abilities in this free HTML5 tower defense game.</p>
 <h2>Features</h2>
 <ul>
@@ -189,13 +191,16 @@
 <script src="../../shared/menu.js?v=70dc8e82"></script>
 <script src="../../shared/dialog.js?v=5f2ff829"></script>
 <script src="../../shared/game-autopause.js?v=71500526"></script>
-<script src="../../shared/game-audio.js?v=131d923f"></script>
+<script src="../../shared/game-audio.js?v=661cd9eb"></script>
+<script src="../../shared/game-music.js?v=6eea6eea"></script>
 <script src="js/core/constants.js?v=9e1765f3"></script>
 <script src="js/core/state.js?v=08e59483"></script>
 <script src="js/data/tower-types.js?v=4dcd7d62"></script>
 <script src="js/data/enemy-types.js?v=437111f6"></script>
 <script src="js/data/maps.js?v=af6c68bf"></script>
-<script src="js/core/env.js?v=6aad214b"></script>
+<script src="js/data/story.js?v=67ba9b59"></script>
+<script src="js/core/env.js?v=cbeeac81"></script>
+<script src="js/core/music.js?v=ffcf02f6"></script>
 <script src="js/ui/pixel-art.js?v=25b86b61"></script>
 <script src="js/render/art-kit.js?v=69e91af5"></script>
 <script src="js/render/layout.js?v=e6b46dea"></script>
@@ -203,39 +208,43 @@
 <script src="js/ui/widgets.js?v=0c8ee5b3"></script>
 <script src="js/render/effects.js?v=04daec35"></script>
 <script src="js/world/research.js?v=71414584"></script>
-<script src="js/world/boss-rewards.js?v=75b35534"></script>
+<script src="js/world/boss-rewards.js?v=918f3ee0"></script>
 <script src="js/world/abilities.js?v=54101da2"></script>
-<script src="js/core/progress.js?v=ba083687"></script>
+<script src="js/core/progress.js?v=014031e5"></script>
+<script src="js/core/goals.js?v=9c668fbe"></script>
+<script src="js/world/deeds.js?v=9d8d87bc"></script>
 <script src="js/render/terrain.js?v=63933147"></script>
-<script src="js/render/tower-art.js?v=5514b38d"></script>
+<script src="js/render/tower-art.js?v=dafeadae"></script>
 <script src="js/render/enemy-art.js?v=1519a77c"></script>
-<script src="js/world/paths.js?v=702791de"></script>
-<script src="js/world/towers.js?v=b5beac5b"></script>
-<script src="js/world/waves.js?v=d4100685"></script>
+<script src="js/world/paths.js?v=1ad7eff6"></script>
+<script src="js/world/towers.js?v=226bc0cd"></script>
+<script src="js/world/waves.js?v=05c83006"></script>
 <script src="js/world/combat.js?v=66d23d5f"></script>
-<script src="js/world/tower-attacks.js?v=2b1e5e6c"></script>
+<script src="js/world/tower-attacks.js?v=83ffef3b"></script>
 <script src="js/world/projectiles.js?v=fcd475bf"></script>
-<script src="js/world/enemies.js?v=bef30f7c"></script>
+<script src="js/world/enemies.js?v=c7633e39"></script>
 <script src="js/world/simulation.js?v=03e9b0df"></script>
-<script src="js/world/savegame.js?v=aaac5a95"></script>
+<script src="js/world/savegame.js?v=99ab300a"></script>
 <script src="js/render/battlefield.js?v=053d5d62"></script>
 <script src="js/render/weather.js?v=956ed70e"></script>
 <script src="js/ui/research-screen.js?v=2217ea19"></script>
 <script src="js/ui/ability-bar.js?v=2076614b"></script>
 <script src="js/ui/relics-panel.js?v=2c9d3b00"></script>
-<script src="js/ui/cinematics.js?v=00f48504"></script>
+<script src="js/ui/goals-panel.js?v=2541f9e8"></script>
+<script src="js/ui/cinematics.js?v=4b592318"></script>
 <script src="js/ui/hud.js?v=910030e8"></script>
 <script src="js/ui/build-bar.js?v=cb128ebf"></script>
 <script src="js/ui/inspector.js?v=518af706"></script>
 <script src="js/ui/map-overlays.js?v=129561c6"></script>
-<script src="js/ui/screens.js?v=af78fb24"></script>
-<script src="js/ui/map-select.js?v=5c90bf4c"></script>
+<script src="js/ui/screens.js?v=1e03abba"></script>
+<script src="js/ui/map-select.js?v=17bee19b"></script>
 <script src="js/ui/help.js?v=b112cf09"></script>
-<script src="js/app/frame.js?v=55f6ca42"></script>
-<script src="js/app/loop.js?v=2bd61b11"></script>
-<script src="js/app/actions.js?v=3874f48f"></script>
-<script src="js/app/input.js?v=3abc1e8d"></script>
-<script src="js/app/menu.js?v=2782911c"></script>
+<script src="js/app/frame.js?v=a46660c2"></script>
+<script src="js/app/loop.js?v=6e0cf3a9"></script>
+<script src="js/app/actions.js?v=36977891"></script>
+<script src="js/app/input.js?v=d735f1a0"></script>
+<script src="js/app/menu.js?v=c6c9667e"></script>
+<script src="js/logo-art.js?v=2ed783d8"></script>
 <script src="js/app/main.js?v=2d478ad8"></script>
 </body>
 </html>

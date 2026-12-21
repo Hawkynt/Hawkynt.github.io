@@ -33,6 +33,7 @@
     lastTimestamp = timestamp;
     G.frameDt = dt;
     ++G.hudFrame;
+    NS.meta.guideTick();
 
     // Always update animations (even on title/pause/game-over for visual polish)
     G.animTime += G.state !== STATE_PLAYING ? dt : 0;
@@ -42,6 +43,7 @@
     if (G.state === STATE_MINIGAME)
       updateMinigame(dt);
     updateTooltipHover(dt);
+    NS.music.update(dt);
 
     particles.update();
     screenShake.update(dt * 1000);
@@ -91,6 +93,12 @@
           }
         });
         break;
+      case 'goals':
+        NS.meta.open();
+        break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
+        break;
       case 'controls':
         SZ.Dialog.show('controlsBackdrop');
         break;
@@ -118,8 +126,8 @@
 
   function updateWindowTitle() {
     const title = G.state === STATE_GAME_OVER
-      ? `Dome Keeper -- Game Over -- Wave ${G.waveNumber}`
-      : `Dome Keeper -- Day ${G.world.day} -- Score ${G.score}`;
+      ? `Deepdome -- Game Over -- Wave ${G.waveNumber}`
+      : `Deepdome -- Day ${G.world.day} -- Score ${G.score}`;
     document.title = title;
     if (User32?.SetWindowText)
       User32.SetWindowText(title);
@@ -162,12 +170,6 @@
   try { G.tutorialSeen = localStorage.getItem(STORAGE_TUTORIAL) === '1'; } catch (_) { G.tutorialSeen = false; }
   updateWindowTitle();
 
-  if (!G.tutorialSeen) {
-    G.showTutorial = true;
-    G.tutorialPage = 0;
-    G.tutorialSeen = true;
-    try { localStorage.setItem(STORAGE_TUTORIAL, '1'); } catch (_) {}
-  }
 
   lastTimestamp = 0;
   animFrameId = requestAnimationFrame(gameLoop);

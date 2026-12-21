@@ -79,6 +79,13 @@
         if (G.state === 'play') flow.pauseGame();
         flow.openHelp(G.state === 'pause' ? 'pause' : 'title');
         break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
+        break;
+      case 'goals':
+        if (G.state === 'play') flow.pauseGame();
+        NS.meta.open();
+        break;
       case 'controls':
         if (G.state === 'play') flow.pauseGame();
         SZ.Dialog.show('controlsBackdrop');

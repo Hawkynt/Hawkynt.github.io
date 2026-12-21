@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Dome Keeper — mine by day, craft bombs, crack secret chests for artifacts and defend your dome from ever stronger alien swarms at night in the SynthelicZ Desktop.">
+<meta name="description" content="Deepdome — mine by day, craft bombs, crack secret chests for artifacts and defend your dome from ever stronger alien swarms at night in the SynthelicZ Desktop.">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Dome Keeper -- &raquo;SynthelicZ&laquo; Desktop">
+<meta property="og:title" content="Deepdome -- &raquo;SynthelicZ&laquo; Desktop">
 <meta property="og:description" content="Hybrid mine-and-defend game. Mine 16 rock strata by day, defend the dome at night through seasons and storms, build drones and relocate to new biomes.">
 <meta property="og:url" content="https://hawkynt.github.io/sz/Applications/Games/dome-keeper/index.html">
 <link rel="canonical" href="index.html">
@@ -14,7 +14,7 @@
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Dome Keeper",
+  "name": "Deepdome",
   "url": "https://hawkynt.github.io/sz/Applications/Games/dome-keeper/index.html",
   "description": "Hybrid mine-and-defend game with day and night, seasons, weather, biomes, drones, bombs, secret chests with artifacts, skill-based combat, an upgrade tree and relocation between landing sites.",
   "applicationCategory": "GameApplication",
@@ -22,14 +22,14 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<title>Dome Keeper</title>
-<script src="../../sz-app-bootstrap.js?v=91ca7024"></script>
+<title>Deepdome</title>
+<script src="../../sz-app-bootstrap.js?v=c7f4db17"></script>
 <link rel="stylesheet" href="../../shared/menu.css?v=705a98bf">
 <link rel="stylesheet" href="../../shared/dialog.css?v=e0232036">
 <link rel="stylesheet" href="styles.css?v=86ea6826">
 </head>
 <body>
-<noscript><p>Dome Keeper — defend your dome from alien waves while mining resources underground. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
+<noscript><p>Deepdome — defend your dome from alien waves while mining resources underground. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
 
 <!-- Menu Bar -->
 <div class="menu-bar" id="menuBar">
@@ -37,6 +37,8 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="new">New Game<span class="shortcut">F2</span></div>
       <div class="menu-entry" data-action="pause">Pause<span class="shortcut">Esc</span></div>
+      <div class="menu-entry" data-action="music">Music On/Off</div>
+      <div class="menu-entry" data-action="goals">Goals and Daily Run...</div>
       <div class="menu-separator"></div>
       <div class="menu-entry" data-action="high-scores">High Scores...</div>
       <div class="menu-separator"></div>
@@ -47,7 +49,7 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="tutorial">How to Play...<span class="shortcut">H</span></div>
       <div class="menu-entry" data-action="controls">Controls...</div>
-      <div class="menu-entry" data-action="about">About Dome Keeper</div>
+      <div class="menu-entry" data-action="about">About Deepdome</div>
     </div>
   </div>
 </div>
@@ -119,9 +121,9 @@
 <!-- About Dialog -->
 <div class="dialog-overlay" id="dlg-about">
   <div class="dialog">
-    <div class="dialog-title">About Dome Keeper</div>
+    <div class="dialog-title">About Deepdome</div>
     <div class="dialog-body">
-      <strong>Dome Keeper</strong><br><br>
+      <strong>Deepdome</strong><br><br>
       Hybrid mine-and-defend game. Mine sixteen rock strata by day and defend your dome from
       alien swarms at night, through moon phases, seasons and storms. Grow one upgrade tree with
       Dome, Mining, Movement, Weapon, Drone and Tools branches, craft bombs, crack the three secret
@@ -151,8 +153,8 @@
 </div>
 
 <div id="seo-content" style="position:absolute;left:-9999px;overflow:hidden;width:1px;height:1px">
-<h1>Dome Keeper - Free Online Mine-and-Defend Strategy Game</h1>
-<p>Play Dome Keeper free in your browser -- mine by day, defend your dome from alien swarms at night, and relocate to new biomes. Upgrade weapons, dome armor, mining gear and drones in this hybrid action-strategy game.</p>
+<h1>Deepdome - Free Online Mine-and-Defend Strategy Game</h1>
+<p>Play Deepdome free in your browser -- mine by day, defend your dome from alien swarms at night, and relocate to new biomes. Upgrade weapons, dome armor, mining gear and drones in this hybrid action-strategy game.</p>
 <h2>Features</h2>
 <ul>
 <li>Dual-scene gameplay: surface dome defense and underground resource mining</li>
@@ -180,7 +182,10 @@
 <script src="../../shared/dialog.js?v=5f2ff829"></script>
 <script src="../../shared/game-effects.js?v=c42c41e9"></script>
 <script src="../../shared/game-autopause.js?v=71500526"></script>
-<script src="../../shared/game-audio.js?v=131d923f"></script>
+<script src="../../shared/game-audio.js?v=661cd9eb"></script>
+<script src="../../shared/game-music.js?v=6eea6eea"></script>
+<script src="../../shared/game-goals.js?v=f9b09d07"></script>
+<script src="../../shared/game-story.js?v=c3591971"></script>
 <script src="js/core/namespace.js?v=e2f43af2"></script>
 <script src="js/core/constants.js?v=1581fcf9"></script>
 <script src="js/core/util.js?v=a304e287"></script>
@@ -191,25 +196,26 @@
 <script src="js/ui/panels.js?v=19254d9e"></script>
 <script src="js/render/hud-fade.js?v=e6865b98"></script>
 <script src="js/core/rules.js?v=852f8ede"></script>
+<script src="js/core/music.js?v=29eee683"></script>
 <script src="js/data/upgrade-tree.js?v=5760f154"></script>
-<script src="js/systems/upgrades.js?v=78f58160"></script>
+<script src="js/systems/upgrades.js?v=e0aca5f9"></script>
 <script src="js/core/game-state.js?v=8c8528cf"></script>
 <script src="js/core/persistence.js?v=6da17c84"></script>
 <script src="js/world/mine-gen.js?v=944202ee"></script>
-<script src="js/core/run.js?v=0ca6fa25"></script>
+<script src="js/core/run.js?v=94d93040"></script>
 <script src="js/systems/animation.js?v=feed6a55"></script>
 <script src="js/world/pathfinding.js?v=a5142b30"></script>
 <script src="js/world/time.js?v=b971a339"></script>
 <script src="js/world/weather.js?v=0008e421"></script>
 <script src="js/render/weather.js?v=ca8935f6"></script>
-<script src="js/systems/relocation.js?v=2dbd8f80"></script>
+<script src="js/systems/relocation.js?v=f006dad9"></script>
 <script src="js/render/cinematic.js?v=b9c35cdf"></script>
-<script src="js/systems/waves.js?v=c1686191"></script>
+<script src="js/systems/waves.js?v=fd6c3ed4"></script>
 <script src="js/systems/weapon.js?v=ffeea2cc"></script>
-<script src="js/systems/mining.js?v=57f253a6"></script>
+<script src="js/systems/mining.js?v=02d24df4"></script>
 <script src="js/systems/bombs.js?v=556e207b"></script>
 <script src="js/systems/cargo.js?v=385b8b74"></script>
-<script src="js/systems/chests.js?v=0cd9fae4"></script>
+<script src="js/systems/chests.js?v=74609f35"></script>
 <script src="js/render/chests.js?v=48646c67"></script>
 <script src="js/systems/artifacts.js?v=50a2c5d7"></script>
 <script src="js/ui/upgrade-tree.js?v=a3437158"></script>
@@ -220,17 +226,19 @@
 <script src="js/world/biomes.js?v=3f2e29e4"></script>
 <script src="js/render/surface-art.js?v=9335e9a0"></script>
 <script src="js/render/enemies.js?v=fe7eefef"></script>
-<script src="js/render/dome.js?v=ccfe75ff"></script>
+<script src="js/render/dome.js?v=61d73aec"></script>
 <script src="js/render/underground.js?v=96700670"></script>
 <script src="js/render/mine-hud.js?v=d8850c80"></script>
 <script src="js/render/gadgets.js?v=aa5ae7c3"></script>
 <script src="js/render/bombs.js?v=be4bff4e"></script>
 <script src="js/ui/craft-dialog.js?v=1a7e88e6"></script>
 <script src="js/render/combat.js?v=932692c1"></script>
-<script src="js/render/hud.js?v=9c1792dc"></script>
+<script src="js/render/hud.js?v=bafcdc22"></script>
 <script src="js/render/scene.js?v=ae6b4bc6"></script>
 <script src="js/ui/tooltip.js?v=d250d336"></script>
 <script src="js/ui/input.js?v=f5e6c7ae"></script>
-<script src="js/app.js?v=f7408427"></script>
+<script src="js/systems/meta.js?v=7f78c580"></script>
+<script src="js/logo-art.js?v=ed9f50e1"></script>
+<script src="js/app.js?v=ecd32978"></script>
 </body>
 </html>

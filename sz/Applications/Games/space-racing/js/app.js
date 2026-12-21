@@ -56,7 +56,7 @@
     } else if (G.state === STATE_STANDINGS) {
       G.standingsTime += dt;
     }
-    if (G.state === STATE_PAUSED || G.state === STATE_TREE || isMenuState(G.state)) return;
+    if (G.state === STATE_PAUSED || G.state === STATE_TREE || isMenuState(G.state) || G.hold) return;
 
     updateRaceStart(dt);
     updateShip(dt);
@@ -69,6 +69,7 @@
     updateItems(dt);
     emitThrustParticles(dt);
     updateRace(dt);
+    NS.replay.update(dt);
     updateRaceAudio(dt);
     updateCamera(dt);
     updateSpeedLines(dt);
@@ -121,6 +122,20 @@
     drawMissiles();
     drawTrails();
 
+    // The ghost of the best run on this track
+    const gp = NS.replay.ghostPose();
+    if (gp) {
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      drawShip(gp.x, gp.y, gp.angle, '#bfe8ff', '#5aa0d8', '#bfe8ff', getPlayerShipDef().shape, false, false, 0, false);
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = '#bfe8ff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BEST', gp.x, gp.y - 26);
+      ctx.restore();
+    }
+
     // Draw AI opponents
     for (let i = 0; i < G.opponents.length; ++i) {
       const ai = G.opponents[i];
@@ -129,7 +144,8 @@
 
     // Draw player ship
     const pd = getPlayerShipDef();
-    drawShip(G.ship.x, G.ship.y, G.ship.angle, pd.color, pd.accentColor, pd.exhaustColor, pd.shape, true, isThrottleHeld(), G.ship.bank, G.ship.shieldTime > 0);
+    const lv = NS.meta.livery();
+    drawShip(G.ship.x, G.ship.y, G.ship.angle, lv ? lv[0] : pd.color, lv ? lv[1] : pd.accentColor, lv ? lv[2] : pd.exhaustColor, pd.shape, true, isThrottleHeld(), G.ship.bank, G.ship.shieldTime > 0);
     drawShockwaves();
     particles.draw(ctx);
     floatingText.draw(ctx);
@@ -199,6 +215,7 @@
     screenShake.restore(ctx);
     ctx.restore();
 
+    NS.music.update(dt);
     updateStatusBar();
 
     // Clear just-pressed flags at end of frame
@@ -235,6 +252,12 @@
             renderHighScores();
           }
         });
+        break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
+        break;
+      case 'goals':
+        NS.meta.open();
         break;
       case 'controls':
         SZ.Dialog.show('controlsBackdrop');

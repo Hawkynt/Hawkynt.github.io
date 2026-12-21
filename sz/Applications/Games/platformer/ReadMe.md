@@ -36,6 +36,7 @@ Plain scripts, no build step: `index.html` loads them in dependency order, each 
 - `js/core/context.js` — the shared state `G`: canvas and drawing kit, particle pools, shake/hit-stop/flash, input sets, current screen, the running level, results, toasts, menu cursor and per-screen state.
 - `js/core/view.js` — the 1280 x 720 logical view, letterboxed with devicePixelRatio awareness, the world zoom and pointer mapping.
 - `js/core/sound.js` — sound effects through the shared synthesizer, throttled per effect.
+- `js/core/music.js` — Soundtrack through the shared `SZ.GameMusic`: a theme per world (a sunny chiptune skip across the meadows, a sparkling synthwave in the caverns, soaring trance on the frost peaks, a pounding electro forge, an epic climb up the citadel), a heavier theme for every boss, a menu theme and fast themes for Endless, Trials and the Daily. Each theme is arranged by the shared engine into an endless song (intro, groove, build-up, drop, breakdown, every pass a little different); every level plays a song of its own made from its world's theme. Bosses and the last heart raise the intensity: layers come in and the music pushes into the drop.
 - `js/core/util.js` — the local date key and the time format.
 - `js/core/storage.js` — the save and the high scores in localStorage, and the High Scores dialog table.
 - `js/core/input.js` — the key map and the per-step input snapshot.
@@ -151,3 +152,13 @@ The page also uses the shared desktop libraries `../../shared/game-audio.js` (sy
 ## SEO Keywords
 
 platformer, jump and run, browser game, free online game, side-scrolling, wall jump, dash, boss fight, time trial, ghost race, endless runner, daily challenge, tech tree, SynthelicZ, WebOS game, HTML5 game, canvas game
+
+## 🏆 Goals and story
+
+Through the shared `SZ.GameGoals` and `SZ.GameStory` (wired in `js/core/meta.js`, saved under `sz-goals-platformer` and `sz-story-platformer`):
+
+- [x] As a player, I earn 19 achievements (levels, stomps, bosses, coins, endless stage, flawless clears, Daily levels, the streak, quests, festivals), each paying coins
+- [x] As a player, I get three daily quests, a day streak and festival tracks during the six real-date festivals, paying coins and festival hero auras
+- [x] As a player, I can unlock and equip 12 hero auras: a coloured glow with circling sparks behind my hero
+- [x] As a player, I follow the adventure with Pip, the owl Hootsworth, the tinker fox Rusty and the Storm Regent: a prologue, an arrival in every world, a word from every boss as it wakes and a finale; play holds while they talk, and every scene can be watched again under Game > Goals and Story
+

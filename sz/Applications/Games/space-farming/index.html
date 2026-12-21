@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Space Farming — grow alien crops through the seasons, raise space critters, research a five-branch tech tree, fill trader orders and weather meteor showers on a pixel-art farm planet in the SynthelicZ Desktop.">
+<meta name="description" content="Orbit Acres — grow alien crops through the seasons, raise space critters, research a five-branch tech tree, fill trader orders and weather meteor showers on a pixel-art farm planet in the SynthelicZ Desktop.">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Space Farming -- &raquo;SynthelicZ&laquo; Desktop">
+<meta property="og:title" content="Orbit Acres -- &raquo;SynthelicZ&laquo; Desktop">
 <meta property="og:description" content="Casual pixel-art farm sim on an alien planet. Grow 14 crops through four seasons, raise six kinds of animals, research a tech tree, fill trader orders and survive meteor showers and storms.">
 <meta property="og:url" content="https://hawkynt.github.io/sz/Applications/Games/space-farming/index.html">
 <link rel="canonical" href="index.html">
@@ -14,7 +14,7 @@
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Space Farming",
+  "name": "Orbit Acres",
   "url": "https://hawkynt.github.io/sz/Applications/Games/space-farming/index.html",
   "description": "Casual pixel-art farming game on an alien planet with 14 crops, six animals, a five-branch tech tree, goals, trader orders, seasons, day and night, and dynamic weather.",
   "applicationCategory": "GameApplication",
@@ -22,14 +22,14 @@
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
-<title>Space Farming</title>
-<script src="../../sz-app-bootstrap.js?v=91ca7024"></script>
+<title>Orbit Acres</title>
+<script src="../../sz-app-bootstrap.js?v=c7f4db17"></script>
 <link rel="stylesheet" href="../../shared/menu.css?v=705a98bf">
 <link rel="stylesheet" href="../../shared/dialog.css?v=e0232036">
 <link rel="stylesheet" href="styles.css?v=5adbd427">
 </head>
 <body>
-<noscript><p>Space Farming — grow crops, tend livestock, and sell produce on a space station. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
+<noscript><p>Orbit Acres — grow crops, tend livestock, and sell produce on a space station. <a href="../../../index.html">Open &raquo;SynthelicZ&laquo; Desktop</a></p></noscript>
 
 <!-- Menu Bar -->
 <div class="menu-bar" id="menuBar">
@@ -37,6 +37,8 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="new">New Game<span class="shortcut">F2</span></div>
       <div class="menu-entry" data-action="pause">Pause<span class="shortcut">Esc</span></div>
+      <div class="menu-entry" data-action="music">Music On/Off</div>
+      <div class="menu-entry" data-action="goals">Goals and Story...</div>
       <div class="menu-separator"></div>
       <div class="menu-entry" data-action="high-scores">High Scores...</div>
       <div class="menu-separator"></div>
@@ -47,7 +49,7 @@
     <div class="menu-dropdown">
       <div class="menu-entry" data-action="tutorial">How to Play...<span class="shortcut">H</span></div>
       <div class="menu-entry" data-action="controls">Controls...</div>
-      <div class="menu-entry" data-action="about">About Space Farming</div>
+      <div class="menu-entry" data-action="about">About Orbit Acres</div>
     </div>
   </div>
 </div>
@@ -130,9 +132,9 @@
 <!-- About Dialog -->
 <div class="dialog-overlay" id="dlg-about">
   <div class="dialog">
-    <div class="dialog-title">About Space Farming</div>
+    <div class="dialog-title">About Orbit Acres</div>
     <div class="dialog-body">
-      <strong>Space Farming</strong><br><br>
+      <strong>Orbit Acres</strong><br><br>
       Casual pixel-art farm simulation on an alien planet. Grow 14 crops that love their own season,
       raise six kinds of space critters, and research a tech tree with Agriculture, Husbandry, Engineering,
       Science and Commerce branches. Reach goals, fill trader orders, and weather rain, snow, dust storms,
@@ -146,7 +148,7 @@
 </div>
 
 <div id="seo-content" style="position:absolute;left:-9999px;overflow:hidden;width:1px;height:1px">
-<h1>Space Farming - Free Online Space Station Farming Simulator Browser Game</h1>
+<h1>Orbit Acres - Free Online Space Station Farming Simulator Browser Game</h1>
 <p>Grow crops through multiple growth stages, tend livestock, survive space weather events, and sell produce for credits in this casual space station farming game playable directly in your browser.</p>
 <h2>Features</h2>
 <ul>
@@ -167,10 +169,13 @@
 <script src="../../shared/dialog.js?v=5f2ff829"></script>
 <script src="../../shared/game-effects.js?v=c42c41e9"></script>
 <script src="../../shared/game-autopause.js?v=71500526"></script>
-<script src="../../shared/game-audio.js?v=131d923f"></script>
+<script src="../../shared/game-audio.js?v=661cd9eb"></script>
+<script src="../../shared/game-music.js?v=6eea6eea"></script>
+<script src="../../shared/game-goals.js?v=f9b09d07"></script>
+<script src="../../shared/game-story.js?v=c3591971"></script>
 <script src="js/core/constants.js?v=4c0687b9"></script>
 <script src="js/core/state.js?v=606e490f"></script>
-<script src="js/core/dom.js?v=f52ecef9"></script>
+<script src="js/core/dom.js?v=69433924"></script>
 <script src="js/render/particles.js?v=ebb98d28"></script>
 <script src="js/render/pixel-art.js?v=71bef369"></script>
 <script src="js/render/sprite-painters.js?v=f02672ca"></script>
@@ -178,28 +183,31 @@
 <script src="js/render/text.js?v=17bb51ab"></script>
 <script src="js/ui/widgets.js?v=73b62b0e"></script>
 <script src="js/ui/regions.js?v=c9fe0580"></script>
-<script src="js/ui/dialog-state.js?v=cf26adfa"></script>
+<script src="js/ui/dialog-state.js?v=aa1a3ad7"></script>
 <script src="js/ui/view.js?v=d19bc87c"></script>
 <script src="js/ui/hud-layout.js?v=79089349"></script>
 <script src="js/render/juice.js?v=cc40d5f5"></script>
 <script src="js/ui/feedback.js?v=8b37754b"></script>
-<script src="js/core/tech.js?v=7ac0b7d4"></script>
+<script src="js/core/tech.js?v=7c3b6c56"></script>
 <script src="js/core/rules.js?v=4fa90c6d"></script>
-<script src="js/world/farm.js?v=5482d767"></script>
-<script src="js/world/expansion.js?v=47b54b7b"></script>
+<script src="js/world/farm.js?v=9c7188bd"></script>
+<script src="js/world/expansion.js?v=0ad77979"></script>
 <script src="js/systems/crops.js?v=84fa8fe9"></script>
-<script src="js/systems/livestock.js?v=d64fa748"></script>
-<script src="js/systems/economy.js?v=7a70cf92"></script>
-<script src="js/systems/weather.js?v=fdb1d937"></script>
+<script src="js/systems/livestock.js?v=4bc835e8"></script>
+<script src="js/systems/economy.js?v=33cd65c0"></script>
+<script src="js/systems/weather.js?v=6b50f20a"></script>
 <script src="js/systems/automation.js?v=3d854631"></script>
 <script src="js/systems/mice.js?v=a54e3de4"></script>
 <script src="js/systems/goals.js?v=f4e6996e"></script>
-<script src="js/systems/simulation.js?v=e8015562"></script>
-<script src="js/core/save.js?v=4da20cf0"></script>
+<script src="js/systems/simulation.js?v=270fe567"></script>
+<script src="js/core/modes.js?v=f88b4616"></script>
+<script src="js/core/save.js?v=ca1d0508"></script>
+<script src="js/core/music.js?v=ef4fff14"></script>
+<script src="js/core/meta.js?v=415794a9"></script>
 <script src="js/render/world-common.js?v=2a5fb33c"></script>
 <script src="js/render/lighting.js?v=7eca0240"></script>
 <script src="js/render/sky.js?v=8bee6525"></script>
-<script src="js/render/ground.js?v=59cc2deb"></script>
+<script src="js/render/ground.js?v=081bd70d"></script>
 <script src="js/render/field.js?v=008c5ff1"></script>
 <script src="js/render/buildings.js?v=a010dcdf"></script>
 <script src="js/render/pens.js?v=da6c7860"></script>
@@ -212,11 +220,12 @@
 <script src="js/ui/hud-panels.js?v=9f819daf"></script>
 <script src="js/ui/dock.js?v=ebfe0ffa"></script>
 <script src="js/ui/dialogs.js?v=2b81fc82"></script>
-<script src="js/ui/goal-market.js?v=72e298f7"></script>
+<script src="js/ui/goal-market.js?v=ffb2e921"></script>
 <script src="js/ui/help.js?v=aa0079a8"></script>
-<script src="js/ui/screens.js?v=2803d674"></script>
+<script src="js/ui/screens.js?v=a35c403f"></script>
 <script src="js/render/frame.js?v=ebe97524"></script>
 <script src="js/ui/input.js?v=d8ff7f96"></script>
-<script src="js/app.js?v=fc6129da"></script>
+<script src="js/logo-art.js?v=83a753c6"></script>
+<script src="js/app.js?v=3abd4e42"></script>
 </body>
 </html>

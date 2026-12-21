@@ -7,6 +7,9 @@ Top-down spaceship racing with drifting, boost, item combat, a four-cup career a
 ### Tracks & Art
 - [x] As a player, I can race on 8 themed tracks (Nebula Circuit, Ion Storm Speedway, Pulsar Drift, Asteroid Alley, Solar Flare Loop, Comet Canyon, Quasar Ring, Void Serpent) so that courses have variety
 - [x] As a player, I can drive every track as a mirrored reverse variant so that familiar layouts get a second life
+- [x] As a player, I race against the ghost of my fastest run on each track and direction - a translucent ship marked BEST, recorded ten times a second and replaced whenever I finish faster - and the Quick Race cards show the ghost's time
+- [x] As a player, I can switch on Time Trial on the Quick Race screen to race alone against my ghost (it pays like fourth place)
+- [x] As a player, a race in progress is autosaved every few seconds and whenever the window is hidden, and Continue race on the title puts every ship back with the laps, the clock and the boost meter
 - [x] As a player, I can see per-track road and background art in its own theme colors so that each circuit reads differently
 - [x] As a player, I can hit boost pads, dodge asteroid, barrier and flare hazards, ride gravity wells and take wormhole shortcuts so that every lap has features to work with
 
@@ -123,7 +126,9 @@ Plain browser scripts, no build step. Every game module is an IIFE that adds one
 | `js/systems/features.js` | Boost pads, hazards, gravity wells and wormholes |
 | `js/systems/items.js` | Item boxes, item use by player and AI, missiles, mines, EMP, shields, hits |
 | `js/systems/race.js` | Laps and splits, live place, wrong way, race finish |
+| `js/systems/replay.js` | Ghost recording and playback per track variant (`sz-space-racing-ghosts`), Time Trial, the race autosave and Continue (`sz-space-racing-race`) |
 | `js/systems/race-audio.js` | Engine hum, drift hiss and barrier scrape |
+| `js/core/music.js` | Soundtrack through the shared `SZ.GameMusic`: a theme per track look (trance through the nebula, a dubstep storm on the Ion Storm Speedway, a pulsing electro drift at the pulsar, drum & bass down Asteroid Alley, house around the solar flare, synthwave through the comet canyon, trance at the quasar ring, a hard electro run along the Void Serpent), a menu theme and a garage theme. Each theme is arranged by the shared engine into an endless song (intro, groove, build-up, drop, breakdown, every pass a little different); every track and its reverse play a song of their own. The race start, a boost, leading the field and the final lap raise the intensity: layers come in and the music pushes into the drop. |
 | `js/systems/effects.js` | Particles, speed streaks, trails, skids, themed ambience, lap flashes, confetti |
 | `js/render/view.js` | Canvas sizing and letterbox, camera follow and zoom, world/screen transforms |
 | `js/render/world.js` | Drawing of the race world: road, features, items, ships, trails and effects |
@@ -140,3 +145,14 @@ Plain browser scripts, no build step. Every game module is an IIFE that adds one
 ## SEO Keywords
 
 space racing game, browser racing game, top-down racing, spaceship racing, HTML5 racing game, canvas racing game, drifting, mini-turbo, boost, slipstream, item combat, career mode, cups, tech tree, reverse tracks, AI opponents, space race, SynthelicZ Desktop game, web OS game, online racing game
+
+## 🏆 Goals, Daily Race and story
+
+Through the shared `SZ.GameGoals` and `SZ.GameStory` (wired in `js/core/meta.js`, saved under `sz-goals-space-racing` and `sz-story-space-racing`):
+
+- [x] As a player, I earn 17 achievements (races, wins, podiums, cups, laps, boosts, Daily Races, the streak, quests, festivals), each paying credits
+- [x] As a player, I get three daily quests, a day streak and festival tracks during the six real-date festivals, paying credits and festival liveries
+- [x] As a player, I can unlock and equip 12 liveries that repaint my ship
+- [x] As a player, I can drive the Daily Race: the same track and direction for everyone each day, my best time kept
+- [x] As a player, I follow the rookie Nova, her mechanic Gus, the commentator Max Volume and the champion Vex: a prologue, words before every cup, a rival's taunt after a lost cup race and a championship finale; the race holds while they talk, and every scene can be watched again under Game > Goals, Daily Race and Story
+

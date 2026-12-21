@@ -9,10 +9,12 @@ Markdown Editor provides a dedicated environment for writing and previewing Mark
 
 ### Key Capabilities
 - Split-pane interface with draggable splitter and switchable view modes (split, source-only, preview-only)
-- Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, tables, and horizontal rules
-- Toolbar and menu-driven Markdown insertion shortcuts for headings, bold, italic, code, links, images, lists, blockquotes, tables, and horizontal rules
+- Selectable Markdown flavors covering 23 dialects (`CommonMark`, `GitHub (GFM)`, `GitLab (GLFM)`, `ExtraMark`, `MultiMarkdown`, `Pandoc`, `Extended`, `Markdown Extra`, `Kramdown`, `Markua`, `Maruku`, `ScholarlyMarkdown`, `Obsidian / Wiki`, `iA Writer`, `Haroopad`, `Ghost`, `Trello`, `Taiga`, `Remarkable`, `Showdown`, `Redcarpet`, `Markdown2`, `s9e\TextFormatter`) with capability-driven flavor-aware ribbon groups, dialect-native insertion, and status bar flavor badge
+- Dedicated `Mermaid` ribbon tab covering all 38 Mermaid diagram types (including Swimlane, Agentflow, and ZenUML) with live in-block editing, layout direction switching, node color styling (`style`/`classDef`), theme presets (`%%{init}%%`), and a zero-dependency offline SVG preview renderer
+- Live HTML preview with a built-in Markdown parser supporting headings, emphasis, code blocks, links, images, lists, blockquotes, alerts/callouts, footnotes, tables, front matter, math, wikilinks, and horizontal rules
+- Toolbar and menu-driven Markdown insertion shortcuts for core formatting, dialect syntax, and Mermaid diagrams
 - Full file management with new, open, save, and save-as operations plus dirty-state tracking and unsaved-changes prompts
-- Status bar displaying cursor position (line and column) and word count in real time
+- Status bar displaying cursor position (line and column), word count, and active Markdown flavor in real time
 - Keyboard shortcuts for all major formatting and file operations
 
 ### Design Reference
@@ -45,15 +47,15 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 ### Live Preview
 - [x] As a user, I can see a live-rendered HTML preview of my Markdown content
 - [x] As a user, I can see the preview update automatically after a short delay (300ms debounce)
-- [x] As a user, I can see headings (h1-h6) rendered in the preview
-- [x] As a user, I can see bold, italic, and strikethrough text rendered
-- [x] As a user, I can see inline code and fenced code blocks rendered
-- [x] As a user, I can see links and images rendered
-- [x] As a user, I can see unordered and ordered lists rendered
+- [x] As a user, I can see headings (ATX h1-h6 and setext h1-h2) rendered in the preview
+- [x] As a user, I can see bold, italic, and strikethrough text rendered (with CommonMark intraword underscore rules and backslash escapes)
+- [x] As a user, I can see inline code, indented code blocks, and backtick/tilde fenced code blocks with language tags and syntax highlighting rendered
+- [x] As a user, I can see links (with optional titles), autolinks, and images rendered
+- [x] As a user, I can see unordered, ordered (with custom start numbers), nested, and GFM task lists rendered with lazy continuation support
 - [x] As a user, I can see blockquotes rendered
 - [x] As a user, I can see horizontal rules rendered
-- [x] As a user, I can see tables rendered with headers and body rows
-- [x] As a user, I can see paragraphs automatically wrapped
+- [x] As a user, I can see tables rendered with headers, body rows, and column alignment
+- [x] As a user, I can see paragraphs automatically wrapped with soft line breaks and trailing-space/backslash hard breaks
 
 ### View Modes
 - [x] As a user, I can switch to split view (editor and preview side by side)
@@ -82,9 +84,7 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 - [x] As a user, I see placeholder text selected when wrapping empty selections
 
 ### Toolbar
-- [x] As a user, I can access formatting buttons (H, B, I, Code) in the toolbar
-- [x] As a user, I can access link and image insertion buttons in the toolbar
-- [x] As a user, I can access list, blockquote, table, and horizontal rule buttons in the toolbar
+- [x] As a user, I can access formatting, list, block, link, image, table, and horizontal rule buttons directly on the Home toolbar
 - [x] As a user, I can access view mode toggle buttons in the toolbar
 
 ### Menu Bar
@@ -118,6 +118,12 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 ### Zoom
 - [x] As a user, I can zoom the editor and preview from 25% to 300%
 
+### Markdown Flavors & Mermaid Diagrams
+- [x] As a user, I can switch between 23 Markdown flavors (CommonMark, GFM, GitLab, ExtraMark, MultiMarkdown, Pandoc, Extended, Markdown Extra, Kramdown, Markua, Maruku, ScholarlyMarkdown, Obsidian / Wiki, iA Writer, Haroopad, Ghost, Trello, Taiga, Remarkable, Showdown, Redcarpet, Markdown2, s9e\TextFormatter)
+- [x] As a user, I see ribbon groups dynamically adapt to the active dialect's capabilities (tables, task lists, alerts, footnotes, CriticMarkup, GitLab diff, abbreviations, definition lists, smart typography, generated TOC, LaTeX/dollar/fenced/Markua math, YAML front matter, wikilinks, embeds, tags, and callouts) and insert dialect-native syntax
+- [x] As a user, I can switch to the dedicated Mermaid ribbon tab with all 38 diagram types (Core & UML, Architecture & Systems, Planning & Structure, Charts & Strategy, Grammars & Data) and live in-block editing controls (direction, title, comments, node color swatches/custom colors, `classDef`, theme switcher, and per-diagram tools) that automatically appear when the cursor is inside a fenced `mermaid` block
+- [x] As a user, I see fenced Mermaid diagrams rendered offline as inline SVG in both the live preview and exported HTML, with graceful fallback on invalid diagrams
+
 ### Future Enhancements
 - [ ] As a user, I want syntax highlighting in the Markdown source editor
 - [ ] As a user, I want synchronized scrolling between the source and preview panes
@@ -126,6 +132,4 @@ Inspired by popular Markdown editors such as Typora, MarkdownPad, and the VS Cod
 - [ ] As a user, I want drag-and-drop file opening
 - [ ] As a user, I want auto-save with configurable interval
 - [ ] As a user, I want Markdown cheatsheet/help accessible from the Help menu
-- [ ] As a user, I want support for task list checkboxes (- [ ] / - [x])
-- [ ] As a user, I want support for footnotes in Markdown
 - [ ] As a user, I want a word wrap toggle for long lines in the editor

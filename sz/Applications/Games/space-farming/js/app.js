@@ -56,7 +56,7 @@
     G.frameDt = Math.max(0.001, dt);
     G.uiTime += dt;
 
-    if (!G.dialog)
+    if (!G.dialog && !G.hold)
       updateGame(dt);
     if (G.state === STATE_PLAYING && !G.dialog) {
       G.animT += dt;
@@ -95,6 +95,7 @@
     screenShake.update(dt * 1000);
     refreshHover();
     updateTooltipTimer(dt);
+    NS.music.update(dt);
 
     ctx.clearRect(0, 0, G.canvasW, G.canvasH);
     drawFrame();
@@ -145,6 +146,12 @@
             renderHighScores();
           }
         });
+        break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
+        break;
+      case 'goals':
+        NS.meta.open();
         break;
       case 'controls':
         SZ.Dialog.show('controlsBackdrop');
@@ -210,8 +217,7 @@
   try { G.tutorialSeen = localStorage.getItem(STORAGE_TUTORIAL) === '1'; } catch (_) { G.tutorialSeen = false; }
   updateWindowTitle();
 
-  if (!G.tutorialSeen)
-    openHelp(0);
+  // first visit: the title stays visible; the guide opens on the farm (NS.meta.onStart / after the arrival scene)
 
   lastTimestamp = 0;
   animFrameId = requestAnimationFrame(gameLoop);

@@ -53,6 +53,9 @@
       case 'relics':
         openRelics();
         break;
+      case 'goals':
+        NS.goalsPanel.openGoals();
+        break;
       case 'high-scores':
         renderHighScores();
         SZ.Dialog.show('highScoresBackdrop').then((result) => {
@@ -62,6 +65,9 @@
             renderHighScores();
           }
         });
+        break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
         break;
       case 'controls':
         SZ.Dialog.show('controlsBackdrop');

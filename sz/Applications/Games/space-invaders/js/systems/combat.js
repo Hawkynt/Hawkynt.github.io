@@ -53,6 +53,7 @@
   function destroyAlien(a) {
     a.alive = false;
     ++G.save.stats.kills;
+    NS.meta.deed('kills', 1);
     const gained = addComboKill(a.points);
     playSfx('smallExplode', { pitch: SPECIES_DEATH_PITCH[a.species] || 1, volume: 0.45 });
 
@@ -97,7 +98,8 @@
     }
 
     G.player.alive = false;
-    --G.lives;
+    /* Zen never runs out of ships */
+    if (G.gameMode !== 'zen') --G.lives;
     ++G.livesLost;
     G.deathTimer = 2000;
     G.gameState = 'dying';

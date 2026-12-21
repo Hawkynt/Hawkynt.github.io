@@ -46,6 +46,7 @@ const FUNCTION_METADATA = {
   sqrt: ['Square root', 'x >= 0'],
   cbrt: ['Cube root', 'all real x'],
   log: ['Natural log', 'x > 0'],
+  ln: ['Natural log', 'x > 0'],
   log10: ['Base-10 log', 'x > 0'],
   log2: ['Base-2 log', 'x > 0'],
   logn: ['Log base N', 'x > 0, b > 0, b != 1'],
@@ -98,6 +99,49 @@ function roundWithMode(x, decimals, mode) {
   return Math.round(z) / scale;
 }
 
+function modulo(a, b) {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0)
+    return NaN;
+  const r = a % b;
+  return r === 0 ? 0 : (r < 0) !== (b < 0) ? (r + b) % b : r;
+}
+
+// DLMF 5.5.1 and 5.11.1: shift into the Stirling expansion's
+// accurate region, using the recurrence and Bernoulli coefficients.
+function logGammaPositive(z) {
+  let shift = 0;
+  while (z < 12) {
+    shift += Math.log(z);
+    ++z;
+  }
+  const inv = 1 / z;
+  const sq = inv * inv;
+  const correction = inv * (1 / 12 + sq * (-1 / 360 + sq * (1 / 1260 + sq * (-1 / 1680 + sq * (1 / 1188 - sq * 691 / 360360)))));
+  return (z - 0.5) * Math.log(z) - z + 0.5 * Math.log(2 * Math.PI) + correction - shift;
+}
+
+function factorial(x) {
+  if (!Number.isFinite(x))
+    return NaN;
+  if (Number.isInteger(x)) {
+    if (x < 0) return NaN;
+    if (x > 170) return Infinity;
+    let product = 1;
+    for (let n = 2; n <= x; ++n)
+      product *= n;
+    return product;
+  }
+  const z = x + 1;
+  if (z > 0)
+    return Math.exp(logGammaPositive(z));
+
+  // DLMF 5.5.3: reflect negative arguments in log space, reducing
+  // the sine argument to avoid loss of precision near integer poles.
+  const n = Math.round(z);
+  const sine = Math.sin(Math.PI * (z - n)) * (n % 2 === 0 ? 1 : -1);
+  return Math.sign(sine) * Math.exp(Math.log(Math.PI) - Math.log(Math.abs(sine)) - logGammaPositive(1 - z));
+}
+
 const MATH_LIBRARY = Object.freeze({
   sin: Math.sin,
   cos: Math.cos,
@@ -134,6 +178,9 @@ const MATH_LIBRARY = Object.freeze({
   sqrt: Math.sqrt,
   cbrt: Math.cbrt,
   log: Math.log,
+  ln: Math.log,
+  modulo,
+  factorial,
   log10: Math.log10,
   log2: Math.log2,
   logn: (x, b) => Math.log(x) / Math.log(b),
@@ -172,8 +219,8 @@ function tokenize(expression) {
       continue;
     }
 
-    if ('+-*/^(),'.includes(char)) {
-      const type = char === '(' ? 'o' : char === ')' ? 'c' : char === ',' ? 'm' : 'op';
+    if ('+-*/^(),|!'.includes(char)) {
+      const type = char === '(' ? 'o' : char === ')' ? 'c' : char === ',' ? 'm' : char === '|' ? 'bar' : char === '!' ? 'f' : 'op';
       tokens.push({ t: type, v: char, p: position });
       ++position;
       continue;
@@ -182,7 +229,7 @@ function tokenize(expression) {
     if (/[0-9.]/.test(char)) {
       const match = source.slice(position).match(/^(?:\d*\.\d+|\d+\.?\d*)/);
       if (!match)
-        return { error: `Invalid number at ${position + 1}`, position };
+        return { error: 'Invalid number', position };
       tokens.push({ t: 'n', v: match[0], p: position });
       position += match[0].length;
       continue;
@@ -190,117 +237,179 @@ function tokenize(expression) {
 
     if (/[A-Za-z_]/.test(char)) {
       const match = source.slice(position).match(/^[A-Za-z_][A-Za-z0-9_]*/);
-      tokens.push({ t: 'id', v: match[0], p: position });
+      tokens.push({ t: match[0].toLowerCase() === 'mod' ? 'op' : 'id', v: match[0], p: position });
       position += match[0].length;
       continue;
     }
 
-    return { error: `Unexpected "${char}" at ${position + 1}`, position };
+    return { error: `Unexpected "${char}"`, position };
   }
 
   return { tokens };
 }
 
+function isValueEnd(token) {
+  return token && ['n', 'id', 'c', 'b', 'f'].includes(token.t);
+}
+
 function needsImplicitMultiply(left, right) {
-  if (!left || !right)
+  if (!isValueEnd(left) || !right || !['n', 'id', 'o', 'a'].includes(right.t))
     return false;
 
-  const isLeftValue = left.t === 'n' || left.t === 'id' || left.t === 'c';
-  const isRightValue = right.t === 'n' || right.t === 'id' || right.t === 'o';
-
-  if (!isLeftValue || !isRightValue)
-    return false;
-
-  if (left.t === 'id' && right.t === 'o' && FUNCTION_NAMES.includes(left.v.toLowerCase()))
+  if (left.t === 'id' && right.t === 'o' && FUNCTION_NAMES.includes(FUNCTION_ALIASES[left.v.toLowerCase()] || left.v.toLowerCase()))
     return false;
 
   return true;
 }
 
 function normalizeTokens(tokens) {
+  const groups = [];
+  const classified = [];
+  for (const token of tokens) {
+    let type = token.t;
+    if (type === 'bar') {
+      if (groups[groups.length - 1] === 'a' && isValueEnd(classified[classified.length - 1])) {
+        type = 'b';
+        groups.pop();
+      } else {
+        type = 'a';
+        groups.push(type);
+      }
+    } else if (type === 'o')
+      groups.push(type);
+    else if (type === 'c' && groups[groups.length - 1] === 'o')
+      groups.pop();
+    classified.push({ ...token, t: type });
+  }
+
   const output = [];
-  for (let i = 0; i < tokens.length; ++i) {
-    const token = tokens[i];
+  for (let i = 0; i < classified.length; ++i) {
+    const token = classified[i];
     output.push(token);
-    if (needsImplicitMultiply(token, tokens[i + 1]))
+    if (needsImplicitMultiply(token, classified[i + 1]))
       output.push({ t: 'op', v: '*', p: token.p + String(token.v).length });
   }
   return output;
 }
 
 function compile(expression) {
-  const input = String(expression || '').trim();
-  if (!input)
-    return { error: 'Expression is empty', position: 0 };
+  const input = String(expression || '');
+  if (!input.trim())
+    return { error: 'Expression is empty', position: -1 };
 
   const tokenResult = tokenize(input);
   if (!tokenResult.tokens)
     return { error: tokenResult.error, position: tokenResult.position };
 
-  const normalized = normalizeTokens(tokenResult.tokens);
-  let parenDepth = 0;
+  const tokens = normalizeTokens(tokenResult.tokens);
+  let index = 0;
   let hasParameter = false;
-  const jsParts = [];
+  const peek = () => tokens[index];
+  const eat = () => tokens[index++];
+  const isOperator = (...operators) => peek() && peek().t === 'op' && operators.includes(peek().v.toLowerCase());
 
-  for (const token of normalized) {
-    if (token.t === 'o') {
-      ++parenDepth;
-      jsParts.push('(');
-      continue;
-    }
-
-    if (token.t === 'c') {
-      --parenDepth;
-      if (parenDepth < 0)
-        return { error: 'Unexpected ")"', position: token.p };
-      jsParts.push(')');
-      continue;
-    }
-
-    if (token.t === 'm') {
-      jsParts.push(',');
-      continue;
-    }
-
-    if (token.t === 'n') {
-      jsParts.push(token.v);
-      continue;
-    }
-
-    if (token.t === 'op') {
-      if (token.v === '^')
-        jsParts.push('**');
-      else if (['+', '-', '*', '/', '**'].includes(token.v))
-        jsParts.push(token.v);
-      else
-        return { error: `Unsupported operator ${token.v}`, position: token.p };
-      continue;
-    }
-
-    if (token.t === 'id') {
-      const rawId = token.v.toLowerCase();
-      const resolvedId = FUNCTION_ALIASES[rawId] || rawId;
-
-      if (rawId === 'x') { jsParts.push('x'); continue; }
-      if (rawId === 't') { hasParameter = true; jsParts.push('t'); continue; }
-      if (rawId === 'pi') { jsParts.push('Math.PI'); continue; }
-      if (rawId === 'e') { jsParts.push('Math.E'); continue; }
-      if (FUNCTION_NAMES.includes(resolvedId) || FUNCTION_ALIASES[rawId]) { jsParts.push(`MX.${resolvedId}`); continue; }
-
-      return { error: `Unknown symbol "${token.v}"`, position: token.p };
-    }
+  function fail(message, token = peek()) {
+    const error = new Error(message);
+    error.position = token ? token.p : input.length - 1;
+    throw error;
   }
 
-  if (parenDepth !== 0)
-    return { error: 'Missing closing parenthesis', position: input.length - 1 };
+  function close(type, message, openToken) {
+    if (!peek() || peek().t !== type)
+      fail(message, openToken || peek());
+    eat();
+  }
 
-  const jsCode = jsParts.join(' ');
+  function primary() {
+    const token = eat();
+    if (!token)
+      fail('Expected expression');
+    if (token.t === 'n')
+      return String(Number(token.v));
+    if (token.t === 'o' || token.t === 'a') {
+      if (!peek())
+        fail(token.t === 'o' ? 'Missing closing parenthesis' : 'Missing closing absolute-value bar', token);
+      const inner = addition();
+      close(token.t === 'o' ? 'c' : 'b', token.t === 'o' ? 'Missing closing parenthesis' : 'Missing closing absolute-value bar', token);
+      return token.t === 'o' ? '(' + inner + ')' : 'MX.abs(' + inner + ')';
+    }
+    if (token.t === 'id') {
+      const id = token.v.toLowerCase();
+      if (id === 'x') return 'x';
+      if (id === 't') { hasParameter = true; return 't'; }
+      if (id === 'pi') return 'Math.PI';
+      if (id === 'e') return 'Math.E';
+      const name = FUNCTION_ALIASES[id] || id;
+      if (!FUNCTION_NAMES.includes(name))
+        fail('Unknown symbol "' + token.v + '"', token);
+      if (!peek() || peek().t !== 'o')
+        fail('Expected function arguments');
+      const openParen = eat();
+      const args = [];
+      if (peek() && peek().t !== 'c') {
+        args.push(addition());
+        while (peek() && peek().t === 'm') {
+          eat();
+          args.push(addition());
+        }
+      }
+      close('c', 'Missing closing parenthesis', openParen);
+      return 'MX.' + name + '(' + args.join(', ') + ')';
+    }
+    fail('Expected expression', token);
+  }
+
+  function postfix() {
+    let value = primary();
+    while (peek() && peek().t === 'f') {
+      eat();
+      value = 'MX.factorial(' + value + ')';
+    }
+    return value;
+  }
+
+  function power() {
+    const left = postfix();
+    if (!isOperator('^', '**'))
+      return left;
+    eat();
+    return '(' + left + ' ** ' + unary() + ')';
+  }
+
+  function unary() {
+    if (isOperator('+', '-'))
+      return '(' + eat().v + unary() + ')';
+    return power();
+  }
+
+  function multiplication() {
+    let left = unary();
+    while (isOperator('*', '/', 'mod')) {
+      const op = eat().v.toLowerCase();
+      const right = unary();
+      left = op === 'mod' ? 'MX.modulo(' + left + ', ' + right + ')' : '(' + left + ' ' + op + ' ' + right + ')';
+    }
+    return left;
+  }
+
+  function addition() {
+    let left = multiplication();
+    while (isOperator('+', '-')) {
+      const op = eat().v;
+      left = '(' + left + ' ' + op + ' ' + multiplication() + ')';
+    }
+    return left;
+  }
+
   try {
-    const fn = new Function('x', 't', 'MX', `"use strict";return (${jsCode});`);
+    const jsCode = addition();
+    if (peek())
+      fail('Unexpected "' + peek().v + '"');
+    const fn = new Function('x', 't', 'MX', '"use strict";return (' + jsCode + ');');
     fn(0, 0, MATH_LIBRARY);
     return { ok: 1, jsCode, fn, hasParameter };
   } catch (err) {
-    return { error: `Parse error: ${err.message}`, position: 0 };
+    return { error: err.position !== undefined ? err.message : 'Parse error: ' + err.message, position: err.position ?? -1 };
   }
 }
 
@@ -418,14 +527,6 @@ function trySymbolicPolynomial(expression) {
     if (!token)
       return null;
 
-    if (token.t === 'op' && (token.v === '+' || token.v === '-')) {
-      eat();
-      const operand = parsePrimary();
-      if (!operand)
-        return null;
-      return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
-    }
-
     if (token.t === 'n') { eat(); return [Number(token.v)]; }
     if (token.t === 'id') {
       const id = token.v.toLowerCase();
@@ -451,29 +552,38 @@ function trySymbolicPolynomial(expression) {
   }
 
   function parsePower() {
-    let left = parsePrimary();
+    const left = parsePrimary();
     if (!left)
       return null;
-    while (peek() && peek().t === 'op' && peek().v === '^') {
+    const token = peek();
+    if (!token || token.t !== 'op' || (token.v !== '^' && token.v !== '**'))
+      return left;
+    eat();
+    const right = parseUnary();
+    if (!right || right.length !== 1)
+      return null;
+    return polynomialPower(left, right[0]);
+  }
+
+  function parseUnary() {
+    const token = peek();
+    if (token && token.t === 'op' && (token.v === '+' || token.v === '-')) {
       eat();
-      const right = parsePower();
-      if (!right || right.length !== 1)
+      const operand = parseUnary();
+      if (!operand)
         return null;
-      const result = polynomialPower(left, right[0]);
-      if (!result)
-        return null;
-      left = result;
+      return token.v === '-' ? polynomialMultiply([-1], operand) : operand;
     }
-    return left;
+    return parsePower();
   }
 
   function parseMultiplication() {
-    let left = parsePower();
+    let left = parseUnary();
     if (!left)
       return null;
     while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/')) {
       const op = eat().v;
-      const right = parsePower();
+      const right = parseUnary();
       if (!right)
         return null;
       if (op === '*')
@@ -650,7 +760,9 @@ function syntaxHighlight(expression, errorPosition) {
 
     const escaped = escapeHtml(token.v);
 
-    if (token.t === 'n')
+    if (errorPosition >= token.p && errorPosition < token.p + token.v.length)
+      output += `<span class="err-token">${escaped}</span>`;
+    else if (token.t === 'n')
       output += `<span class="num-token">${escaped}</span>`;
     else if (token.t === 'id') {
       const id = token.v.toLowerCase();
@@ -680,6 +792,9 @@ function syntaxHighlight(expression, errorPosition) {
 
 function createAnalysisWorker() {
   const workerCode = `
+${modulo.toString()}
+${logGammaPositive.toString()}
+${factorial.toString()}
 const MathFunctions = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan,
   cot: x => 1 / Math.tan(x), csc: x => 1 / Math.sin(x), sec: x => 1 / Math.cos(x),
@@ -701,7 +816,8 @@ const MathFunctions = {
   },
   abs: Math.abs, sign: Math.sign, pow: Math.pow,
   sqrt: Math.sqrt, cbrt: Math.cbrt,
-  log: Math.log, log10: Math.log10, log2: Math.log2,
+  log: Math.log, ln: Math.log, log10: Math.log10, log2: Math.log2,
+  modulo, factorial,
   logn: (x, b) => Math.log(x) / Math.log(b),
   exp: Math.exp, hypot: Math.hypot,
   ceiling: Math.ceil, truncate: Math.trunc,
@@ -999,7 +1115,7 @@ function parseFunction(func) {
   const result = compile(func.expression);
   if (result.error) {
     func.error = result.error;
-    func.errorPosition = result.position ?? 0;
+    func.errorPosition = result.position ?? -1;
     func.compiled = null;
     func.hasParameter = /\bt\b/i.test(func.expression);
   } else {
@@ -1017,6 +1133,8 @@ function addFunction(expression = '') {
   if (state.activeId === null)
     state.activeId = func.id;
   renderFunctionList();
+  if (func.error)
+    document.getElementById(`expr-error-${func.id}`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   analyzeActiveFunction();
   draw();
 }
@@ -1072,16 +1190,23 @@ function applyAutocomplete(value) {
   ac.textarea.selectionEnd = caretPosition;
 
   const func = findFunctionById(ac.functionId);
+  const textarea = ac.textarea;
+  let focusTarget = textarea;
   if (func) {
-    func.expression = ac.textarea.value;
+    func.expression = textarea.value;
     parseFunction(func);
+    const index = state.functions.indexOf(func);
     renderFunctionList();
+    focusTarget = functionListEl.querySelectorAll('.expr-input')[index];
     analyzeActiveFunction();
     draw();
   }
 
   hideAutocomplete();
-  ac.textarea.focus();
+  if (focusTarget) {
+    focusTarget.focus();
+    focusTarget.setSelectionRange(caretPosition, caretPosition);
+  }
 }
 
 function updateAutocomplete(func, textarea) {
@@ -1129,10 +1254,11 @@ function updateAutocomplete(func, textarea) {
     })
     .join('');
 
+  // The input and the fixed popup share the app viewport's coordinates.
   const textareaRect = textarea.getBoundingClientRect();
-  const hostRect = canvasHost.getBoundingClientRect();
-  autocompleteEl.style.left = `${textareaRect.left - hostRect.left + 4}px`;
-  autocompleteEl.style.top = `${textareaRect.bottom - hostRect.top + 2}px`;
+  autocompleteEl.style.left = `${textareaRect.left + 4}px`;
+  autocompleteEl.style.top = `${textareaRect.bottom + 2}px`;
+  fnTooltip.hidden = true;
   autocompleteEl.hidden = false;
 
   autocompleteEl.querySelectorAll('.ac-item').forEach(node => {
@@ -1144,6 +1270,11 @@ function updateAutocomplete(func, textarea) {
 }
 
 function showFunctionInfoFromCaret(textarea) {
+  if (!autocompleteEl.hidden) {
+    fnTooltip.hidden = true;
+    return;
+  }
+
   if (!(textarea instanceof HTMLTextAreaElement))
     return;
 
@@ -1171,6 +1302,39 @@ function showFunctionInfoFromCaret(textarea) {
 }
 
 // -- Menu System --
+
+function syncToggleButtons(action, active) {
+  for (const btn of document.querySelectorAll(`[data-action="${action}"]`)) {
+    btn.classList.toggle('active', active);
+    btn.classList.toggle('checked', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function insertRibbonSnippet(text, caretOffset) {
+  const inputs = [...functionListEl.querySelectorAll('.expr-input')];
+  let textarea = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('expr-input')
+    ? document.activeElement
+    : null;
+  let index = textarea ? inputs.indexOf(textarea) : -1;
+  let func = index >= 0 ? state.functions[index] : null;
+  if (!func) {
+    func = state.functions.find(f => f.id === state.activeId) || state.functions[0] || null;
+    if (!func) {
+      addFunction('');
+      func = state.functions[state.functions.length - 1];
+    }
+    index = state.functions.indexOf(func);
+    textarea = functionListEl.querySelectorAll('.expr-input')[index];
+  }
+  if (!func || !textarea)
+    return;
+  state.activeId = func.id;
+  insertAtCaret(textarea, text, caretOffset);
+  func.expression = textarea.value;
+  parseFunction(func);
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 function handleMenuAction(action) {
   switch (action) {
@@ -1200,25 +1364,40 @@ function handleMenuAction(action) {
 
     case 'toggle-grid': {
       state.viewport.showGrid = !state.viewport.showGrid;
-      const el = document.querySelector('.menu-entry[data-action="toggle-grid"]');
-      if (el) el.classList.toggle('checked', state.viewport.showGrid);
+      syncToggleButtons('toggle-grid', state.viewport.showGrid);
       draw();
       break;
     }
 
     case 'toggle-labels': {
       state.viewport.showLabels = !state.viewport.showLabels;
-      const el = document.querySelector('.menu-entry[data-action="toggle-labels"]');
-      if (el) el.classList.toggle('checked', state.viewport.showLabels);
+      syncToggleButtons('toggle-labels', state.viewport.showLabels);
       draw();
       break;
     }
 
     case 'toggle-dark': {
       document.body.classList.toggle('dark');
-      const el = document.querySelector('.menu-entry[data-action="toggle-dark"]');
-      if (el) el.classList.toggle('checked', document.body.classList.contains('dark'));
+      syncToggleButtons('toggle-dark', document.body.classList.contains('dark'));
       draw();
+      break;
+    }
+
+    case 'toggle-legend': {
+      const panel = document.querySelector('.legend-panel');
+      if (panel) {
+        panel.open = !panel.open;
+        syncToggleButtons('toggle-legend', panel.open);
+      }
+      break;
+    }
+
+    case 'toggle-analysis': {
+      const panel = document.querySelector('.analysis-panel');
+      if (panel) {
+        panel.open = !panel.open;
+        syncToggleButtons('toggle-analysis', panel.open);
+      }
       break;
     }
 
@@ -1274,8 +1453,24 @@ function showShortcutsDialog() {
 }
 
 function setupMenuSystem() {
-  new SZ.MenuBar({ onAction: handleMenuAction });
+  new SZ.Ribbon({ onAction: handleMenuAction });
   SZ.Dialog.wireAll();
+
+  for (const btn of document.querySelectorAll('.rb-btn[data-insert]')) {
+    btn.addEventListener('pointerdown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const snippet = btn.dataset.insert;
+      const caret = Number(btn.dataset.caret ?? snippet.length);
+      insertRibbonSnippet(snippet, caret);
+    });
+  }
+
+  const legendPanel = document.querySelector('.legend-panel');
+  if (legendPanel)
+    legendPanel.addEventListener('toggle', () => syncToggleButtons('toggle-legend', legendPanel.open));
+  const analysisPanel = document.querySelector('.analysis-panel');
+  if (analysisPanel)
+    analysisPanel.addEventListener('toggle', () => syncToggleButtons('toggle-analysis', analysisPanel.open));
 }
 
 // -- Reference Popup --
@@ -1294,6 +1489,16 @@ function closeReferencePopup() {
   }
 }
 
+const FUNCTION_GROUPS = [
+  ['\uD83D\uDCD0 Trig & Co', ['sin', 'cos', 'tan', 'csc', 'sec', 'cot']],
+  ['\u21A9\uFE0F Arcus', ['asin', 'acos', 'atan', 'atan2', 'acsc', 'asec', 'acot']],
+  ['\u3030\uFE0F Hyperbolic', ['sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth']],
+  ['\uD83D\uDD04 Area Hyperbolic', ['asinh', 'acosh', 'atanh', 'acsch', 'asech', 'acoth']],
+  ['\uD83D\uDCCA Logs', ['ln', 'log', 'log10', 'log2', 'logn']],
+  ['\u26A1 Euler & Powers', ['exp', 'pow', 'sqrt', 'cbrt', 'hypot']],
+  ['\uD83D\uDD22 Rounding & Sign', ['abs', 'sign', 'floor', 'ceil', 'round', 'trunc']]
+];
+
 function showReferencePopup(kind, textarea, func, anchorBtn) {
   closeReferencePopup();
 
@@ -1310,21 +1515,28 @@ function showReferencePopup(kind, textarea, func, anchorBtn) {
   list.className = 'ref-popup-list';
 
   if (kind === 'functions') {
-    for (const name of [...FUNCTION_NAMES].sort()) {
-      const meta = FUNCTION_METADATA[name];
-      const row = document.createElement('div');
-      row.className = 'ref-popup-item';
-      row.innerHTML = `<span class="ref-popup-name">${escapeHtml(name)}</span><span class="ref-popup-desc">${escapeHtml(meta[0])}</span>`;
-      row.title = `${meta[0]}. Domain: ${meta[1]}`;
-      row.addEventListener('click', () => {
-        insertAtCaret(textarea, `${name}()`, name.length + 1);
-        func.expression = textarea.value;
-        parseFunction(func);
-        renderFunctionList();
-        analyzeActiveFunction();
-        draw();
-      });
-      list.appendChild(row);
+    for (const [groupLabel, names] of FUNCTION_GROUPS) {
+      const header = document.createElement('div');
+      header.className = 'ref-popup-group';
+      header.textContent = groupLabel;
+      list.appendChild(header);
+      for (const name of names) {
+        const meta = FUNCTION_METADATA[name];
+        if (!meta) continue;
+        const row = document.createElement('div');
+        row.className = 'ref-popup-item';
+        row.innerHTML = `<span class="ref-popup-name">${escapeHtml(name)}</span><span class="ref-popup-desc">${escapeHtml(meta[0])}</span>`;
+        row.title = `${meta[0]}. Domain: ${meta[1]}`;
+        row.addEventListener('click', () => {
+          insertAtCaret(textarea, `${name}()`, name.length + 1);
+          func.expression = textarea.value;
+          parseFunction(func);
+          renderFunctionList();
+          analyzeActiveFunction();
+          draw();
+        });
+        list.appendChild(row);
+      }
     }
   } else {
     for (const name of [...CONSTANT_NAMES].sort()) {
@@ -1380,6 +1592,14 @@ function insertAtCaret(textarea, text, caretOffset) {
 
 // -- UI Rendering --
 
+function updateExpressionError(func, textarea, errorText) {
+  textarea.classList.toggle('invalid', !!func.error);
+  textarea.setAttribute('aria-invalid', String(!!func.error));
+  errorText.textContent = func.error && func.errorPosition >= 0
+    ? `${func.error} (character ${func.errorPosition + 1})`
+    : func.error;
+}
+
 function renderFunctionList() {
   hideAutocomplete();
   closeReferencePopup();
@@ -1388,6 +1608,7 @@ function renderFunctionList() {
   state.functions.forEach(func => {
     const card = document.createElement('div');
     card.className = 'function-card' + (state.selectedCurve && state.selectedCurve.funcId === func.id ? ' selected' : '');
+    card.style.setProperty('--card-accent', func.color);
 
     const head = document.createElement('div');
     head.className = 'function-head';
@@ -1409,16 +1630,19 @@ function renderFunctionList() {
     colorInput.title = 'Change curve color';
     colorInput.addEventListener('input', () => {
       func.color = colorInput.value;
+      card.style.setProperty('--card-accent', func.color);
       draw();
     });
 
     const label = document.createElement('span');
+    label.className = 'fn-eq-badge';
     label.textContent = 'y =';
 
     const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'btn';
-    deleteBtn.textContent = 'Delete';
+    deleteBtn.className = 'btn btn-delete';
+    deleteBtn.textContent = '\u2715';
     deleteBtn.title = 'Remove this function';
+    deleteBtn.setAttribute('aria-label', 'Remove this function');
     deleteBtn.addEventListener('click', () => deleteFunction(func.id));
 
     head.append(enableCheckbox, colorInput, label, deleteBtn);
@@ -1433,8 +1657,6 @@ function renderFunctionList() {
     const textarea = document.createElement('textarea');
     textarea.className = 'expr-input';
     textarea.placeholder = 'e.g. sin(x)';
-    if (func.error)
-      textarea.classList.add('invalid');
     textarea.spellcheck = false;
     textarea.value = func.expression;
 
@@ -1452,7 +1674,10 @@ function renderFunctionList() {
 
     const errorText = document.createElement('div');
     errorText.className = 'error-text';
-    errorText.textContent = func.error;
+    errorText.id = `expr-error-${func.id}`;
+    errorText.setAttribute('aria-live', 'polite');
+    textarea.setAttribute('aria-describedby', errorText.id);
+    updateExpressionError(func, textarea, errorText);
 
     // Family panel for parameter t
     const familyPanel = document.createElement('div');
@@ -1533,9 +1758,10 @@ function renderFunctionList() {
       func.expression = textarea.value;
       parseFunction(func);
       highlight.innerHTML = syntaxHighlight(func.expression, func.errorPosition);
-      textarea.classList.toggle('invalid', !!func.error);
-      errorText.textContent = func.error;
+      updateExpressionError(func, textarea, errorText);
       familyPanel.hidden = !func.hasParameter;
+      if (func.error)
+        errorText.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       updateAutocomplete(func, textarea);
       analyzeActiveFunction();
       draw();
@@ -1574,6 +1800,10 @@ function renderFunctionList() {
     // Tooltip on hover: textarea sits on top of highlight, so we temporarily
     // remove pointer-events from the textarea to find the token underneath.
     textarea.addEventListener('mousemove', (e) => {
+      if (!autocompleteEl.hidden) {
+        fnTooltip.hidden = true;
+        return;
+      }
       textarea.style.pointerEvents = 'none';
       const el = document.elementFromPoint(e.clientX, e.clientY);
       textarea.style.pointerEvents = '';
@@ -2127,15 +2357,15 @@ function renderAnalysisPanel(data, error) {
     : '';
   analysisStatusEl.textContent = `Analysis ready${tInfo}`;
   analysisBodyEl.innerHTML = [
-    row('Symbolic (when possible)', symbolicStr),
-    row('Roots', rootsStr),
-    row('Y-Intercept', yInterceptStr),
-    row('Extrema', extremaStr),
-    row('Inflection Points', inflectionStr),
-    row('Saddle Points', saddleStr),
-    row('Monotony', monotonicityStr),
-    row('Discontinuities / Poles', polesStr),
-    row('Limits', `x->+inf: ${limitPosStr}<br>x->-inf: ${limitNegStr}`)
+    row('\uD83D\uDCD0 Symbolic', symbolicStr),
+    row('\uD83C\uDFAF Roots', rootsStr),
+    row('\uD83D\uDCCD Y-Intercept', yInterceptStr),
+    row('\u26F0\uFE0F Extrema', extremaStr),
+    row('\u3030\uFE0F Inflection Points', inflectionStr),
+    row('\u2696\uFE0F Saddle Points', saddleStr),
+    row('\uD83D\uDCC8 Monotony', monotonicityStr),
+    row('\u26A1 Discontinuities / Poles', polesStr),
+    row('\u221E Limits', `x->+inf: ${limitPosStr}<br>x->-inf: ${limitNegStr}`)
   ].join('');
 }
 
@@ -2491,7 +2721,16 @@ function bindEvents() {
     draw();
   });
 
-  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', () => {
+    hideAutocomplete();
+    resizeCanvas();
+  });
+
+  document.addEventListener('scroll', (e) => {
+    const textarea = state.autocomplete.textarea;
+    if (textarea && e.target instanceof Element && e.target !== textarea && e.target.contains(textarea))
+      hideAutocomplete();
+  }, true);
 
   // Keyboard shortcuts for expression inputs
   document.addEventListener('keydown', (e) => {
@@ -2543,7 +2782,7 @@ function bindEvents() {
   });
 
   document.addEventListener('click', (e) => {
-    if (!(e.target instanceof HTMLElement) || !autocompleteEl.contains(e.target))
+    if (e.target !== state.autocomplete.textarea && !autocompleteEl.contains(e.target))
       hideAutocomplete();
 
     const target = e.target;

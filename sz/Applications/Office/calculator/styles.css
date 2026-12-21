@@ -1,5 +1,254 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+:root {
+  /* Light hardware theme: matte graphite-silver chassis with category-tinted keys */
+  --calc-chassis-top: #e2e7ef;
+  --calc-chassis-bottom: #cdd5e0;
+  --calc-chassis-border: #9aa5b5;
+  --calc-chassis-text: #1e293b;
+  --calc-brand-fg: #1f2937;
+  --calc-model-fg: #1a56db;
+  --calc-bezel-top: #262e39;
+  --calc-bezel-bottom: #1a2029;
+  --calc-bezel-border: #11161d;
+  --calc-lcd-top: #d6e4cf;
+  --calc-lcd-bottom: #c5d6bd;
+  --calc-lcd-fg: #101b13;
+  --calc-lcd-expr: #253b2b;
+  --calc-lcd-ind-bg: #1c2e21;
+  --calc-lcd-ind-fg: #dcebd5;
+  --calc-lcd-border: #7c9077;
+
+  /* Category-tinted hardware keycaps (all >= 4.5:1 WCAG AA) */
+  /* Numbers (0-9, .) */
+  --calc-key-digit-bg: #f8fafc;
+  --calc-key-digit-bg2: #e7edf5;
+  --calc-key-digit-fg: #0f172a;
+  --calc-key-digit-border: #94a3b8;
+
+  /* Arithmetic operators (+, -, x, /, %, 1/x, +/-, mod) */
+  --calc-key-op-bg: #2b4c7e;
+  --calc-key-op-bg2: #203a63;
+  --calc-key-op-fg: #ffffff;
+  --calc-key-op-border: #162947;
+
+  /* Equals (=) */
+  --calc-key-eq-bg: #1d4ed8;
+  --calc-key-eq-bg2: #1e40af;
+  --calc-key-eq-fg: #ffffff;
+  --calc-key-eq-border: #142c7a;
+
+  /* Clear & editing (<-, CE, C) */
+  --calc-key-clear-bg: #b42318;
+  --calc-key-clear-bg2: #911b13;
+  --calc-key-clear-fg: #ffffff;
+  --calc-key-clear-border: #6d120c;
+
+  /* Storage & retrieval / Memory (MC, MR, MS, M+, M-) */
+  --calc-key-mem-bg: #92400e;
+  --calc-key-mem-bg2: #78350f;
+  --calc-key-mem-fg: #fffbeb;
+  --calc-key-mem-border: #59260a;
+
+  /* Trigonometrics & pi (sin, cos, tan, csc, sec, cot, pi) */
+  --calc-key-trig-bg: #065f46;
+  --calc-key-trig-bg2: #064e3b;
+  --calc-key-trig-fg: #ecfdf5;
+  --calc-key-trig-border: #033528;
+
+  /* Arcus / inverse trig (asin, acos, atan, acsc, asec, acot) */
+  --calc-key-arc-bg: #0f5c5c;
+  --calc-key-arc-bg2: #0b4747;
+  --calc-key-arc-fg: #e6fffd;
+  --calc-key-arc-border: #063030;
+
+  /* Hyperbolics (sinh, cosh, tanh, csch, sech, coth) */
+  --calc-key-hyp-bg: #0c4a6e;
+  --calc-key-hyp-bg2: #083854;
+  --calc-key-hyp-fg: #e0f2fe;
+  --calc-key-hyp-border: #05263b;
+
+  /* Area hyperbolics (arsinh, arcosh, artanh, arcsch, arsech, arcoth) */
+  --calc-key-area-bg: #3730a3;
+  --calc-key-area-bg2: #2c2585;
+  --calc-key-area-fg: #eef2ff;
+  --calc-key-area-border: #1e1961;
+
+  /* Powers, logs, radix & Euler's (x^2, x^3, x^y, 10^x, sqrt, cbrt, yroot, log, ln, e^x, e, n!, |x|) */
+  --calc-key-power-bg: #6b21a8;
+  --calc-key-power-bg2: #581c87;
+  --calc-key-power-fg: #faf5ff;
+  --calc-key-power-border: #3f1361;
+
+  /* Parentheses / grouping ((, )) */
+  --calc-key-paren-bg: #475569;
+  --calc-key-paren-bg2: #334155;
+  --calc-key-paren-fg: #f8fafc;
+  --calc-key-paren-border: #1e293b;
+
+  /* Bitwise & shifts (AND, OR, NOT, XOR, NAND, NOR, LSH, RSH, ROL, ROR) */
+  --calc-key-prog-bg: #115e59;
+  --calc-key-prog-bg2: #0d4a46;
+  --calc-key-prog-fg: #f0fdfa;
+  --calc-key-prog-border: #083330;
+
+  /* Hexadecimal base digits (A-F) */
+  --calc-key-hex-bg: #4338ca;
+  --calc-key-hex-bg2: #3730a3;
+  --calc-key-hex-fg: #ffffff;
+  --calc-key-hex-border: #251d7a;
+
+  /* Category-tinted selector pills */
+  --calc-pill-base-bg: #e0e7ff;
+  --calc-pill-base-border: #818cf8;
+  --calc-pill-base-fg: #1e1b4b;
+  --calc-pill-base-accent: #4338ca;
+
+  --calc-pill-size-bg: #ccfbf1;
+  --calc-pill-size-border: #5eead4;
+  --calc-pill-size-fg: #134e4a;
+  --calc-pill-size-accent: #0f766e;
+
+  --calc-pill-angle-bg: #d1fae5;
+  --calc-pill-angle-border: #6ee7b7;
+  --calc-pill-angle-fg: #064e3b;
+  --calc-pill-angle-accent: #047857;
+
+  --calc-pill-mem-bg: #fef3c7;
+  --calc-pill-mem-border: #f59e0b;
+  --calc-pill-mem-fg: #78350f;
+  --calc-bit-op-bg: #0e7490;
+  --calc-bit-op-bg2: #155e75;
+  --calc-bit-op-fg: #ecfeff;
+  --calc-bit-op-border: #083344;
+
+  --calc-key-shadow: 0 2px 0 rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --calc-focus-ring: #2563eb;
+  --calc-bit-bg: #eef2f7;
+  --calc-bit-fg: #111827;
+  --calc-bit-on-bg: #1a56db;
+  --calc-bit-on-fg: #ffffff;
+  --calc-bit-border: #8b98a9;
+  --calc-bit-label: #334155;
+}
+
+body.calc-dark {
+  /* Dark hardware theme: matte obsidian chassis with category-tinted keys */
+  --calc-chassis-top: #232832;
+  --calc-chassis-bottom: #161920;
+  --calc-chassis-border: #3a4252;
+  --calc-chassis-text: #e2e8f0;
+  --calc-brand-fg: #e2e8f0;
+  --calc-model-fg: #60a5fa;
+  --calc-bezel-top: #101319;
+  --calc-bezel-bottom: #090b0f;
+  --calc-bezel-border: #2e3646;
+  --calc-lcd-top: #0d1815;
+  --calc-lcd-bottom: #12221e;
+  --calc-lcd-fg: #e2fdf3;
+  --calc-lcd-expr: #8fd6c0;
+  --calc-lcd-ind-bg: #1e423a;
+  --calc-lcd-ind-fg: #d1fae5;
+  --calc-lcd-border: #274a40;
+
+  --calc-key-digit-bg: #374151;
+  --calc-key-digit-bg2: #2b3442;
+  --calc-key-digit-fg: #f9fafb;
+  --calc-key-digit-border: #4b5563;
+
+  --calc-key-op-bg: #1e3a5f;
+  --calc-key-op-bg2: #162c49;
+  --calc-key-op-fg: #f0f9ff;
+  --calc-key-op-border: #2e5280;
+
+  --calc-key-eq-bg: #2563eb;
+  --calc-key-eq-bg2: #1d4ed8;
+  --calc-key-eq-fg: #ffffff;
+  --calc-key-eq-border: #60a5fa;
+
+  --calc-key-clear-bg: #991b1b;
+  --calc-key-clear-bg2: #7f1d1d;
+  --calc-key-clear-fg: #fef2f2;
+  --calc-key-clear-border: #dc2626;
+
+  --calc-key-mem-bg: #78350f;
+  --calc-key-mem-bg2: #5c270b;
+  --calc-key-mem-fg: #fef3c7;
+  --calc-key-mem-border: #b45309;
+
+  --calc-key-trig-bg: #065f46;
+  --calc-key-trig-bg2: #064e3b;
+  --calc-key-trig-fg: #d1fae5;
+  --calc-key-trig-border: #10b981;
+
+  --calc-key-arc-bg: #115e59;
+  --calc-key-arc-bg2: #0d4a46;
+  --calc-key-arc-fg: #ccfbf1;
+  --calc-key-arc-border: #2dd4bf;
+
+  --calc-key-hyp-bg: #0c4a6e;
+  --calc-key-hyp-bg2: #083854;
+  --calc-key-hyp-fg: #e0f2fe;
+  --calc-key-hyp-border: #38bdf8;
+
+  --calc-key-area-bg: #3730a3;
+  --calc-key-area-bg2: #2c2585;
+  --calc-key-area-fg: #e0e7ff;
+  --calc-key-area-border: #818cf8;
+
+  --calc-key-power-bg: #581c87;
+  --calc-key-power-bg2: #44156a;
+  --calc-key-power-fg: #f3e8ff;
+  --calc-key-power-border: #9333ea;
+
+  --calc-key-paren-bg: #475569;
+  --calc-key-paren-bg2: #334155;
+  --calc-key-paren-fg: #f1f5f9;
+  --calc-key-paren-border: #64748b;
+
+  --calc-key-prog-bg: #134e4a;
+  --calc-key-prog-bg2: #0f3d3a;
+  --calc-key-prog-fg: #ccfbf1;
+  --calc-key-prog-border: #14b8a6;
+
+  --calc-key-hex-bg: #4c1d95;
+  --calc-key-hex-bg2: #3b1578;
+  --calc-key-hex-fg: #f5f3ff;
+  --calc-key-hex-border: #7c3aed;
+
+  --calc-pill-base-bg: #261e52;
+  --calc-pill-base-border: #5b4bb7;
+  --calc-pill-base-fg: #e0e7ff;
+  --calc-pill-base-accent: #a78bfa;
+
+  --calc-pill-size-bg: #113536;
+  --calc-pill-size-border: #1f6f6a;
+  --calc-pill-size-fg: #ccfbf1;
+  --calc-pill-size-accent: #2dd4bf;
+
+  --calc-pill-angle-bg: #0d3528;
+  --calc-pill-angle-border: #16795a;
+  --calc-pill-angle-fg: #d1fae5;
+  --calc-pill-angle-accent: #34d399;
+
+  --calc-pill-mem-bg: #451a03;
+  --calc-pill-mem-border: #b45309;
+  --calc-pill-mem-fg: #fef3c7;
+  --calc-bit-op-bg: #155e75;
+  --calc-bit-op-bg2: #164e63;
+  --calc-bit-op-fg: #cffafe;
+  --calc-bit-op-border: #22d3ee;
+
+  --calc-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --calc-focus-ring: #60a5fa;
+  --calc-bit-bg: #1f2937;
+  --calc-bit-fg: #f1f5f9;
+  --calc-bit-on-bg: #2563eb;
+  --calc-bit-on-fg: #ffffff;
+  --calc-bit-border: #475569;
+  --calc-bit-label: #cbd5e1;
+}
+
 body {
   overflow: hidden;
   display: flex;
@@ -7,45 +256,147 @@ body {
   height: 100vh;
   user-select: none;
   -webkit-user-select: none;
+  background: var(--calc-chassis-bottom);
+  color: var(--calc-chassis-text);
+  font-family: Tahoma, 'Segoe UI', sans-serif;
 }
 
-/* ---- Calculator body ---- */
+/* ---- Hardware calculator chassis ---- */
 #calc-body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 4px;
+  padding: 6px 8px 8px;
+  gap: 5px;
   overflow: hidden;
+  background: linear-gradient(180deg, var(--calc-chassis-top) 0%, var(--calc-chassis-bottom) 100%);
+  border-top: 1px solid var(--calc-chassis-border);
 }
 
 .hidden {
   display: none !important;
 }
 
-/* ---- Base display (programmer) ---- */
-.base-display {
-  margin-bottom: 4px;
-  background: var(--sz-color-window);
-  border: 2px inset;
-  border-color: var(--sz-color-button-shadow) var(--sz-color-button-highlight) var(--sz-color-button-highlight) var(--sz-color-button-shadow);
-  padding: 2px 4px;
+/* ---- Brand badge ---- */
+.calc-brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.calc-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  letter-spacing: 0.4px;
+}
+
+.calc-brand-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--calc-brand-fg);
+}
+
+.calc-model {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--calc-model-fg);
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+}
+
+/* ---- Recessed LCD screen bezel ---- */
+.calc-screen-bezel {
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, var(--calc-bezel-top) 0%, var(--calc-bezel-bottom) 100%);
+  border: 1px solid var(--calc-bezel-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.lcd-frame {
+  border-radius: 5px;
+  padding: 6px 8px 7px;
+  background-color: var(--calc-lcd-top);
+  background-image: linear-gradient(180deg, var(--calc-lcd-top) 0%, var(--calc-lcd-bottom) 100%);
+  border: 1px solid var(--calc-lcd-border);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.25);
+  color: var(--calc-lcd-fg);
+}
+
+.lcd-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 16px;
+  margin-bottom: 3px;
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
   font-size: 10px;
-  color: var(--sz-color-window-text);
+}
+
+.lcd-ind {
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--calc-lcd-ind-bg);
+  color: var(--calc-lcd-ind-fg);
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  line-height: 14px;
+}
+
+.lcd-spacer {
+  flex: 1;
+}
+
+.display-expr {
+  font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 18px;
+  min-height: 18px;
+  color: var(--calc-lcd-expr);
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- Base display (programmer, integrated in LCD) ---- */
+.base-display {
+  margin: 3px 0 4px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
+  font-size: 11.5px;
+  color: var(--calc-lcd-fg);
+}
+
+body.calc-dark .base-display {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .base-row {
   display: flex;
   align-items: center;
-  padding: 1px 0;
+  padding: 1px 3px;
+  border-radius: 2px;
+  line-height: 15px;
+}
+
+.base-row.active {
+  background: rgba(37, 99, 235, 0.16);
+  font-weight: 700;
 }
 
 .base-label {
-  width: 28px;
+  width: 32px;
   font-weight: bold;
   flex-shrink: 0;
-  font-size: 9px;
-  opacity: 0.7;
+  font-size: 10px;
+  color: var(--calc-lcd-expr);
 }
 
 .base-value {
@@ -59,12 +410,8 @@ body {
 
 /* ---- Main display ---- */
 #display-container {
-  margin-bottom: 4px;
-  background: var(--sz-color-window);
-  border: 2px inset;
-  border-color: var(--sz-color-button-shadow) var(--sz-color-button-highlight) var(--sz-color-button-highlight) var(--sz-color-button-shadow);
-  padding: 2px 4px;
-  min-height: 28px;
+  padding: 4px 2px 1px;
+  min-height: 46px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -73,28 +420,65 @@ body {
 
 #display {
   font-family: 'Lucida Console', 'Consolas', 'Courier New', monospace;
-  font-size: 20px;
-  color: var(--sz-color-window-text);
+  font-size: 34px;
+  line-height: 1.12;
+  font-weight: 700;
+  color: var(--calc-lcd-fg);
   text-align: right;
   overflow: hidden;
   white-space: nowrap;
   width: 100%;
-  direction: rtl;
+  direction: ltr;
   text-overflow: clip;
+  letter-spacing: 0.4px;
 }
 
-/* ---- Selector rows (programmer + scientific) ---- */
+/* ---- Selector rows (programmer + scientific, category-tinted) ---- */
 #programmer-selectors {
-  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   flex-shrink: 0;
 }
 
 .selector-group {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-bottom: 2px;
+  gap: 3px;
   flex-wrap: wrap;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+
+.selector-group.selector-wordsize {
+  background-color: var(--calc-pill-size-bg);
+  border-color: var(--calc-pill-size-border);
+  color: var(--calc-pill-size-fg);
+}
+
+.selector-group.selector-wordsize .selector-label,
+.selector-group.selector-wordsize .radio-label {
+  color: var(--calc-pill-size-fg);
+}
+
+.selector-group.selector-wordsize input[type="radio"] {
+  accent-color: var(--calc-pill-size-accent);
+}
+
+.selector-group.selector-base {
+  background-color: var(--calc-pill-base-bg);
+  border-color: var(--calc-pill-base-border);
+  color: var(--calc-pill-base-fg);
+}
+
+.selector-group.selector-base .selector-label,
+.selector-group.selector-base .radio-label {
+  color: var(--calc-pill-base-fg);
+}
+
+.selector-group.selector-base input[type="radio"] {
+  accent-color: var(--calc-pill-base-accent);
 }
 
 .selector-label {
@@ -102,35 +486,111 @@ body {
   font-weight: bold;
   width: 30px;
   flex-shrink: 0;
+  color: var(--calc-chassis-text);
 }
 
 .radio-label {
   font-size: 10px;
-  cursor: default;
+  font-weight: 700;
+  cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 1px;
-  padding: 1px 3px;
+  gap: 2px;
+  padding: 1px 4px;
+  color: var(--calc-chassis-text);
 }
 
 .radio-label input[type="radio"] {
   margin: 0;
-  cursor: default;
+  cursor: pointer;
 }
 
 #angle-toggle {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  margin-bottom: 4px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
-/* ---- Button area ---- */
+.angle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background-color: var(--calc-pill-angle-bg);
+  border: 1px solid var(--calc-pill-angle-border);
+}
+
+.angle-pill .radio-label {
+  color: var(--calc-pill-angle-fg);
+}
+
+.angle-pill input[type="radio"] {
+  accent-color: var(--calc-pill-angle-accent);
+}
+
+.memory-slots-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background-color: var(--calc-pill-mem-bg);
+  border: 1px solid var(--calc-pill-mem-border);
+}
+
+.mem-slot-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--calc-key-mem-border);
+  background-color: var(--calc-key-mem-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-mem-bg) 0%, var(--calc-key-mem-bg2) 100%);
+  color: var(--calc-key-mem-fg);
+  font-family: Tahoma, 'Segoe UI', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mem-slot-btn:hover {
+  filter: brightness(1.1);
+}
+
+.mem-slot-btn:active {
+  transform: translateY(1px);
+}
+
+.mem-sto-btn.active {
+  background-color: var(--calc-key-eq-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-eq-bg) 0%, var(--calc-key-eq-bg2) 100%);
+  border-color: var(--calc-key-eq-border);
+  color: var(--calc-key-eq-fg);
+}
+
+.mem-slot-btn.has-value::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fde047;
+}
+
+/* ---- Tactile keycap grid ---- */
 #button-area {
   flex: 1;
   display: grid;
-  gap: 2px;
+  gap: 4px;
   min-height: 0;
 }
 
@@ -139,57 +599,161 @@ body.mode-standard #button-area {
   grid-template-columns: repeat(4, 1fr);
 }
 
-/* Scientific: 8 columns (4 sci + 4 standard) */
+/* Scientific: 12 columns (8 sci + 4 standard) */
 body.mode-scientific #button-area {
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(12, 1fr);
 }
 
 /* Programmer: 8 columns (4 bitwise + 4 standard) */
 body.mode-programmer #button-area {
   grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
 }
 
 .btn {
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: Tahoma, 'Segoe UI', sans-serif;
   font-size: 12px;
-  font-weight: bold;
-  cursor: default;
-  padding: 2px 1px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 2px;
   min-height: 24px;
   text-align: center;
   outline: none;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  border-radius: 5px;
+  border: 1px solid var(--calc-key-digit-border);
+  background-color: var(--calc-key-digit-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-digit-bg) 0%, var(--calc-key-digit-bg2) 100%);
+  color: var(--calc-key-digit-fg);
+  box-shadow: var(--calc-key-shadow);
+  transition: transform 0.05s ease, filter 0.08s ease;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--calc-focus-ring);
+  outline-offset: 1px;
 }
 
 .btn.op {
-  color: #c00;
+  background-color: var(--calc-key-op-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-op-bg) 0%, var(--calc-key-op-bg2) 100%);
+  border-color: var(--calc-key-op-border);
+  color: var(--calc-key-op-fg);
+}
+
+.btn.clear-key {
+  background-color: var(--calc-key-clear-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-clear-bg) 0%, var(--calc-key-clear-bg2) 100%);
+  border-color: var(--calc-key-clear-border);
+  color: var(--calc-key-clear-fg);
 }
 
 .btn.special {
-  color: #009;
+  background-color: var(--calc-key-mem-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-mem-bg) 0%, var(--calc-key-mem-bg2) 100%);
+  border-color: var(--calc-key-mem-border);
+  color: var(--calc-key-mem-fg);
+  font-size: 11px;
 }
 
 .btn.equals {
-  color: #c00;
+  background-color: var(--calc-key-eq-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-eq-bg) 0%, var(--calc-key-eq-bg2) 100%);
+  border-color: var(--calc-key-eq-border);
+  color: var(--calc-key-eq-fg);
 }
 
 .btn.sci {
-  color: #630;
+  background-color: var(--calc-key-power-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-power-bg) 0%, var(--calc-key-power-bg2) 100%);
+  border-color: var(--calc-key-power-border);
+  color: var(--calc-key-power-fg);
   font-size: 11px;
+}
+
+.btn.cat-trig {
+  background-color: var(--calc-key-trig-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-trig-bg) 0%, var(--calc-key-trig-bg2) 100%);
+  border-color: var(--calc-key-trig-border);
+  color: var(--calc-key-trig-fg);
+}
+
+.btn.cat-arc {
+  background-color: var(--calc-key-arc-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-arc-bg) 0%, var(--calc-key-arc-bg2) 100%);
+  border-color: var(--calc-key-arc-border);
+  color: var(--calc-key-arc-fg);
+}
+
+.btn.cat-hyp {
+  background-color: var(--calc-key-hyp-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-hyp-bg) 0%, var(--calc-key-hyp-bg2) 100%);
+  border-color: var(--calc-key-hyp-border);
+  color: var(--calc-key-hyp-fg);
+}
+
+.btn.cat-area {
+  background-color: var(--calc-key-area-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-area-bg) 0%, var(--calc-key-area-bg2) 100%);
+  border-color: var(--calc-key-area-border);
+  color: var(--calc-key-area-fg);
+  font-size: 10px;
+}
+
+.btn.cat-power {
+  background-color: var(--calc-key-power-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-power-bg) 0%, var(--calc-key-power-bg2) 100%);
+  border-color: var(--calc-key-power-border);
+  color: var(--calc-key-power-fg);
+}
+
+.btn.cat-paren {
+  background-color: var(--calc-key-paren-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-paren-bg) 0%, var(--calc-key-paren-bg2) 100%);
+  border-color: var(--calc-key-paren-border);
+  color: var(--calc-key-paren-fg);
 }
 
 .btn.prog {
-  color: #063;
-  font-size: 11px;
+  background-color: var(--calc-key-prog-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-prog-bg) 0%, var(--calc-key-prog-bg2) 100%);
+  border-color: var(--calc-key-prog-border);
+  color: var(--calc-key-prog-fg);
+  font-size: 10.5px;
+}
+
+.btn.cat-bitcount {
+  background-color: var(--calc-bit-op-bg);
+  background-image: linear-gradient(180deg, var(--calc-bit-op-bg) 0%, var(--calc-bit-op-bg2) 100%);
+  border-color: var(--calc-bit-op-border);
+  color: var(--calc-bit-op-fg);
+  font-size: 10px;
 }
 
 .btn.hex-digit {
-  color: #306;
+  background-color: var(--calc-key-hex-bg);
+  background-image: linear-gradient(180deg, var(--calc-key-hex-bg) 0%, var(--calc-key-hex-bg2) 100%);
+  border-color: var(--calc-key-hex-border);
+  color: var(--calc-key-hex-fg);
 }
 
 .btn:disabled {
-  opacity: 0.4;
+  opacity: 0.42;
+  filter: saturate(0.35);
+  box-shadow: none;
   cursor: default;
 }
 
@@ -197,9 +761,17 @@ body.mode-programmer #button-area {
   grid-column: span 2;
 }
 
+.btn.span4 {
+  grid-column: span 4;
+}
+
+/* Keep empty keypad cells in the grid without rendering button chrome. */
+.keypad-spacer {
+  visibility: hidden;
+}
+
 /* ---- Bit toggle display ---- */
 #bit-display {
-  margin-top: 4px;
   display: flex;
   flex-wrap: wrap;
   gap: 1px;
@@ -216,7 +788,7 @@ body.mode-programmer #button-area {
 
 .bit-group-label {
   font-size: 8px;
-  color: var(--sz-color-gray-text);
+  color: var(--calc-bit-label);
   margin-bottom: 1px;
 }
 
@@ -233,18 +805,19 @@ body.mode-programmer #button-area {
   text-align: center;
   line-height: 12px;
   cursor: pointer;
-  border: 1px solid var(--sz-color-button-shadow);
-  background: var(--sz-color-window);
-  color: var(--sz-color-window-text);
+  border-radius: 2px;
+  border: 1px solid var(--calc-bit-border);
+  background: var(--calc-bit-bg);
+  color: var(--calc-bit-fg);
 }
 
 .bit-cell:hover {
-  background: var(--sz-color-highlight);
-  color: var(--sz-color-highlight-text);
+  background: var(--calc-bit-on-bg);
+  color: var(--calc-bit-on-fg);
 }
 
 .bit-cell.on {
-  background: var(--sz-color-highlight);
-  color: var(--sz-color-highlight-text);
+  background: var(--calc-bit-on-bg);
+  color: var(--calc-bit-on-fg);
   font-weight: bold;
 }

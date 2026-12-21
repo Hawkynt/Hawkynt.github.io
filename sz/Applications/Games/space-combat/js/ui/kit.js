@@ -205,8 +205,11 @@
     return w;
   }
 
-  /* The game logo: chrome letters with an accent rim, painted once */
+  /* The game logo: the Voidlance lettering from logo-art.js once its font has loaded, until then plain chrome
+     letters with an accent rim; painted once */
   function logo() {
+    if (NS.logoArt && NS.logoArt.ready)
+      return K.sprite('logoArt', 900, 216, (g, w) => { g.scale(w / 1000, w / 1000); NS.logoArt.paint(g, 1000, 240); });
     return K.sprite('logo', 760, 140, (g, w, h) => {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
@@ -214,10 +217,10 @@
       g.lineJoin = 'round';
       g.strokeStyle = '#0a1a3a';
       g.lineWidth = 14;
-      g.strokeText('SPACE COMBAT', w / 2, h / 2);
+      g.strokeText('VOIDLANCE', w / 2, h / 2);
       g.strokeStyle = '#4fc3ff';
       g.lineWidth = 4;
-      g.strokeText('SPACE COMBAT', w / 2, h / 2);
+      g.strokeText('VOIDLANCE', w / 2, h / 2);
       const gr = g.createLinearGradient(0, h / 2 - 40, 0, h / 2 + 40);
       gr.addColorStop(0, '#ffffff');
       gr.addColorStop(0.45, '#bcd8f0');
@@ -225,7 +228,7 @@
       gr.addColorStop(0.75, '#d8eaff');
       gr.addColorStop(1, '#7a9ab8');
       g.fillStyle = gr;
-      g.fillText('SPACE COMBAT', w / 2, h / 2);
+      g.fillText('VOIDLANCE', w / 2, h / 2);
     });
   }
 

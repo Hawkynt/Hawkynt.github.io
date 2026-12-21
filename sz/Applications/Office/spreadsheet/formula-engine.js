@@ -3,7 +3,10 @@
   const SS = window.SpreadsheetApp || (window.SpreadsheetApp = {});
 
   let _S, _cellKey, _parseKey, _colName, _colIndex, _getCellRaw, _getCellValue;
-  let _getSheets, _getActiveSheetIdx, _setActiveSheetIdx;
+  let _getSheets, _getActiveSheetIdx, _setActiveSheetIdx, _getCellError;
+  const DIV_ZERO = Symbol('division by zero');
+  const DIV_ZERO_VALUE = '#DIV/0!';
+  const DIV_ZERO_TOKEN = '__spreadsheetDivZero';
 
   function init(ctx) {
     _S = ctx.S;
@@ -13,29 +16,221 @@
     _colIndex = ctx.colIndex;
     _getCellRaw = ctx.getCellRaw;
     _getCellValue = ctx.getCellValue;
+    _getCellError = ctx.getCellError;
     _getSheets = ctx.getSheets;
     _getActiveSheetIdx = ctx.getActiveSheetIdx;
-    _setActiveSheetIdx = ctx.setActiveSheetIdx;
   }
 
+  // Serial dates describe civil calendar days, not instants in a timezone.
+  const DAY_MS = 86400000;
+  const SERIAL_EPOCH = Date.UTC(1899, 11, 31);
+  const LEAP_CUTOFF = Date.UTC(1900, 2, 1);
+
+  function dateToSerial(date) {
+    const ms = date.getTime();
+    return (ms - SERIAL_EPOCH) / DAY_MS + (ms >= LEAP_CUTOFF ? 1 : 0);
+  }
+
+  function serialToDate(serial) {
+    // Excel reserves 60 for the nonexistent 1900-02-29.
+    if (serial >= 60 && serial < 61) return new Date(NaN);
+    return new Date(SERIAL_EPOCH + Math.round((serial - (serial >= 61 ? 1 : 0)) * DAY_MS));
+  }
+
+  function formatSerialDisplay(value, format) {
+    const serial = Number(value);
+    if (!Number.isFinite(serial)) return String(value);
+    const date = serialToDate(serial);
+    if (isNaN(date.getTime())) return String(value);
+    const options = { timeZone: 'UTC' };
+    if (format === 'date') return date.toLocaleDateString(undefined, options);
+    if (format === 'time') return date.toLocaleTimeString(undefined, options);
+    return date.toLocaleString(undefined, options);
+  }
+
+  function civilDate(date) {
+    const result = new Date(0);
+    result.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+    result.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+    return result;
+  }
+
+  function getEffectiveFormat(raw, fmt) {
+    if (fmt.numberFmt || fmt.customFormat || typeof raw !== 'string') return fmt;
+    const match = raw.match(/^\s*=\s*(TODAY|DATE|DATEVALUE|EDATE|EOMONTH|WORKDAY|NOW|TIME|TIMEVALUE)\s*\(/i);
+    if (!match) return fmt;
+    // Only the outermost, complete function controls the default format.
+    let depth = 1, quote = '';
+    for (let i = match[0].length; i < raw.length; ++i) {
+      const ch = raw[i];
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '(') ++depth;
+      else if (ch === ')' && --depth === 0) {
+        if (raw.slice(i + 1).trim()) return fmt;
+        const name = match[1].toUpperCase();
+        return Object.assign({}, fmt, { numberFmt: name === 'NOW' ? 'datetime' : name.startsWith('TIME') ? 'time' : 'date' });
+      }
+    }
+    return fmt;
+  }
+
+  const CIRCULAR_RANGE = Symbol('circular range');
+
   // ── Formula engine ─────────────────────────────────────────────────
-  function evaluateFormula(expr, selfKey) {
+  function _isInvalidMathError(value) {
+    return value === '#NUM!' || value === '#VALUE!';
+  }
+
+  class FormulaMathError extends Error {
+    constructor(value) {
+      super(value);
+      this.value = value;
+    }
+  }
+
+  const NAME_ERROR = new Error('#NAME?');
+
+  function evaluateFormula(expr, selfKey, checkCircular = true) {
     const deps = [];
     const result = { value: '', error: false, deps };
     try {
       result.value = _evalExpression(expr, deps, selfKey);
+      result.error = _isInvalidMathError(result.value);
     } catch (e) {
-      result.value = '#ERROR!';
+      result.value = e === DIV_ZERO ? DIV_ZERO_VALUE : (e === NAME_ERROR ? NAME_ERROR.message : (e === CIRCULAR_RANGE ? '#CIRC!' : '#ERROR!'));
+      result.error = true;
+    }
+    if (checkCircular && _hasCircularReference(deps, selfKey)) {
+      result.value = '#CIRC!';
       result.error = true;
     }
     return result;
   }
 
+  // Follow the current formula's edges, not its previous cached dependencies.
+  // A repeated node is circular only while it is on the current DFS path.
+  function _hasCircularReference(deps, selfKey) {
+    if (!selfKey || !_getSheets) return false;
+    const sheets = _getSheets();
+    const sheetIdx = _getActiveSheetIdx();
+    const root = sheetIdx + ':' + selfKey;
+    const visiting = new Set([root]), done = new Set();
+    const stack = [{ id: root, sheetIdx, deps, next: 0 }];
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      if (frame.next >= frame.deps.length) {
+        visiting.delete(frame.id);
+        done.add(frame.id);
+        stack.pop();
+        continue;
+      }
+      const ref = frame.deps[frame.next++];
+      const bang = ref.lastIndexOf('!');
+      const si = bang < 0 ? frame.sheetIdx : sheets.findIndex(s => s.name.toLowerCase() === ref.slice(0, bang).toLowerCase());
+      if (si < 0) continue;
+      const key = bang < 0 ? ref : ref.slice(bang + 1);
+      const id = si + ':' + key;
+      if (visiting.has(id)) return true;
+      if (done.has(id)) continue;
+      const data = sheets[si].cellData[key];
+      if (!data || typeof data.raw !== 'string' || !data.raw.startsWith('=')) continue;
+      visiting.add(id);
+      stack.push({ id, sheetIdx: si, deps: data.deps || [], next: 0 });
+    }
+    return false;
+  }
+
+  // Snapshot the affected dependency graph before any formula changes its edges.
+  // Recalculate shared dependents after their affected precedents, once each.
+  function getRecalculationOrder(sheetIdx, key, additional = [], includeRoot = false) {
+    const sheets = _getSheets();
+    const nodes = new Map(), queue = [];
+    function addNode(si, ref) {
+      const id = si + ':' + ref;
+      let node = nodes.get(id);
+      if (!node) {
+        node = { sheetIdx: si, key: ref, outgoing: [], incoming: 0 };
+        nodes.set(id, node);
+        queue.push(node);
+      }
+      return node;
+    }
+    const root = addNode(sheetIdx, key);
+    for (const dep of additional) addNode(dep.sheetIdx, dep.key);
+    for (let i = 0; i < queue.length; ++i) {
+      const node = queue[i];
+      for (let si = 0; si < sheets.length; ++si) {
+        const ref = si === node.sheetIdx ? node.key : sheets[node.sheetIdx].name + '!' + node.key;
+        const depSet = si === node.sheetIdx
+          ? getDependents(sheets[si].depGraph, node.key)
+          : (sheets[si].depGraph[ref] || []);
+        for (const dep of depSet) {
+          const target = addNode(si, dep);
+          if (target === root && !includeRoot) continue; // the edited cell has already been evaluated
+          node.outgoing.push(target);
+          ++target.incoming;
+        }
+      }
+    }
+
+    const ready = queue.filter(node => node.incoming === 0);
+    const order = ready.filter(node => node !== root || includeRoot);
+    const processed = new Set(ready);
+    for (let i = 0; i < ready.length; ++i) {
+      for (const target of ready[i].outgoing)
+        if (--target.incoming === 0) {
+          ready.push(target);
+          processed.add(target);
+          order.push(target);
+        }
+    }
+    // Cycles and their downstream cells cannot be topologically sorted.
+    // Evaluate them once as well; evaluateFormula diagnoses the actual cycle.
+    for (const node of queue)
+      if (!processed.has(node)) order.push(node);
+    return order.map(({ sheetIdx, key }) => ({ sheetIdx, key }));
+  }
+
+  // A conditional or dynamic reference can change the graph during evaluation.
+  // Repeat only when edges change, using the new order and all previously affected
+  // cells. Bound retries by the number of affected cells, not by numeric convergence.
+  function recalculateDependents(sheetIdx, key, recalculate) {
+    const sheets = _getSheets(), affected = new Map();
+    let order = getRecalculationOrder(sheetIdx, key);
+    for (let pass = 0; order.length && pass <= Math.max(1, affected.size); ++pass) {
+      let changed = false;
+      for (const dep of order) {
+        affected.set(dep.sheetIdx + ':' + dep.key, dep);
+        const sheet = sheets[dep.sheetIdx];
+        const before = sheet.cellData[dep.key]?.deps || [];
+        recalculate(dep);
+        const after = sheet.cellData[dep.key]?.deps || [];
+        if (before.length !== after.length || before.some((ref, i) => ref !== after[i])) changed = true;
+      }
+      if (!changed) break;
+      order = getRecalculationOrder(sheetIdx, key, [...affected.values()], true);
+    }
+    return [...affected.values()];
+  }
+
+  function _readCell(col, row, deps, sheetIdx = _getActiveSheetIdx ? _getActiveSheetIdx() : 0, refKey) {
+    const key = _cellKey ? _cellKey(col, row) : (refKey || (_colName ? _colName(col) + (row + 1) : String.fromCharCode(65 + col) + (row + 1)));
+    const sheets = _getSheets ? _getSheets() : null;
+    const local = !sheets || sheetIdx === _getActiveSheetIdx();
+    deps.push(local ? key : sheets[sheetIdx].name + '!' + key);
+    if (local) return _readCellValue(col, row);
+    const entry = sheets[sheetIdx].cellData[key];
+    if (!entry) return '';
+    return entry.value === DIV_ZERO_VALUE && entry.error ? DIV_ZERO : (entry.value ?? '');
+  }
+
   function _evalExpression(expr, deps, selfKey) {
     let processed = expr;
     processed = _resolveAllFunctions(processed, deps, selfKey);
+    if (_containsNameError(processed)) throw NAME_ERROR;
     processed = processed.replace(/&/g, '+');
-    processed = processed.replace(/\^/g, '**');
     processed = processed.replace(/<>/g, '!==');
     processed = processed.replace(/(?<![<>=!])=(?!=)/g, '===');
 
@@ -44,46 +239,131 @@
     for (const [name, range] of Object.entries(nr))
       processed = processed.replace(new RegExp('\\b' + name + '\\b', 'gi'), range);
 
-    // Sheet references like Sheet1!A1
-    processed = processed.replace(/([A-Za-z0-9_]+)!([A-Z]+\d+(?::[A-Z]+\d+)?)/gi, (match, sheetName, ref) => {
-      const sheets = _getSheets();
-      const si = sheets.findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase());
+    // Resolve each reference once; quoted text is not a cell reference.
+    processed = processed.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])(?:([A-Za-z0-9_]+)!)?(\$?[A-Z]+\$?\d+)(?![\w$])/gi, (match, sheetName, ref) => {
+      if (!ref) return match;
+      const si = sheetName
+        ? (_getSheets ? _getSheets().findIndex(s => s.name.toLowerCase() === sheetName.toLowerCase()) : -1)
+        : (_getActiveSheetIdx ? _getActiveSheetIdx() : 0);
       if (si < 0) return '0';
-      const saved = _getActiveSheetIdx();
-      _setActiveSheetIdx(si);
-      const val = _resolveRef(ref, deps, selfKey);
-      _setActiveSheetIdx(saved);
-      return val;
-    });
-
-    processed = processed.replace(/\b([A-Z]+)(\d+)\b/gi, (match, col, row) => {
-      const key = col.toUpperCase() + row;
-      if (key === selfKey) return '0';
-      deps.push(key);
-      const parsed = _parseKey(key);
-      if (!parsed) return '0';
-      return _cellValueToJS(_getCellValue(parsed.col, parsed.row));
+      return _resolveRef(ref, deps, si);
     });
 
     processed = processed.replace(/(\d+(?:\.\d+)?)%/g, (_, n) => String(Number(n) / 100));
 
-    const fn = new Function('"use strict"; return (' + processed + ');');
-    return fn();
+    processed = _translatePowers(processed);
+
+    const fn = new Function('__checkedDivisor', DIV_ZERO_TOKEN, '"use strict"; return (' + _guardDivisions(processed) + ');');
+    const value = fn(_checkedDivisor, _throwDivZero);
+    return typeof value === 'number' && Number.isNaN(value) ? '#VALUE!' : value;
   }
 
-  function _resolveRef(ref, deps, selfKey) {
-    const rm = ref.match(/^([A-Z]+)(\d+)$/i);
-    if (rm) {
-      const key = rm[1].toUpperCase() + rm[2];
-      deps.push(key);
-      const p = _parseKey(key);
-      if (!p) return '0';
-      return _cellValueToJS(_getCellValue(p.col, p.row));
+  function _throwDivZero() { throw DIV_ZERO; }
+
+  function _checkedDivisor(value) {
+    if (Number(value) === 0) _throwDivZero();
+    return value;
+  }
+
+  // At this point functions, references and percentages have been substituted.
+  // Wrap only the right operand of each division, preserving JS precedence,
+  // associativity, whitespace and string literals. A final Infinity/NaN check
+  // would miss errors masked by later arithmetic or comparisons.
+  function _guardDivisions(expr) {
+    const tokens = [...expr.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|\*\*|[^\s]/g)];
+    const before = [], after = [];
+    const operandEnd = start => {
+      let i = start;
+      while (tokens[i] && ['+', '-', '!', '~'].includes(tokens[i][0])) ++i;
+      if (!tokens[i]) return -1;
+      if (tokens[i][0] === '(') {
+        let depth = 1;
+        while (++i < tokens.length && depth) {
+          if (tokens[i][0] === '(') ++depth;
+          else if (tokens[i][0] === ')') --depth;
+          if (!depth) break;
+        }
+        if (depth) return -1;
+      }
+      if (tokens[i + 1]?.[0] === '**') return operandEnd(i + 2);
+      return i;
+    };
+
+    for (let i = 0; i < tokens.length; ++i) {
+      if (tokens[i][0] === DIV_ZERO_TOKEN)
+        after[i] = '()' + (after[i] || '');
+      if (tokens[i][0] !== '/') continue;
+      const end = operandEnd(i + 1);
+      if (end < 0) continue; // Let the evaluator report malformed syntax.
+      before[i + 1] = '__checkedDivisor(' + (before[i + 1] || '');
+      after[end] = (after[end] || '') + ')';
     }
-    return '0';
+
+    let result = '', offset = 0;
+    for (let i = 0; i < tokens.length; ++i) {
+      const token = tokens[i];
+      result += expr.slice(offset, token.index) + (before[i] || '') + token[0] + (after[i] || '');
+      offset = token.index + token[0].length;
+    }
+    return result + expr.slice(offset);
+  }
+
+  // Spreadsheet unary signs bind more tightly than exponentiation. JavaScript
+  // requires explicit parentheses around a signed base; keep binary operators,
+  // exponent chains and explicit grouping in their original order.
+  function _translatePowers(expr) {
+    if (!expr.includes('^') && !expr.includes('**')) return expr;
+
+    // Work on resolved operands, keeping strings and scientific notation intact.
+    const tokens = Array.from(expr.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|\*\*|\S/g));
+    if (!tokens.some(t => t[0] === '^' || t[0] === '**')) return expr;
+
+    const parts = expr.split('');
+    const groups = new Map(), stack = [];
+    for (let i = 0; i < tokens.length; ++i) {
+      const t = tokens[i][0];
+      if (t === '(') stack.push(i);
+      else if (t === ')' && stack.length) groups.set(stack.pop(), i);
+      else if (t === '^') parts[tokens[i].index] = '**';
+    }
+
+    const isSign = t => t === '+' || t === '-';
+    const isAtom = t => /^(?:\d|\.\d|[A-Za-z_$"'])/.test(t);
+    const endsOperand = t => isAtom(t) || t === ')' || t === ']';
+
+    for (let i = 0; i < tokens.length; ++i) {
+      if (!isSign(tokens[i][0]) || (i > 0 && endsOperand(tokens[i - 1][0]))) continue;
+      const start = i;
+      while (i + 1 < tokens.length && isSign(tokens[i + 1][0])) ++i;
+      const operand = i + 1;
+      if (operand >= tokens.length) continue;
+      const end = tokens[operand][0] === '(' ? groups.get(operand) : isAtom(tokens[operand][0]) ? operand : undefined;
+      if (end === undefined) continue;
+
+      parts[tokens[start].index] = '(' + parts[tokens[start].index];
+      // Adjacent unary signs must not become JavaScript ++ or -- operators.
+      for (let j = start + 1; j <= i; ++j)
+        parts[tokens[j].index] = ' ' + parts[tokens[j].index];
+      const last = tokens[end].index + tokens[end][0].length - 1;
+      parts[last] += ')';
+    }
+    return parts.join('');
+  }
+
+  function _resolveRef(ref, deps, sheetIdx = _getActiveSheetIdx ? _getActiveSheetIdx() : 0) {
+    const cleanRef = ref.replace(/\$/g, '').toUpperCase();
+    const p = _parseKey(cleanRef);
+    if (!p) return '0';
+    return _cellValueToJS(_readCell(p.col, p.row, deps, sheetIdx, cleanRef));
+  }
+
+  function _readCellValue(col, row) {
+    const value = _getCellValue(col, row);
+    return value === DIV_ZERO_VALUE && _getCellError && _getCellError(col, row) ? DIV_ZERO : value;
   }
 
   function _cellValueToJS(val) {
+    if (val === DIV_ZERO) return DIV_ZERO_TOKEN;
     if (typeof val === 'number') return String(val);
     if (typeof val === 'string' && val !== '') {
       const n = Number(val);
@@ -93,13 +373,41 @@
     return '0';
   }
 
+  function _containsNameError(expr) {
+    return expr.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '').includes(NAME_ERROR.message);
+  }
+
   function _resolveAllFunctions(expr, deps, selfKey) {
+    // Match innermost calls without treating function-like text as a call.
+    const calls = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|([A-Z_][A-Z0-9_.]*)\s*\(((?:[^()"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*)\)/gi;
     for (let iter = 0; iter < 80; ++iter) {
-      const match = expr.match(/([A-Z_][A-Z0-9_.]*)\s*\(([^()]*)\)/i);
+      calls.lastIndex = 0;
+      let match;
+      while ((match = calls.exec(expr)) && !match[1]) {}
       if (!match) break;
       const fn = match[1].toUpperCase();
       const args = match[2];
-      const replacement = _evalFunction(fn, args, deps, selfKey);
+      let replacement;
+      // Keep the error token unquoted until it reaches the evaluator or an
+      // error handler; ordinary functions must not coerce it to zero.
+      if (_containsNameError(args) && !['IFERROR', 'IFNA', 'ISERROR', 'ERROR.TYPE', 'ERRORTYPE', 'IF', 'IFS', 'SWITCH'].includes(fn))
+        replacement = NAME_ERROR.message;
+      else {
+        try {
+          replacement = _evalFunction(fn, args, deps, selfKey);
+          // Numeric functions serialize their results as JavaScript expressions.
+          if (replacement === 'NaN') replacement = '"#NUM!"';
+        } catch (e) {
+          if (e === DIV_ZERO)
+            replacement = DIV_ZERO_TOKEN;
+          else if (e === NAME_ERROR)
+            replacement = NAME_ERROR.message;
+          else if (e instanceof FormulaMathError)
+            replacement = JSON.stringify(e.value);
+          else
+            throw e;
+        }
+      }
       expr = expr.substring(0, match.index) + replacement + expr.substring(match.index + match[0].length);
     }
     return expr;
@@ -122,7 +430,7 @@
 
   function _evalSub(expr, deps, selfKey) {
     try { return _evalExpression(expr.trim(), deps, selfKey); }
-    catch { return 0; }
+    catch (e) { if (e === DIV_ZERO || e === NAME_ERROR) throw e; return 0; }
   }
 
   function _evalSubStr(expr, deps, selfKey) {
@@ -133,7 +441,63 @@
   function _evalSubNum(expr, deps, selfKey) {
     const v = _evalSub(expr, deps, selfKey);
     const n = Number(v);
-    return isNaN(n) ? 0 : n;
+    if (_isInvalidMathError(v)) throw new FormulaMathError(v);
+    if (Number.isNaN(n)) throw new FormulaMathError('#VALUE!');
+    return n;
+  }
+
+  function _parseRange(rangeStr) {
+    const trimmed = rangeStr.trim();
+    const cells = trimmed.match(/^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/i);
+    if (cells) {
+      const c1 = _colIndex(cells[1].toUpperCase()), c2 = _colIndex(cells[3].toUpperCase());
+      const r1 = parseInt(cells[2], 10) - 1, r2 = parseInt(cells[4], 10) - 1;
+      return { c1: Math.min(c1, c2), c2: Math.max(c1, c2), r1: Math.min(r1, r2), r2: Math.max(r1, r2), wholeColumn: false };
+    }
+
+    const columns = trimmed.match(/^\$?([A-Z]+):\$?([A-Z]+)$/i);
+    if (!columns) return null;
+    const first = _colIndex(columns[1].toUpperCase()), last = _colIndex(columns[2].toUpperCase());
+    const c1 = Math.min(first, last), c2 = Math.max(first, last);
+    let r2 = -1;
+    const data = _S().cellData;
+    for (const key of Object.keys(data)) {
+      if (data[key].raw === '') continue;
+      const cell = _parseKey(key);
+      if (cell && cell.col >= c1 && cell.col <= c2) r2 = Math.max(r2, cell.row);
+    }
+    return { c1, c2, r1: 0, r2, wholeColumn: true };
+  }
+
+  function* _rangeRows(range, deps, selfKey) {
+    const { c1, c2, r1, r2, wholeColumn } = range;
+    if (wholeColumn) {
+      const self = selfKey && _parseKey(selfKey);
+      if (self && self.col >= c1 && self.col <= c2) throw CIRCULAR_RANGE;
+      // Column dependencies also cover cells that do not exist yet.
+      for (let c = c1; c <= c2; ++c) {
+        const name = _colName(c);
+        deps.push(name + ':' + name);
+      }
+    }
+    for (let r = r1; r <= r2; ++r) {
+      const row = [];
+      for (let c = c1; c <= c2; ++c)
+        row.push(_readCell(c, r, deps));
+      yield row;
+    }
+  }
+
+  function getDependents(depGraph, key) {
+    const dependents = new Set(depGraph[key]);
+    const cell = _parseKey(key);
+    if (cell) {
+      const col = _colName(cell.col);
+      const columnDependents = depGraph[col + ':' + col];
+      if (columnDependents)
+        for (const dep of columnDependents) dependents.add(dep);
+    }
+    return dependents;
   }
 
   function _collectRangeValues(argsStr, deps, selfKey) {
@@ -142,23 +506,18 @@
     for (const part of parts) {
       const trimmed = part.trim();
       if (!trimmed) continue;
-      const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-      if (rangeMatch) {
-        const c1 = _colIndex(rangeMatch[1].toUpperCase());
-        const r1 = parseInt(rangeMatch[2], 10) - 1;
-        const c2 = _colIndex(rangeMatch[3].toUpperCase());
-        const r2 = parseInt(rangeMatch[4], 10) - 1;
-        for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r)
-          for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-            const key = _cellKey(c, r);
-            if (key !== selfKey) deps.push(key);
-            values.push(_getCellValue(c, r));
-          }
+      const range = _parseRange(trimmed);
+      if (range) {
+        for (const row of _rangeRows(range, deps, selfKey))
+          for (const value of row) values.push(value);
       } else {
-        const val = _evalSub(trimmed, deps, selfKey);
+        let val;
+        try { val = _evalSub(trimmed, deps, selfKey); }
+        catch (e) { if (e !== DIV_ZERO) throw e; val = DIV_ZERO; }
         values.push(typeof val === 'number' ? val : (typeof val === 'string' && val !== '' ? (isNaN(Number(val)) ? val : Number(val)) : val));
       }
     }
+    if (values.includes(DIV_ZERO)) _throwDivZero();
     return values;
   }
 
@@ -171,23 +530,9 @@
   }
 
   function _getRangeArray(rangeStr, deps, selfKey) {
-    const trimmed = rangeStr.trim();
-    const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-    if (!rangeMatch) return [];
-    const c1 = _colIndex(rangeMatch[1].toUpperCase());
-    const r1 = parseInt(rangeMatch[2], 10) - 1;
-    const c2 = _colIndex(rangeMatch[3].toUpperCase());
-    const r2 = parseInt(rangeMatch[4], 10) - 1;
-    const rows = [];
-    for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); ++r) {
-      const row = [];
-      for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); ++c) {
-        const key = _cellKey(c, r);
-        if (key !== selfKey) deps.push(key);
-        row.push(_getCellValue(c, r));
-      }
-      rows.push(row);
-    }
+    const range = _parseRange(rangeStr);
+    const rows = range ? Array.from(_rangeRows(range, deps, selfKey)) : [];
+    if (rows.some(row => row.includes(DIV_ZERO))) _throwDivZero();
     return rows;
   }
 
@@ -334,25 +679,25 @@
       case 'T': { const v = _evalSub(args, deps, selfKey); return typeof v === 'string' ? '"' + v + '"' : '""'; }
 
       // ── Date/Time ──
-      case 'NOW': return String(Date.now());
-      case 'TODAY': { const d = new Date(); d.setHours(0, 0, 0, 0); return String(d.getTime()); }
-      case 'DATE': { const p = a(); return String(new Date(_evalSubNum(p[0], deps, selfKey), _evalSubNum(p[1], deps, selfKey) - 1, _evalSubNum(p[2], deps, selfKey)).getTime()); }
-      case 'TIME': { const p = a(); return String((_evalSubNum(p[0], deps, selfKey) * 3600 + _evalSubNum(p[1], deps, selfKey) * 60 + _evalSubNum(p[2], deps, selfKey)) * 1000); }
-      case 'YEAR': return String(new Date(_evalSubNum(args, deps, selfKey)).getFullYear());
-      case 'MONTH': return String(new Date(_evalSubNum(args, deps, selfKey)).getMonth() + 1);
-      case 'DAY': return String(new Date(_evalSubNum(args, deps, selfKey)).getDate());
-      case 'HOUR': return String(new Date(_evalSubNum(args, deps, selfKey)).getHours());
-      case 'MINUTE': return String(new Date(_evalSubNum(args, deps, selfKey)).getMinutes());
-      case 'SECOND': return String(new Date(_evalSubNum(args, deps, selfKey)).getSeconds());
-      case 'WEEKDAY': return String(new Date(_evalSubNum(args, deps, selfKey)).getDay() + 1);
-      case 'WEEKNUM': { const d = new Date(_evalSubNum(args, deps, selfKey)); const start = new Date(d.getFullYear(), 0, 1); return String(Math.ceil(((d - start) / 86400000 + start.getDay() + 1) / 7)); }
-      case 'DATEDIF': { const p = a(); const d1 = new Date(_evalSubNum(p[0], deps, selfKey)), d2 = new Date(_evalSubNum(p[1], deps, selfKey)); const unit = _evalSubStr(p[2], deps, selfKey).toUpperCase(); if (unit === 'D') return String(Math.floor((d2 - d1) / 86400000)); if (unit === 'M') return String((d2.getFullYear() - d1.getFullYear()) * 12 + d2.getMonth() - d1.getMonth()); if (unit === 'Y') return String(d2.getFullYear() - d1.getFullYear()); return '0'; }
-      case 'DATEVALUE': return String(new Date(_evalSubStr(args, deps, selfKey)).getTime() || 0);
-      case 'TIMEVALUE': { const p = _evalSubStr(args, deps, selfKey).split(':'); return String(((Number(p[0]) || 0) * 3600 + (Number(p[1]) || 0) * 60 + (Number(p[2]) || 0)) * 1000); }
-      case 'EOMONTH': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); const months = _evalSubNum(p[1], deps, selfKey); d.setMonth(d.getMonth() + months + 1, 0); return String(d.getTime()); }
-      case 'EDATE': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); d.setMonth(d.getMonth() + _evalSubNum(p[1], deps, selfKey)); return String(d.getTime()); }
-      case 'NETWORKDAYS': { const p = a(); const d1 = new Date(_evalSubNum(p[0], deps, selfKey)), d2 = new Date(_evalSubNum(p[1], deps, selfKey)); let cnt = 0; const cur = new Date(d1); while (cur <= d2) { const dow = cur.getDay(); if (dow !== 0 && dow !== 6) ++cnt; cur.setDate(cur.getDate() + 1); } return String(cnt); }
-      case 'WORKDAY': { const p = a(); const d = new Date(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); while (days > 0) { d.setDate(d.getDate() + 1); const dow = d.getDay(); if (dow !== 0 && dow !== 6) --days; } return String(d.getTime()); }
+      case 'NOW': return String(dateToSerial(civilDate(new Date())));
+      case 'TODAY': return String(Math.floor(dateToSerial(civilDate(new Date()))));
+      case 'DATE': { const p = a(); let year = Math.trunc(_evalSubNum(p[0], deps, selfKey)); if (year >= 0 && year < 1900) year += 1900; const d = new Date(0); d.setUTCFullYear(year, Math.trunc(_evalSubNum(p[1], deps, selfKey)) - 1, Math.trunc(_evalSubNum(p[2], deps, selfKey))); return String(dateToSerial(d)); }
+      case 'TIME': { const p = a(); return String((_evalSubNum(p[0], deps, selfKey) * 3600 + _evalSubNum(p[1], deps, selfKey) * 60 + _evalSubNum(p[2], deps, selfKey)) / 86400); }
+      case 'YEAR': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCFullYear());
+      case 'MONTH': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCMonth() + 1);
+      case 'DAY': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCDate());
+      case 'HOUR': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCHours());
+      case 'MINUTE': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCMinutes());
+      case 'SECOND': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCSeconds());
+      case 'WEEKDAY': return String(serialToDate(_evalSubNum(args, deps, selfKey)).getUTCDay() + 1);
+      case 'WEEKNUM': { const d = serialToDate(_evalSubNum(args, deps, selfKey)); const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return String(Math.ceil(((d - start) / 86400000 + start.getUTCDay() + 1) / 7)); }
+      case 'DATEDIF': { const p = a(); const d1 = serialToDate(_evalSubNum(p[0], deps, selfKey)), d2 = serialToDate(_evalSubNum(p[1], deps, selfKey)); const unit = _evalSubStr(p[2], deps, selfKey).toUpperCase(); if (unit === 'D') return String(Math.floor((d2 - d1) / 86400000)); if (unit === 'M') return String((d2.getUTCFullYear() - d1.getUTCFullYear()) * 12 + d2.getUTCMonth() - d1.getUTCMonth()); if (unit === 'Y') return String(d2.getUTCFullYear() - d1.getUTCFullYear()); return '0'; }
+      case 'DATEVALUE': { const text = _evalSubStr(args, deps, selfKey); const d = new Date(text); return String(Math.floor(dateToSerial(/^\d{4}-\d{2}-\d{2}$/.test(text) ? d : civilDate(d))) || 0); }
+      case 'TIMEVALUE': { const p = _evalSubStr(args, deps, selfKey).split(':'); return String(((Number(p[0]) || 0) * 3600 + (Number(p[1]) || 0) * 60 + (Number(p[2]) || 0)) / 86400); }
+      case 'EOMONTH': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); const months = _evalSubNum(p[1], deps, selfKey); d.setUTCMonth(d.getUTCMonth() + months + 1, 0); return String(dateToSerial(d)); }
+      case 'EDATE': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); d.setUTCMonth(d.getUTCMonth() + _evalSubNum(p[1], deps, selfKey)); return String(dateToSerial(d)); }
+      case 'NETWORKDAYS': { const p = a(); const d1 = serialToDate(_evalSubNum(p[0], deps, selfKey)), d2 = serialToDate(_evalSubNum(p[1], deps, selfKey)); let cnt = 0; const cur = new Date(d1); while (cur <= d2) { const dow = cur.getUTCDay(); if (dow !== 0 && dow !== 6) ++cnt; cur.setUTCDate(cur.getUTCDate() + 1); } return String(cnt); }
+      case 'WORKDAY': { const p = a(); const d = serialToDate(_evalSubNum(p[0], deps, selfKey)); let days = _evalSubNum(p[1], deps, selfKey); if (!Number.isFinite(d.getTime()) || !Number.isFinite(days)) return '"#NUM!"'; while (days > 0) { d.setUTCDate(d.getUTCDate() + 1); const dow = d.getUTCDay(); if (dow !== 0 && dow !== 6) --days; } return String(dateToSerial(d)); }
 
       // ── Logical ──
       case 'IF': { const p = a(); const cond = _evalSub(p[0], deps, selfKey); return (cond && cond !== 0 && cond !== '0' && cond !== '' && cond !== false) ? _cellValueToJS(_evalSub(p[1], deps, selfKey)) : (p.length > 2 ? _cellValueToJS(_evalSub(p[2], deps, selfKey)) : '0'); }
@@ -362,7 +707,7 @@
       case 'TRUE': return 'true';
       case 'FALSE': return 'false';
       case 'IFERROR': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (typeof v === 'string' && v.startsWith('#')) return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
-      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch { return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
+      case 'IFNA': { const p = a(); try { const v = _evalExpression(p[0].trim(), deps, selfKey); if (v === '#N/A') return _cellValueToJS(_evalSub(p[1], deps, selfKey)); return _cellValueToJS(v); } catch (e) { if (e === DIV_ZERO || e === NAME_ERROR) throw e; return _cellValueToJS(_evalSub(p[1], deps, selfKey)); } }
       case 'IFS': { const p = a(); for (let i = 0; i < p.length - 1; i += 2) { const c = _evalSub(p[i], deps, selfKey); if (c && c !== 0 && c !== '0' && c !== false) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); } return '"#N/A"'; }
       case 'SWITCH': { const p = a(); const v = _evalSub(p[0], deps, selfKey); for (let i = 1; i < p.length - 1; i += 2) if (_evalSub(p[i], deps, selfKey) == v) return _cellValueToJS(_evalSub(p[i + 1], deps, selfKey)); return p.length % 2 === 0 ? _cellValueToJS(_evalSub(p[p.length - 1], deps, selfKey)) : '"#N/A"'; }
 
@@ -397,9 +742,7 @@
         if (newCol < 0 || newRow < 0) return '"#REF!"';
 
         if (h === 1 && w === 1) {
-          const key = _cellKey(newCol, newRow);
-          if (key !== selfKey) deps.push(key);
-          return _cellValueToJS(_getCellValue(newCol, newRow));
+          return _cellValueToJS(_readCell(newCol, newRow, deps));
         }
 
         // Multi-cell range -- build ref and resolve like SUM would
@@ -409,7 +752,7 @@
         const rangeVals = _collectRangeNumericValues(rangeRef, deps, selfKey);
         return String(rangeVals.reduce((s, v) => s + v, 0));
       }
-      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); const p = _parseKey(ref); if (!p) return '0'; deps.push(ref); return _cellValueToJS(_getCellValue(p.col, p.row)); }
+      case 'INDIRECT': { const ref = _evalSubStr(args, deps, selfKey); return _resolveRef(ref, deps); }
       case 'CHOOSE': { const p = a(); const idx = _evalSubNum(p[0], deps, selfKey); return (idx >= 1 && idx < p.length) ? _cellValueToJS(_evalSub(p[idx], deps, selfKey)) : '0'; }
       case 'ROW': { if (!args.trim()) return String(_parseKey(selfKey)?.row + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.row + 1 : 0); }
       case 'COLUMN': { if (!args.trim()) return String(_parseKey(selfKey)?.col + 1 || 0); const p = _parseKey(args.trim()); return String(p ? p.col + 1 : 0); }
@@ -474,7 +817,7 @@
       case 'ISLOGICAL': { const v = _evalSub(args, deps, selfKey); return String(v === true || v === false); }
       case 'TYPE': { const v = _evalSub(args, deps, selfKey); if (typeof v === 'number') return '1'; if (typeof v === 'string') return '2'; if (typeof v === 'boolean') return '4'; return '0'; }
       case 'NA': return '"#N/A"';
-      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch { return '1'; } }
+      case 'ERROR.TYPE': case 'ERRORTYPE': { try { const v = _evalExpression(args.trim(), deps, selfKey); if (typeof v === 'string') { if (v === '#N/A') return '7'; if (v === '#VALUE!') return '3'; if (v === '#REF!') return '4'; if (v === '#NAME?') return '5'; if (v === '#DIV/0!') return '2'; if (v === '#NULL!') return '1'; } return '"#N/A"'; } catch (e) { return e === DIV_ZERO ? '2' : (e === NAME_ERROR ? '5' : '1'); } }
 
       // ── Dynamic Array / Lookup ──
       case 'XLOOKUP': {
@@ -652,9 +995,11 @@
         const textParts = [];
         for (let i = 2; i < p.length; ++i) {
           const trimmed = p[i].trim();
-          const rangeMatch = trimmed.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
-          if (rangeMatch) {
-            const rangeVals = _collectRangeValues(trimmed, deps, selfKey);
+          const range = _parseRange(trimmed);
+          if (range) {
+            const rangeVals = [];
+            for (const row of _rangeRows(range, deps, selfKey))
+              for (const value of row) rangeVals.push(value);
             for (const v of rangeVals) {
               const sv = String(v === null || v === undefined ? '' : v);
               if (skip && sv === '') continue;
@@ -868,7 +1213,7 @@
         return String(_binomPMF(successes, trials, prob));
       }
 
-      default: return '0';
+      default: return NAME_ERROR.message;
     }
   }
 
@@ -965,8 +1310,13 @@
 
   // ── Full Excel-style custom number format parser ──────────────────
   function formatNumberCustom(value, formatCode) {
-    if (!formatCode || formatCode === 'General' || formatCode === 'general')
-      return String(value);
+    if (!formatCode || formatCode === 'General' || formatCode === 'general') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return String(value);
+      const rounded = value.toPrecision(15);
+      const num = Number(rounded);
+      // Keep the rounded decimal text if converting it back would overflow.
+      return Number.isFinite(num) ? String(num) : rounded;
+    }
 
     // Split into sections: positive;negative;zero;text
     const sections = _splitFormatSections(formatCode);
@@ -1157,37 +1507,31 @@
   }
 
   function _formatDateTime(num, fmt) {
-    const d = new Date(num);
+    const d = serialToDate(num);
     if (isNaN(d.getTime())) return String(num);
-    let result = fmt;
-    const h12 = /AM\/PM|am\/pm/i.test(result);
-    let hours = d.getHours();
-    let ampm = '';
-    if (h12) {
-      ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12 || 12;
-    }
-    result = result.replace(/yyyy/gi, String(d.getFullYear()));
-    result = result.replace(/yy/gi, String(d.getFullYear()).slice(-2));
-    result = result.replace(/mmmm/gi, ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]);
-    result = result.replace(/mmm/gi, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);
-    result = result.replace(/dd/gi, String(d.getDate()).padStart(2, '0'));
-    result = result.replace(/\bd\b/gi, String(d.getDate()));
-    // Handle mm for minutes vs months: mm after hh or before ss = minutes
-    result = result.replace(/hh/gi, String(hours).padStart(2, '0'));
-    result = result.replace(/\bh\b/gi, String(hours));
-    // mm after h or before s = minutes
-    result = result.replace(/(h[h ]?)(mm)/gi, (_, prefix, mm) => prefix + String(d.getMinutes()).padStart(2, '0'));
-    result = result.replace(/(mm)([ ]?s)/gi, (_, mm, suffix) => String(d.getMinutes()).padStart(2, '0') + suffix);
-    // Remaining mm = month
-    result = result.replace(/mm/gi, String(d.getMonth() + 1).padStart(2, '0'));
-    result = result.replace(/\bm\b/gi, String(d.getMonth() + 1));
-    result = result.replace(/ss/gi, String(d.getSeconds()).padStart(2, '0'));
-    result = result.replace(/\bs\b/gi, String(d.getSeconds()));
-    result = result.replace(/AM\/PM/gi, ampm);
-    result = result.replace(/"([^"]*)"/g, '$1');
-    return result;
+    const h12 = /AM\/PM/i.test(fmt);
+    const hour = d.getUTCHours();
+    const hours = h12 ? hour % 12 || 12 : hour;
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return fmt.replace(/"([^"]*)"|AM\/PM|yyyy|yy|mmmm|mmm|mm|m|dd|d|hh|h|ss|s/gi, (token, literal, offset) => {
+      if (literal !== undefined) return literal;
+      let value;
+      switch (token.toLowerCase()) {
+        case 'am/pm': return hour >= 12 ? 'PM' : 'AM';
+        case 'yyyy': return String(d.getUTCFullYear());
+        case 'yy': return String(d.getUTCFullYear()).slice(-2);
+        case 'mmmm': return months[d.getUTCMonth()];
+        case 'mmm': return months[d.getUTCMonth()].slice(0, 3);
+        case 'm': case 'mm':
+          value = /h+[: ]*$/i.test(fmt.slice(0, offset)) || /^[: ]*s/i.test(fmt.slice(offset + token.length)) ? d.getUTCMinutes() : d.getUTCMonth() + 1;
+          break;
+        case 'd': case 'dd': value = d.getUTCDate(); break;
+        case 'h': case 'hh': value = hours; break;
+        case 's': case 'ss': value = d.getUTCSeconds(); break;
+      }
+      return String(value).padStart(token.length, '0');
+    });
   }
 
-  SS.FormulaEngine = { init, evaluateFormula, formatNumberCustom };
+  SS.FormulaEngine = { init, evaluateFormula, recalculateDependents, formatNumberCustom, serialToDate, getEffectiveFormat, formatSerialDisplay, getDependents };
 })();

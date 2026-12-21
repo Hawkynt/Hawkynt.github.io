@@ -55,7 +55,7 @@
     const v = visibleRect();
 
     if (G.screen === 'play' && G.run) {
-      Step.updatePlay(dt);
+      if (!G.hold) Step.updatePlay(dt);
       if (G.screen === 'play' && G.run) {
         Camera.updateCamera(dt);
         fxWorld.update(dt);
@@ -91,6 +91,7 @@
     flash.update(dt);
     flash.draw(ctx, v);
     Hud.drawFade(dt, v);
+    NS.music.update(dt);
     updateStatusBar();
     requestAnimationFrame(gameLoop);
   }
@@ -140,6 +141,13 @@
       case 'tutorial':
         if (G.screen === 'play') Pause.pauseGame();
         Help.openHelp(G.screen === 'pause' ? 'pause' : 'title');
+        break;
+      case 'music':
+        if (SZ.GameMusic) SZ.GameMusic.toggle();
+        break;
+      case 'goals':
+        if (G.screen === 'play') Pause.pauseGame();
+        NS.meta.open();
         break;
       case 'controls':
         if (G.screen === 'play') Pause.pauseGame();

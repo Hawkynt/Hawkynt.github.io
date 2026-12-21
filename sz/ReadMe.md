@@ -189,6 +189,9 @@ sz/
       syntax-highlighter.css    Token color classes for syntax highlighting (26 token types)
       syntax-highlighter.js     SZ.SyntaxHighlighter (tokenizer for 19 languages, highlightBlock/highlightLine)
       game-effects.js           SZ.GameEffects (ParticleSystem, ScreenShake, FloatingText, drawGlow)
+      game-goals.js             SZ.GameGoals (achievements, daily quests, streak, festivals, cosmetics, Daily recipe, Goals panel)
+      game-story.js             SZ.GameStory (letterboxed dialogue scenes with pixel portraits)
+      game-music.js             SZ.GameMusic (procedural soundtrack: styles, an endless arranger, level variants, crossfades, intensity, stingers)
     libs/                       Vendored third-party libraries (offline-capable)
       mammoth.browser.min.js    DOCX→HTML converter (BSD-2)
       jszip.min.js              ZIP creation for DOCX export (MIT)
@@ -200,13 +203,13 @@ sz/
     explorer/                   File manager with VFS operations + object tree browser
     image-viewer/               Image viewer with zoom/rotate/navigate (Accessories)
     media-player/               Audio/video player with visualization (Entertainment)
-    minesweeper/                Classic Minesweeper game (Games)
+    minesweeper/                Minesweeper: The Bloomfield Expedition - story of logic-proven fields, guardians, faithful Classic, Daily, Zen, Rush, Gauntlet, Versus CPU, tech tree (Games)
     notepad/                    Plain text editor with VFS integration (Accessories)
     paint/                      Paint.NET-class bitmap editor with layers, effects, ribbon UI (Accessories)
     solitaire/                  Klondike solitaire card game (Games)
     task-manager/               Task manager with event-loop lag + NT-style graphs (hidden)
     terminal/                   Multi-shell terminal: cmd.exe + bash with VFS (System Tools)
-    tetris/                     Classic Tetris game (Games)
+    tetris/                     The Spire of Lumen -- block puzzle with a 5-realm story, guardians, 7 modes, powers, tech tree, skins, festivals (Games)
     web-browser/                Iframe-based web browser with bookmarks (Internet)
     wordpad/                    Rich text editor with formatting toolbar (Accessories) — modular: docx-engine, rtf-engine, comments-tracking, toc-footnotes, image-tools, spell-check, styles-gallery, equation-editor, auto-correct, field-codes, sections, bibliography, auto-text
     color-picker/               Advanced color picker with multiple colorspaces (Accessories)
@@ -217,11 +220,12 @@ sz/
     freecell/                   FreeCell card game (Games)
     spider-solitaire/           Spider solitaire card game (Games)
     snake/                      Classic Snake game with particle effects (Games)
-    breakout/                   Breakout brick-breaker with power-ups (Games)
+    breakout/                   Prism Run -- brick breaker with a 5-fortress story, guardians, 5 modes, 12 power-ups, tech tree, skins, festivals (Games)
     space-invaders/             Space Invaders with shields and UFO bonus (Games)
     asteroids/                  Asteroids Enhanced -- 7 rock types, 6 enemy types, bosses, allies, zones, powerups, 4 modes, resizable field (Games)
     pacman/                     Pac-Man with 4-ghost AI and maze chase (Games)
     space-combat/               Space Combat with 9 weapons, 7 persistent upgrades, 11 enemy types, boss fights every 5 waves (Games)
+    late-line/                  Late Line -- ride the last train; deliver letters at every stop and catch it before it leaves (Games)
     card-games/                 Card Games Suite — card games with AI opponents (Games)
     function-plotter/           Mathematical function plotter with analysis (Office)
     readme-generator/           Template-based README.md builder (Development)
@@ -1001,6 +1005,9 @@ A bottom-anchored bar (default 35px, adapts to start button height) with:
 - Right column (beige): System items -- My Computer, My Documents, Control Panel, Task Manager, Search, Run
 - Footer: Blue gradient strip with Log Off and Turn Off buttons
 - MRU auto-updates when apps are launched (most recent at top, capped at 6)
+- **Long lists:** a flyout taller than the space above the taskbar flows into columns (150-200 px each), so a whole category is visible at once. Only columns wider than the screen scroll sideways, which matters on phones.
+- **Scrolling:** resting the mouse near the top or bottom edge of an overflowing list scrolls it, faster the closer to the edge, and sideways for a flyout in columns. Hovering the scroll arrows scrolls too, as on classic Windows. Fingers scroll as usual.
+- **Touch:** a tap opens the menu and categories. Scrolling with a finger never opens or closes anything. A tap outside the menu closes it, and a tap elsewhere inside it folds the flyout away.
 
 ### Context Menu (`js/context-menu.js`)
 
@@ -1111,6 +1118,39 @@ Shared visual effects library for canvas-based games. JS provides `SZ.GameEffect
 - `drawGlow(ctx,drawFn,color,blur)` -- shadow-based glow wrapper (double-draw for intensity)
 
 Used by: Snake, Breakout, Space Invaders, Asteroids, Pac-Man, Bomberman, Space Combat.
+
+**Game Music** (`game-music.js`):
+
+Procedural background music for the games, no sound files. A song is data - `{ id, style, bpm, root, scale, prog, swing, seed, layers }`. A song with a **style** (`house`, `trance`, `electro`, `dnb`, `dubstep`, `chip`, `synthwave`, `funk`, `epic`, `ambient`, and the 16-bit console styles `fm16calm`, `fm16`, `fm16war`) is *arranged*: the style brings tempo, sounds and drum kits and one of three forms, and the song runs forever in passes - the first opens with an intro, then groove, build-up (riser, snare roll speeding up, the filter opening, a held breath before the drop), drop (crash, full kit, supersaw hook, chord stabs, the band pumping against the kick) and breakdown. Every pass changes something - a new verse melody, sometimes new harmony, a longer groove, a second drop melody, a half-time drop, a key change - while the hook stays, so a song is recognisable without looping. Calm styles (`ambient`, `fm16calm`) never build or drop; song styles (`chip`, `synthwave`, `funk`, `epic`, `fm16`, `fm16war`) use verse, pre-chorus, chorus and bridge. The `fm16` family plays two-operator FM voices in the manner of the Mega Drive's YM2612 - slap bass, swelling brass, a vibrato lead, pads and metallic bells - with PSG square arpeggios that step down in volume per frame and a march kit with tom fills, as a calm, a song and a war arrangement, so one theme can follow a game from quiet work into battle. Melodies come from rhythm templates with step-wise contours and land on chord tones on strong beats. Instruments: supersaw, pluck, wobble, reese and sub basses, FM bass, brass, lead, pad and bell, the PSG square, bells, kick, snare, clap, closed and open hats, crash, toms and the riser; the band runs through a section filter, the kick's sidechain duck, a level per section and a glue compressor. A song without a style still plays as a plain loop exactly as before (`{ pad, bass, arp, lead, bells, drums }` layers, A A' B A' phrases). JS provides `SZ.GameMusic`:
+
+- `play(song, opts)` -- start or crossfade to a song (`null` fades out); bars are scheduled ahead on the shared `SZ.GameAudio` context; `{ onBar: true }` switches on the next bar line instead, `{ from: 'build' }` enters the song at the first section of that name, `{ bar: n }` that many bars past it (the Rhythm Game rejoins a song after a pause); `schedule` gives the audio time the playing song started and which song it is, so a game can lock its clock to the music
+- `setIntensity(0..1)` -- layers come in as it rises; at full intensity breakdowns are skipped and a groove jumps into a build-up and on into the drop
+- `variant(theme, key)` -- a song of its own for a level (`key`): same style, a nearby key and tempo, its own progression, melody and arpeggio; the same object for the same key, so games can compare songs by identity
+- `stinger(name)` -- a short phrase in the current key (`win`, `unlock`, `lose`, `level`, `rare`), rung as FM bells over an `fm16` song
+- `enabled` / `toggle()` / `onChange(fn)` -- the music switch, remembered and shared by every game; the shared sound switch mutes it too
+- `compose(song, bar, intensity, pos)` -- the notes of one bar, pure and deterministic; `planCycle`, `start`, `advance`, `sectionOf` expose the arranger, `position` where the player is (pass, section, bar)
+- `render(song, seconds, intensity)` -- renders offline into a buffer with its peak and loudness (browsers), used by the browser test to check levels and save WAVs
+
+Tests: `node sz/Applications/shared/tests/game-music.test.js` (arranger, sections, variants, every style scheduled on a stand-in audio context); `node sz/Applications/Games/e2e/run.js music` renders every style in a real browser, checks clipping and loudness and writes WAVs.
+
+Used by every game: the Rhythm Game (its charts are the composed bars themselves), Tetris, Breakout, Bubble Bobble, Minesweeper, Cookie Clicker, Space Mining, Endless Runner, Snake, Pac-Man, Asteroids, Bomberman, Boulder Dash, Flappy Bird, Tower Defense, Dome Keeper, Space Combat, Space Invaders, Platformer, Physics Puzzle, Fantasy Puzzle, Cooking Game, Space Racing, Space Farming, Card Games, Fantasy Cards, Space Puzzle, Mind Puzzle, Illusion Puzzle and Tactical Realms.
+
+**Game Goals** (`game-goals.js`):
+
+The keep-coming-back layer, configured per game and saved under the game's own key (`sz-goals-<id>`), so no game's save format changes. `SZ.GameGoals.create({ id, title, accent, currency, pay(n), achievements, quests, tokens, cosmetics, cosmeticLabel, onEquip(id), twists, daily: { describe, start }, story, pause, resume })`:
+
+- deeds grow lifetime statistics (`deed(kind, n)`, `record(stat, value)`); achievements unlock once and pay the game's own currency through `pay`
+- three daily quests of different kinds, the same for everyone each day, and a day streak
+- the six real-date festivals (Frostfall, Bloom Festival, Sunfest, Harvest Moon, Hollow Night, Starfall Eve) with a six-tier token track paying currency and a festival cosmetic
+- cosmetics unlocked by deeds or festivals; `equip(id)` tells the game, which paints them
+- a Daily recipe (seed and twist from the date) with today's best result (`dailyRecipe()`, `dailyResult(score)`)
+- small unlock toasts and a Goals panel (Today, Achievements, cosmetics, Daily, Story) in plain DOM over the game's canvas; it pauses the game and keeps the keyboard while open
+
+**Game Story** (`game-story.js`):
+
+Story scenes over the paused game: letterboxed dialogue, a pixel portrait per speaker drawn from a few colours and a headpiece (or by the game), the lines typed out; a click, Space or Enter turns the page, Esc skips the scene. `SZ.GameStory.create({ id, cast, scenes, pause, resume })` - `play(key)` shows a scene once per save (`sz-story-<id>`), `replay(key)` from the Goals panel's Story tab.
+
+Used by: Dome Keeper, Space Combat, Space Invaders, Platformer, Physics Puzzle, Fantasy Puzzle, Cooking Game, Space Racing, Space Farming and Card Games. Tests: `node sz/Applications/shared/tests/game-goals.test.js`; every game has an `e2e/<game>.e2e.js` scenario.
 
 **Spell Check Core** (`spell-check-core.js`):
 
@@ -1744,6 +1784,16 @@ Test categories:
 - **Unit**: UIS parser, skin object construction, window state machine, manifest parsing
 - **Integration**: Skin loader + renderer, app launcher + window manager
 - **Visual regression**: Screenshot comparison of rendered windows with known skins
+
+#### Game end-to-end tests
+
+The overhauled canvas games also have browser tests in `Applications/Games/e2e/`, with no dependencies beyond Node 18+ and a Chromium-family browser (Vivaldi, Chromium or Chrome; set `SZ_BROWSER` to pick one):
+
+```
+node Applications/Games/e2e/run.js [game ...] [--out dir]
+```
+
+The runner serves the repository over local HTTP and opens each game's page in a headless browser. The page moves into the desktop, so the game runs inside a maximized window there, as players see it. Each `<game>.e2e.js` scenario plays like a player: real clicks on the game's own hit areas and real key presses. The bot only stands in for the player's hands during long stretches. Scenarios check what is on screen by measuring regions of the game canvas, require no uncaught exceptions or console errors, and write screenshots and zoomed close-ups for a human look (default: `<tmp>/sz-e2e`). `SZ_E2E_TRACE=1` logs every DevTools Protocol call. Scenarios so far: Tetris, Breakout, Bubble Bobble, Minesweeper, the Rhythm Game (in-page key events sent to the game window's own document at the notes' times), and the desktop's start menu (mouse on a normal and a short screen, finger on a small phone). For touch, the page's window is shrunk to the phone size and fingers go through `Input.emulateTouchFromMouseEvent`, because headless Vivaldi maps `Input.dispatchTouchEvent` coordinates through its own window panels. Emulated fingers make no scroll gestures, so scenarios scroll lists in script where a swipe would.
 
 ### Lint
 

@@ -61,12 +61,13 @@
       fxScreen.draw(ctx);
       floatingText.draw(ctx);
       drawFade(dt);
+      NS.music.update(dt);
       updateStatusBar();
       animFrameId = requestAnimationFrame(gameLoop);
       return;
     }
 
-    if (G.state !== STATE_PAUSED)
+    if (G.state !== STATE_PAUSED && !G.hold)
       updateGame(dt);
 
     particles.update();
@@ -87,6 +88,7 @@
     drawOverlays();
     fxScreen.draw(ctx);
     drawFade(dt);
+    NS.music.update(dt);
     updateStatusBar();
 
     animFrameId = requestAnimationFrame(gameLoop);

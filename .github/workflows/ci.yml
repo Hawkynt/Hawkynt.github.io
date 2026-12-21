@@ -2,10 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches-ignore: [main, merge-train]
   pull_request:
     branches: [main]
   workflow_call: {}
+  workflow_dispatch: {}
 
 # Static website (GitHub Pages serves the repo directly — no build step). The
 # real check (minimum-viable CI) is a syntax pass over every JavaScript source;
@@ -45,6 +46,49 @@ jobs:
           echo "$count file(s) syntax-checked."
           exit $status
 
+      - name: Test Office applications (Node)
+        run: |
+          found=0
+          while IFS= read -r -d '' f; do
+            if grep -qE "require\(['\"]playwright['\"]\)" "$f"; then
+              continue
+            fi
+            if ! grep -q "require(" "$f"; then
+              continue
+            fi
+            found=$((found + 1))
+            echo "Running $f"
+            if [ "$(basename "$f")" = "date-serial.test.js" ]; then
+              TZ=UTC node --test "$f"
+              TZ=Europe/Berlin node --test "$f"
+              TZ=America/Los_Angeles node --test "$f"
+            elif grep -q "node:test" "$f"; then
+              node --test "$f"
+            else
+              node "$f"
+            fi
+          done < <(find sz/Applications/Office -path '*/tests/*.test.js' -print0 2>/dev/null | sort -z)
+          echo "$found Office Node test file(s) ran."
+
+      - name: Test Office browser runners (Chromium)
+        run: |
+          runners=$(find sz/Applications/Office -path '*/tests/runner.html' 2>/dev/null | sort)
+          if [ -z "$runners" ]; then
+            echo "No browser runner.html tests present."
+            exit 0
+          fi
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/office-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent http://127.0.0.1:8765/ > /dev/null
+          for r in $runners; do
+            echo "Running browser runner $r"
+            google-chrome --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=10000 --dump-dom \
+              "http://127.0.0.1:8765/$r" > /tmp/office-runner.html
+            cat /tmp/office-runner.html
+            grep -q 'data-status="pass"' /tmp/office-runner.html
+          done
+
       # The desktop's app versions (sz/Applications/versions.js) are generated
       # from the history; main regenerates them after every push (see
       # publish-versions), so here it only has to run cleanly.
@@ -62,6 +106,48 @@ jobs:
       - name: Validate HTML
         continue-on-error: true
         run: npx --yes html-validate "**/*.html" || true
+
+  office-browser:
+    # Playwright 1.58.2 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: discover
+        name: Discover Playwright tests
+        run: |
+          tests=$(grep -rlE "require\(['\"]playwright['\"]\)" sz/Applications/Office/*/tests/*.test.js 2>/dev/null | sort || true)
+          if [ -n "$tests" ]; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "files<<EOF"
+              echo "$tests"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.discover.outputs.has_tests == 'true'
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        if: steps.discover.outputs.has_tests == 'true'
+        working-directory: sz
+        run: npm ci
+      - name: Install Chromium
+        if: steps.discover.outputs.has_tests == 'true'
+        working-directory: sz
+        run: npx playwright install --with-deps chromium
+      - name: Run Office Playwright tests
+        if: steps.discover.outputs.has_tests == 'true'
+        env:
+          PLAYWRIGHT_FILES: ${{ steps.discover.outputs.files }}
+        run: |
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            echo "Running $f"
+            NODE_PATH="$PWD/sz/node_modules" node --test "$f"
+          done <<< "$PLAYWRIGHT_FILES"
 
   # The Cipher tests, in two runners that each fail the build on any failure.
   # (The job keeps its original id so the publish-docs wiring and any required

@@ -69,8 +69,60 @@
   // -----------------------------------------------------------------------
   // Utility
   // -----------------------------------------------------------------------
+  // WCAG 2.2 relative luminance of the desktop's opaque sRGB colors.
+  function relativeLuminance(rgb) {
+    const [r, g, b] = rgb.map(value => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrastFallback(foreground, background) {
+    const fg = relativeLuminance(foreground);
+    const bg = relativeLuminance(background);
+    if ((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) >= 4.5)
+      return null;
+    // At least one of black and white reaches AA on every opaque sRGB background.
+    return (bg + 0.05) / 0.05 >= 1.05 / (bg + 0.05) ? '#000' : '#fff';
+  }
+
+  function updateWizardContrast() {
+    // Before the desktop supplies a palette, the CSS fallback colors apply.
+    if (!document.getElementById('sz-theme'))
+      return;
+    const { GDI32 } = SZ.Dlls;
+    const style = document.documentElement.style;
+    function apply(property, foreground, background) {
+      const fallback = contrastFallback(GDI32.GetSysColor(foreground), GDI32.GetSysColor(background));
+      if (fallback)
+        style.setProperty(property, fallback);
+      else
+        style.removeProperty(property);
+    }
+    apply('--resume-active-mode-text', COLOR_HIGHLIGHTTEXT, COLOR_HIGHLIGHT);
+    apply('--resume-step-text', COLOR_BTNTEXT, COLOR_BTNFACE);
+  }
+
   function escapeHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function normalizeWebsiteUrl(value) {
+    const url = String(value).trim();
+    // Only infer a scheme for a dotted hostname, not a path or another scheme.
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?(?::[0-9]+)?(?:[/?#]|$)/i.test(url))
+      return value;
+    if (/[\s\u0000-\u001f\u007f]/.test(url))
+      return value;
+
+    const absolute = 'https://' + url;
+    try {
+      new URL(absolute);
+      return absolute;
+    } catch (_) {
+      return value;
+    }
   }
 
   function deepClone(obj) {
@@ -640,6 +692,24 @@
   // -----------------------------------------------------------------------
   // Preview rendering
   // -----------------------------------------------------------------------
+  function renderPreviewLink(url, label = url) {
+    const text = escapeHtml(label);
+    const href = String(url).trim();
+    // Require an explicit allowed scheme before parsing; never resolve relative URLs.
+    if (!/^(?:https?|mailto):/i.test(href) || /[\u0000-\u001f\u007f]/.test(href))
+      return text;
+
+    try {
+      const protocol = new URL(href).protocol;
+      if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'mailto:')
+        return text;
+    } catch (_) {
+      return text;
+    }
+
+    return '<a href="' + escapeHtml(href) + '">' + text + '</a>';
+  }
+
   function renderPreviewHtml() {
     if (!currentTemplate) return '';
     const layout = currentTemplate.previewLayout || 'single-column';
@@ -655,12 +725,12 @@
     if (pi.name) parts.push('<h1>' + escapeHtml(pi.name) + '</h1>');
     if (pi.title) parts.push('<p style="font-size:13px;margin-bottom:4px;"><strong>' + escapeHtml(pi.title) + '</strong></p>');
     const contactItems = [];
-    if (pi.email) contactItems.push('<a href="mailto:' + escapeHtml(pi.email) + '">' + escapeHtml(pi.email) + '</a>');
+    if (pi.email) contactItems.push(renderPreviewLink('mailto:' + pi.email, pi.email));
     if (pi.phone) contactItems.push(escapeHtml(pi.phone));
     if (pi.location) contactItems.push(escapeHtml(pi.location));
-    if (pi.website) contactItems.push('<a href="' + escapeHtml(pi.website) + '">' + escapeHtml(pi.website) + '</a>');
-    if (pi.linkedin) contactItems.push('<a href="' + escapeHtml(pi.linkedin) + '">LinkedIn</a>');
-    if (pi.github) contactItems.push('<a href="' + escapeHtml(pi.github) + '">GitHub</a>');
+    if (pi.website) contactItems.push(renderPreviewLink(normalizeWebsiteUrl(pi.website), pi.website));
+    if (pi.linkedin) contactItems.push(renderPreviewLink(pi.linkedin, 'LinkedIn'));
+    if (pi.github) contactItems.push(renderPreviewLink(pi.github, 'GitHub'));
     if (contactItems.length > 0) parts.push('<p class="contact-line">' + contactItems.join(' &bull; ') + '</p>');
     parts.push('</div>');
 
@@ -764,7 +834,7 @@
             parts.push('<h3>' + escapeHtml(entry.name) + '</h3>');
             if (entry.description) parts.push('<p>' + escapeHtml(entry.description) + '</p>');
             if (entry.technologies) parts.push('<p class="entry-sub">Technologies: ' + escapeHtml(entry.technologies) + '</p>');
-            if (entry.url) parts.push('<p class="entry-sub"><a href="' + escapeHtml(entry.url) + '">' + escapeHtml(entry.url) + '</a></p>');
+            if (entry.url) parts.push('<p class="entry-sub">' + renderPreviewLink(entry.url) + '</p>');
           }
         break;
 
@@ -816,11 +886,16 @@
     return parts.join('\n');
   }
 
+  function updateLineCount() {
+    const isForm = viewMode === 'form';
+    statusLines.hidden = !isForm;
+    statusLines.textContent = isForm ? 'Ln ' + generateMarkdown().split('\n').length : '';
+  }
+
   function updatePreview() {
+    updateLineCount();
     if (!showPreview) return;
     previewContent.innerHTML = renderPreviewHtml();
-    const md = generateMarkdown();
-    statusLines.textContent = 'Ln ' + md.split('\n').length;
   }
 
   // -----------------------------------------------------------------------
@@ -922,6 +997,71 @@
     updateCompleteness();
   }
 
+  // Format checks do not modify the resume or require a network request.
+  function contactFormatError(type, value) {
+    value = value.trim();
+    if (!value) return '';
+
+    if (type === 'email') {
+      const parts = value.split('@');
+      const local = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i;
+      const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+      if (parts.length === 2 && local.test(parts[0]) && parts[1].split('.').every(part => domainLabel.test(part)))
+        return '';
+      return 'Enter an email address, for example name@example.com.';
+    }
+
+    if (/^https?:\/\/[^\/?#\s\\]+/i.test(value) && !/[\s\\]/.test(value)) {
+      try {
+        if (typeof URL !== 'undefined') {
+          if (new URL(value).hostname) return '';
+        } else {
+          // Older browsers may support URL inputs but lack the URL constructor.
+          const probe = document.createElement('a');
+          probe.href = value;
+          if (probe.hostname) return '';
+        }
+      } catch (_) {
+        // Malformed URL; keep the draft and show the hint below.
+      }
+    }
+    return 'Enter a web URL, for example https://example.com.';
+  }
+
+  let contactFieldId = 0;
+
+  function appendContactField(row, label, input, type) {
+    row.appendChild(label);
+    if (!type) {
+      row.appendChild(input);
+      return;
+    }
+
+    const id = 'resume-contact-' + (++contactFieldId);
+    input.id = id;
+    label.htmlFor = id;
+
+    const field = document.createElement('div');
+    field.className = 'contact-field';
+    const hint = document.createElement('span');
+    hint.className = 'contact-format-hint';
+    hint.id = id + '-hint';
+    input.setAttribute('aria-describedby', hint.id);
+
+    function validate() {
+      const message = contactFormatError(type, input.value);
+      input.setAttribute('aria-invalid', message ? 'true' : 'false');
+      hint.textContent = message;
+      hint.style.display = message ? 'block' : 'none';
+    }
+
+    input.addEventListener('input', validate);
+    validate();
+    field.appendChild(input);
+    field.appendChild(hint);
+    row.appendChild(field);
+  }
+
   function renderFieldEditor(section, container) {
     container.innerHTML = '';
     container.className = 'field-editor';
@@ -965,12 +1105,12 @@
         const fields = [
           { key: 'name', label: 'Name' },
           { key: 'title', label: 'Title' },
-          { key: 'email', label: 'Email' },
+          { key: 'email', label: 'Email', type: 'email' },
           { key: 'phone', label: 'Phone' },
           { key: 'location', label: 'Location' },
-          { key: 'website', label: 'Website' },
-          { key: 'linkedin', label: 'LinkedIn' },
-          { key: 'github', label: 'GitHub' }
+          { key: 'website', label: 'Website', type: 'url' },
+          { key: 'linkedin', label: 'LinkedIn', type: 'url' },
+          { key: 'github', label: 'GitHub', type: 'url' }
         ];
 
         for (const f of fields) {
@@ -979,7 +1119,7 @@
           const label = document.createElement('label');
           label.textContent = f.label + ':';
           const input = document.createElement('input');
-          input.type = 'text';
+          input.type = f.type || 'text';
           input.value = info[f.key] || '';
           input.placeholder = f.label;
           input.addEventListener('input', () => {
@@ -987,8 +1127,7 @@
             currentData[section.id][f.key] = input.value;
             onFieldChange();
           });
-          row.appendChild(label);
-          row.appendChild(input);
+          appendContactField(row, label, input, f.type);
           editor.appendChild(row);
         }
 
@@ -1412,7 +1551,7 @@
               { key: 'issuer', label: 'Issuer' },
               { key: 'date', label: 'Date' },
               { key: 'credentialId', label: 'Credential ID' },
-              { key: 'credentialUrl', label: 'URL' }
+              { key: 'credentialUrl', label: 'URL', type: 'url' }
             ];
 
             for (const f of fields) {
@@ -1421,7 +1560,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1431,8 +1570,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Certification ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
@@ -1503,7 +1641,7 @@
               { key: 'name', label: 'Name' },
               { key: 'description', label: 'Description' },
               { key: 'technologies', label: 'Technologies' },
-              { key: 'url', label: 'URL' }
+              { key: 'url', label: 'URL', type: 'url' }
             ];
 
             for (const f of fields) {
@@ -1512,7 +1650,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1522,8 +1660,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Project ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
@@ -1660,7 +1797,7 @@
               { key: 'name', label: 'Name' },
               { key: 'title', label: 'Title' },
               { key: 'company', label: 'Company' },
-              { key: 'email', label: 'Email' },
+              { key: 'email', label: 'Email', type: 'email' },
               { key: 'phone', label: 'Phone' }
             ];
 
@@ -1670,7 +1807,7 @@
               const lbl = document.createElement('label');
               lbl.textContent = f.label + ':';
               const input = document.createElement('input');
-              input.type = 'text';
+              input.type = f.type || 'text';
               input.value = entry[f.key] || '';
               input.placeholder = f.label;
               input.addEventListener('input', () => {
@@ -1680,8 +1817,7 @@
                 onFieldChange();
                 if (f.key === 'name') titleSpan.textContent = entry.name || 'Reference ' + (idx + 1);
               });
-              row.appendChild(lbl);
-              row.appendChild(input);
+              appendContactField(row, lbl, input, f.type);
               body.appendChild(row);
             }
 
@@ -1994,6 +2130,7 @@
 
     if (mode === 'wizard') renderWizard();
     else renderForm();
+    updateLineCount();
   }
 
   function togglePreview() {
@@ -2565,6 +2702,8 @@
   // -----------------------------------------------------------------------
   function init() {
     SZ.Dlls.User32.EnableVisualStyles();
+    if (typeof getComputedStyle === 'function')
+      updateWizardContrast();
     loadCustomTemplates();
     rebuildTemplateList();
 
@@ -2585,6 +2724,14 @@
   }
 
   init();
+
+  if (SZ.Dlls && SZ.Dlls.User32 && SZ.Dlls.User32.RegisterWindowProc) {
+    SZ.Dlls.User32.RegisterWindowProc(msg => {
+      if (msg === WM_THEMECHANGED)
+        updateWizardContrast();
+      return false;
+    });
+  }
 
   // closing with unsaved changes asks to save them first
   SZ.Dlls.User32.SetCloseGuard(() => dirty, () => doSave(), () => currentFileName);

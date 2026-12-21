@@ -23,8 +23,10 @@
     acc = Math.min(acc + elapsed, STEP_MS * MAX_STEPS);
     while (acc >= STEP_MS) {
       acc -= STEP_MS;
-      NS.sim.update(STEP);
+      if (!G.hold) NS.sim.update(STEP);
     }
+    NS.music.update(elapsed / 1000);
+    NS.checkpoint.update(elapsed / 1000);
     NS.frame.draw();
     NS.statusBar.tick(elapsed / 1000);
     prewarm();
@@ -63,6 +65,8 @@
             scr.openHelp(G.screen === 'paused' ? 'paused' : G.screen);
             break;
           case 'controls': SZ.Dialog.show('controlsBackdrop'); break;
+          case 'music': if (SZ.GameMusic) SZ.GameMusic.toggle(); break;
+          case 'goals': NS.meta.open(); break;
           case 'about': SZ.Dialog.show('dlg-about'); break;
         }
       },
@@ -71,7 +75,7 @@
 
   if (User32) {
     User32.EnableVisualStyles && User32.EnableVisualStyles();
-    User32.SetWindowText && User32.SetWindowText('Space Combat');
+    User32.SetWindowText && User32.SetWindowText('Voidlance');
   }
   if (SZ.GameAudio) SZ.GameAudio.attachMuteButton();
   document.body.tabIndex = -1;

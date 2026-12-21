@@ -197,6 +197,10 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://hawkynt.github.io/sz/Applications/Games/late-line/index.html</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://hawkynt.github.io/sz/Applications/Games/asteroids/index.html</loc>
     <priority>0.7</priority>
   </url>

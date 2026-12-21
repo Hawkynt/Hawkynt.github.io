@@ -1,6 +1,6 @@
 /* app/loop.js -- the requestAnimationFrame loop.
    Owns state: G.lastTimestamp
-   Reads: constants, env, widgets, effects, simulation, cinematics, frame, input and the shared state G. */
+   Reads: constants, env, widgets, effects, simulation, cinematics, music, frame, input and the shared state G. */
 ;(function() {
   'use strict';
 
@@ -24,7 +24,7 @@
     } catch (err) {
       if (!frameErrorLogged) {
         frameErrorLogged = true;
-        console.error('Tower Defense frame error:', err);
+        console.error('Bannerhold frame error:', err);
       }
       try {
         ctx.restore();
@@ -55,6 +55,8 @@
     updateTooltip(dt);
     NS.input.updateHover();
 
+    NS.music.update(dt);
+    NS.deeds.update(dt);
     drawFrame();
     updateStatusBar();
   }

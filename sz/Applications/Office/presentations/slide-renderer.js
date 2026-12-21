@@ -21,8 +21,8 @@
   // -----------------------------------------------------------------------
   const LAYOUT_PLACEHOLDERS = {
     'title': [
-      { role: 'title', x: 160, y: 180, w: 640, h: 80, placeholder: 'Click to add title' },
-      { role: 'subtitle', x: 240, y: 300, w: 480, h: 40, placeholder: 'Click to add subtitle' }
+      { role: 'title', x: 160, y: 180, w: 640, h: 80, placeholder: 'Click to add title', fontSize: 44, textAlign: 'center' },
+      { role: 'subtitle', x: 240, y: 300, w: 480, h: 40, placeholder: 'Click to add subtitle', fontSize: 22, textAlign: 'center' }
     ],
     'title-content': [
       { role: 'title', x: 50, y: 20, w: 860, h: 60, placeholder: 'Click to add title' },
@@ -255,17 +255,17 @@
   // -----------------------------------------------------------------------
   // Element data constructors
   // -----------------------------------------------------------------------
-  const createTextbox = (x, y, w, h, content) => ({
+  const createTextbox = (x, y, w, h, content, { fontSize = 18, textAlign = 'left' } = {}) => ({
     id: _generateId(),
     type: 'textbox',
     x, y, w, h,
     content: '',
     placeholder: content || '',
-    fontSize: 18,
+    fontSize,
     fontFamily: 'sans-serif',
     fontWeight: 'normal',
     fontStyle: 'normal',
-    textAlign: 'left',
+    textAlign,
     color: '#000000',
     backgroundColor: 'transparent',
     borderColor: 'transparent',

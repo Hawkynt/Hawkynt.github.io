@@ -36,6 +36,7 @@
   function setCupRace(cupIndex, raceIndex) {
     const race = CUPS[cupIndex].races[raceIndex];
     G.raceCup = cupIndex;
+    G.timeTrial = false;
     G.currentTrackIndex = race[0];
     G.currentVariant = trackVariant(race[0], race[1]);
   }
@@ -112,6 +113,7 @@
       if (trophy && (!held || TROPHY_RANK[trophy] > TROPHY_RANK[held]))
         G.save.trophies[cup.id] = trophy;
       G.lastCupResult = { cup: cup.id, standings: table, trophy: trophy };
+      NS.meta.onCup(progress.cup, trophy === 'gold');
       G.save.cupProgress = null;
       G.raceCup = null;
       if (trophy === 'gold')
