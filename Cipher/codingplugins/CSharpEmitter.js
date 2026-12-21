@@ -312,6 +312,7 @@
       if (node.isAsync) decl += ' async';
 
       decl += ` ${node.returnType.toString()} ${node.name}`;
+      if (node.typeParameters?.length) decl += `<${node.typeParameters.join(', ')}>`;
 
       // Parameters
       const params = node.parameters.map(p => this.emitParameterDecl(p));

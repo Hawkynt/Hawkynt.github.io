@@ -669,6 +669,131 @@ check('harness: a dependency is appended after the main code without stubs, its 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+check('arrays: a local array literal stored past its end by a computed index grows (IndexOutOfRangeException)', () => {
+  const code = transpile('/**\n * @param {int32} n - depth\n * @returns {int32} r\n */\nfunction f(n) {\n  /** @type {int32[]} */\n  const todo = [n];\n  let current = 0;\n' +
+    '  while (todo[current] > 1) { ++current; todo[current] = todo[current - 1] - 1; }\n  todo[0] = 5;\n  return current;\n}');
+  expectMatch(code, /OpCodes\.SetGrow<int>\(ref todo, current, /, 'SetGrow(ref todo, current, ...)');
+});
+check('arrays: a table declared with literal rows grows its rows (IndexOutOfRangeException)', () => {
+  const code = transpile('/**\n * @param {int32} a - a\n * @returns {int32[][]} r\n */\nfunction f(a) {\n  /** @type {int32[][]} */\n  const M = [[], []];\n  M[0][0] = a;\n  M[1][0] = a + 1;\n  return M;\n}');
+  expectMatch(code, /OpCodes\.SetGrow<int>\(ref m\[0\], 0, /, 'SetGrow(ref m[0], 0, ...)');
+});
+check('calls: a bare call takes the signature of the function in scope, not a same-named method of another class', () => {
+  const code = transpile('class Inst {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n  /**\n   * @param {uint8[]} sm - signed message\n   * @param {uint8[]} pk - key\n   * @returns {boolean} r\n   */\n  Verify(sm, pk) { return sm.length === pk.length; }\n}\n' +
+    '/**\n * @param {uint8[]} sm - signed message\n * @returns {boolean} r\n */\nfunction open(sm) {\n  /**\n   * @param {int32} a - a\n   * @param {int32} b - b\n   * @param {uint8[]} m - message\n   * @returns {boolean} r\n   */\n' +
+    '  function verify(a, b, m) { return m.length > a + b; }\n  const message = sm.slice(1);\n  return verify(1, 2, message);\n}');
+  expectMatch(code, /return Verify\(1, 2, message\);/, 'all three arguments passed');
+});
+check('arrays: a loop pushing every element of an array appends it in one Concat (a million-byte Feed timed out)', () => {
+  const code = transpile('class A {\n  constructor() {\n    /** @type {uint8[]} */\n    this.b = [];\n  }\n' +
+    '  /** @param {uint8[]} data - d */\n  Feed(data) { for (let i = 0; i < data.length; i++) { this.b.push(data[i]); } }\n' +
+    '  /** @param {uint8[]} data - d */\n  Twice(data) { for (let i = 0; i < data.length; i++) { this.b.push(data[i]); this.b.push(data[i]); } }\n}');
+  expectMatch(code, /this\.B = this\.B\.Concat\(data\)\.ToArray\(\);/, 'this.B = this.B.Concat(data).ToArray()');
+  // A body doing more than the one push stays a loop
+  expectMatch(code, /for \(int i = 0; i < data\.Length; i\+\+\)/, 'the loop of a body doing more');
+});
+check('numbers: a product a remainder reduces is computed in 64 bits ((a * b) % q)', () => {
+  const code = transpile('/**\n * @param {int32} zeta - factor below 2^23\n * @param {int32} x - coefficient below 2^23\n * @returns {int32} r\n */\nfunction mulMod(zeta, x) { const t = (zeta * x) % 8380417; return t; }');
+  expectMatch(code, /int t = unchecked\(\(int\)\(JsMul\(unchecked\(\(long\)\(zeta\)\), x\) % 8380417\)\);/, 'int t = (int)(JsMul((long)zeta, x) % 8380417)');
+});
+check('numbers: Math.log2 is Math.Log2 (Log(8) / Log(2) floors to 2), BigInt(Math.round(x)) converts the double whole', () => {
+  const code = transpile('/**\n * @param {int32} k - k\n * @param {float64} x - x\n * @returns {BigInt} r\n */\nfunction f(k, x) { const j = Math.floor(Math.log2(k)); return BigInt(Math.round(x * 4294967296)) + BigInt(j); }');
+  expectMatch(code, /Math\.Log2\(k\)/, 'Math.Log2(k)');
+  expectNoMatch(code, /Math\.Log\(2/, 'a quotient of logarithms');
+  expectMatch(code, /\(BigInteger\)\(Math\.Floor\(/, '(BigInteger)Math.Floor(...) with no int in between');
+});
+check('numbers: the products of a sum a remainder reduces are computed in 64 bits', () => {
+  const code = transpile('/**\n * @param {int32} a - a\n * @param {int32} bh - high half\n * @param {int32} bl - low half\n * @param {int32} p - modulus\n * @returns {int32} r\n */\n' +
+    'function mulMod(a, bh, bl, p) { return (((a * bh) % p) * 65536 + a * bl) % p; }');
+  expectMatch(code, /JsMul\(unchecked\(\(long\)\(a\)\), bh\)/, 'JsMul((long)a, bh)');
+  expectMatch(code, /JsMul\(unchecked\(\(long\)\(a\)\), bl\)/, 'JsMul((long)a, bl)');
+});
+check('arrays: fill with a start index fills only from there', () => {
+  const code = transpile('class S {\n  constructor() {\n    /** @type {uint8[]} */\n    this.buffer = new Uint8Array(136);\n    /** @type {int32} */\n    this.position = 5;\n  }\n  pad() { this.buffer.fill(0, this.position); this.buffer.fill(1, 2, 4); }\n}');
+  expectMatch(code, /OpCodes\.FillRange<byte>\(this\.Buffer, unchecked\(\(byte\)\(0\)\), this\.Position\);/, 'FillRange(buffer, 0, position)');
+  expectMatch(code, /OpCodes\.FillRange<byte>\(this\.Buffer, unchecked\(\(byte\)\(1\)\), 2, 4\);/, 'FillRange(buffer, 1, 2, 4)');
+});
+check('numbers: a product added into a 64-bit accumulator is computed in 64 bits', () => {
+  const code = transpile('/**\n * @param {int32[]} a - a\n * @param {int32[]} y - y\n * @returns {int64} r\n */\nfunction f(a, y) {\n  /** @type {int64} */\n  let acc = 0;\n  for (let j = 0; j < a.length; ++j) acc += a[j] * y[j];\n  return acc;\n}');
+  expectMatch(code, /acc \+= JsMul\(unchecked\(\(long\)\(a\[j\]\)\), y\[j\]\);/, 'JsMul((long)a[j], y[j])');
+});
+check('numbers: Math.floor declared or added as a double stays a double (past 2^31 an int overflowed)', () => {
+  const code = transpile('/**\n * @param {float64} a - a\n * @param {float64} b - b\n * @returns {float64} r\n */\n' +
+    'function f(a, b) {\n  /** @type {float64} */\n  const s = Math.floor(a * b / 3);\n  /** @type {int32} */\n  const i = Math.floor(a / 2);\n  return s + Math.floor(b / 7) + i;\n}');
+  expectMatch(code, /double s = Math\.Floor\(/, 'double s = Math.Floor(...)');
+  expectMatch(code, /int i = unchecked\(\(int\)\(Math\.Floor\(/, 'int i = (int)Math.Floor(...)');
+  expectMatch(code, /return s \+ Math\.Floor\(/, 'the sum adds the double');
+});
+check('numbers: ToUint32 of a double past 2^32 wraps as in JavaScript (a C# cast does not)', () => {
+  const code = transpile('/**\n * @param {float64} low - below 2^33\n * @returns {uint32} r\n */\nfunction low32(low) { return OpCodes.ToUint32(low); }');
+  expectMatch(code, /return JsToUint32\(low\);/, 'JsToUint32(low)');
+});
+check('arrays: length = n keeps the first n elements, length = 0 clears', () => {
+  const code = transpile('class R {\n  constructor() {\n    /** @type {int32[]} */\n    this.list = [1, 2, 3];\n  }\n  drop() { this.list.length = this.list.length - 1; }\n  clear() { this.list.length = 0; }\n}');
+  expectMatch(code, /this\.List = OpCodes\.Resized<int>\(this\.List, this\.List\.Length - 1\);/, 'Resized keeping the elements');
+  expectMatch(code, /this\.List = new int\[0\];/, 'a fresh empty array for 0');
+});
+check('ref parameters: an array parameter emptied with length = 0 is passed by ref', () => {
+  const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8[]} run - pending, emptied\n */\nfunction flush(out, run) { for (let k = 0; k < run.length; k++) out.push(run[k]); run.length = 0; }\n' +
+    '/**\n * @param {uint8[]} data - data\n * @returns {uint8[]} r\n */\nfunction f(data) { /** @type {uint8[]} */ const acc = []; /** @type {uint8[]} */ const run = data.slice(0); flush(acc, run); flush(acc, run); return acc; }');
+  expectMatch(code, /void Flush\(ref byte\[\] @?out, ref byte\[\] run\)/, 'Flush(ref byte[] out, ref byte[] run)');
+});
+check('ref parameters: a parameter handed on to a growing parameter is passed by ref too', () => {
+  const code = transpile('/**\n * @param {uint8[]} out - output\n * @param {uint8} v - value\n */\nfunction writeByte(out, v) { out.push(v); }\n' +
+    '/**\n * @param {uint8[]} out - output\n * @param {uint8[]} values - values\n */\nfunction writeAll(out, values) { for (let i = 0; i < values.length; i++) writeByte(out, values[i]); }\n' +
+    '/**\n * @param {uint8[]} data - data\n * @returns {uint8[]} r\n */\nfunction f(data) { /** @type {uint8[]} */ const acc = []; writeAll(acc, data); return acc; }');
+  expectMatch(code, /void WriteAll\(ref byte\[\] @?out, /, 'WriteAll(ref byte[] out, ...)');
+  expectMatch(code, /WriteByte\(ref @?out, /, 'WriteByte(ref out, ...) inside WriteAll');
+  expectMatch(code, /WriteAll\(ref acc, data\);/, 'WriteAll(ref acc, data)');
+});
+check('ref parameters: null for an output array not wanted is a typed temporary (CS0815)', () => {
+  const code = transpile('class A {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
+    '  /**\n   * @param {int32} x - x\n   * @param {uint8[]|null} output - collects bytes when given\n   */\n  _step(x, output) { if (output) output.push(x & 255); this.n += x; }\n' +
+    '  /** @returns {uint8[]} r */\n  run() { this._step(1, null); /** @type {uint8[]} */ const out = []; this._step(2, out); return out; }\n}');
+  expectMatch(code, /byte\[\] (__ref\d+) = null;\s*this\._step\(1, ref \1\);/, 'a byte[] temporary passed by ref');
+  expectMatch(code, /this\._step\(2, ref @?out\);/, 'the local passed by ref');
+});
+check('calls: a bare call in a method names the module function, not the class\'s same-named method', () => {
+  const code = transpile('/**\n * @param {uint8[]} m - message\n * @param {uint8[]} s - signature\n * @param {uint8[]} k - key\n * @returns {boolean} r\n */\nfunction verify(m, s, k) { return m.length + s.length === k.length; }\n' +
+    'class Inst {\n  constructor() {\n    /** @type {uint8[]} */\n    this.key = [];\n  }\n  /**\n   * @param {uint8[]} m - message\n   * @param {uint8[]} s - signature\n   * @returns {boolean} r\n   */\n' +
+    '  Verify(m, s) { return verify(m, s, this.key); }\n}');
+  expectMatch(code, /Verify\(m, s, this\.Key\)/, 'all three arguments passed to the module function');
+});
+check('generics: a @template function is a generic method, its array parameter grown by ref', () => {
+  const code = transpile('/**\n * @template T\n * @param {T[]} target - appended to\n * @param {T[]} source - read\n * @returns {T[]} target\n */\n' +
+    'function appendAll(target, source) { for (let i = 0; i < source.length; i++) target.push(source[i]); return target; }\n' +
+    '/**\n * @param {uint8[]} a - a\n * @returns {uint8[]} r\n */\nfunction f(a) { /** @type {uint8[]} */ const acc = []; appendAll(acc, a); return acc; }');
+  expectMatch(code, /static T\[\] AppendAll<T>\(ref T\[\] target, T\[\] source/, 'T[] AppendAll<T>(ref T[] target, T[] source)');
+  expectMatch(code, /AppendAll\(ref acc, a\);/, 'AppendAll(ref acc, a)');
+});
+check('test vectors: a builder declared to return a TestCase builds one from its object literal (CS0029)', () => {
+  const code = transpile('/**\n * @param {string} text - description\n * @param {uint8} expected - verdict\n * @returns {TestCase} the vector\n */\n' +
+    'function verdict(text, expected) { return { text: text, uri: "u", input: [1, 2], expected: [expected] }; }');
+  expectMatch(code, /return new TestCase \{ Text = text, Uri = "u", Input = new byte\[\][^;]*, Expected = new byte\[\] \{ expected \} \};/, 'return new TestCase { ... }');
+});
+check('arrays: find and findIndex with an arrow callback on an array are the array forms (CS7036)', () => {
+  const code = transpile('class E {\n  /** @param {string} s - set */\n  constructor(s) {\n    /** @type {string} */\n    this.set = s;\n  }\n}\n' +
+    '/** @type {E[]} */\nconst KAT = [new E("a"), new E("b")];\n/** @returns {int32} r */\nfunction f() { const e = KAT.find(x => x.set === "b"); return KAT.findIndex(x => x === e); }');
+  expectMatch(code, /KAT\.FirstOrDefault\(/, 'KAT.FirstOrDefault(...)');
+  expectMatch(code, /Array\.FindIndex\(KAT, /, 'Array.FindIndex(KAT, ...)');
+});
+check('methods: a class of the file\'s own with a fill method is called, not filled as an array (CS1503)', () => {
+  const code = transpile('class Reader {\n  constructor() {\n    /** @type {int32} */\n    this.n = 0;\n  }\n' +
+    '  /** @param {int32} count - bits */\n  fill(count) { this.n = count; }\n}\n' +
+    '/**\n * @param {Reader} reader - input\n * @param {uint8[]} buffer - buffer\n */\nfunction use(reader, buffer) { reader.fill(3); buffer.fill(0); }');
+  expectMatch(code, /reader\.Fill\(3\);/, 'reader.Fill(3)');
+  expectMatch(code, /OpCodes\.Fill\(buffer, /, 'OpCodes.Fill(buffer, ...)');
+});
+check('factory parameters: names destructured from a .data library parameter are fields reading it (CS0103)', () => {
+  const umd = body => "(function (root, factory) { module.exports = factory(require('../../AlgorithmFramework'), require('../../OpCodes'), require('./tables.data')); })" +
+    `(this, function (AlgorithmFramework, OpCodes, Tables) {\n${body}\n  return {};\n});\n`;
+  const code = transpile(umd('  const { SBOX, SeededRandom } = Tables;\n  /** @type {uint8[]} */\n  const BOX = SBOX;'));
+  expectMatch(code, /static readonly dynamic (_destructure_\d+) = Tables;[\s\S]*static readonly dynamic SBOX = \1\.SBOX;/, 'SBOX read from Tables');
+  // A foundation class the stubs define stays the stub
+  expectNoMatch(code, /dynamic SeededRandom = /, 'a field shadowing the SeededRandom stub');
+  // Taking only stub classes reads nothing from the parameter
+  expectNoMatch(transpile(umd('  const { SeededRandom } = Tables;')), /= Tables;/, 'a read of a parameter that holds only stubs');
+});
 check('harness: a .data library taken through a factory parameter is bundled, and the parameter holds its exports', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-library-'));
   try {

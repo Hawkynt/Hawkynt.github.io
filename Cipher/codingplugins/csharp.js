@@ -999,6 +999,10 @@ namespace ${namespace}
         public static long JsMul(long a, long b) => JsProductBits((double)a * b);
         // (a fraction among the factors: the double product)
         public static double JsMul(double a, double b) => a * b;
+        // A double to 32 bits as JavaScript's ToUint32/ToInt32: truncated, modulo 2^32
+        // (a C# cast of a double past the target's range does not wrap)
+        public static uint JsToUint32(double v) => double.IsNaN(v) || double.IsInfinity(v) ? 0u : unchecked((uint)(long)(Math.Truncate(v) % 4294967296.0));
+        public static int JsToInt32(double v) => unchecked((int)JsToUint32(v));
         private static long JsProductBits(double product)
         {
             const double two63 = 9223372036854775808.0, two64 = 18446744073709551616.0;
@@ -1453,6 +1457,14 @@ namespace ${namespace}
         public static void Fill(uint[] arr, uint value) { for (int i = 0; i < arr.Length; ++i) arr[i] = value; }
         public static void Fill(int[] arr, int value) { for (int i = 0; i < arr.Length; ++i) arr[i] = value; }
         public static void Fill<T>(T[] arr, T value) => Array.Fill(arr, value);
+        // arr.fill(value, start[, end]): JavaScript's bounds, negative ones from the end
+        public static T[] FillRange<T>(T[] arr, T value, int start, int end = int.MaxValue) {
+            int n = arr.Length;
+            int from = start < 0 ? Math.Max(n + start, 0) : Math.Min(start, n);
+            int to = end < 0 ? Math.Max(n + end, 0) : Math.Min(end, n);
+            for (int i = from; i < to; ++i) arr[i] = value;
+            return arr;
+        }
         // JS's array.sort([compareFn]) both mutates IN PLACE and yields the SAME array
         // reference as its value - unlike System.Array.Sort, which is void and cannot be
         // used as an expression (e.g. const sorted = arr.sort(cmp)). These sort in
@@ -1881,6 +1893,12 @@ namespace ${namespace}
             return value;
         }
         // Grown - the array grown to hold the index (itself when it already does)
+        // arr.length = n: the first n elements kept, default past the old end
+        public static T[] Resized<T>(T[] arr, int length) {
+            if (arr == null) return new T[length];
+            Array.Resize(ref arr, length);
+            return arr;
+        }
         public static T[] Grown<T>(T[] arr, int index) {
             if (arr == null) return new T[index + 1];
             if (index >= arr.Length) Array.Resize(ref arr, index + 1);

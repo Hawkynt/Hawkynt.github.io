@@ -169,6 +169,9 @@
    * but not trustworthy evidence for what a variable/array element assigned FROM it
    * should be declared as.
    */
+  // The classes of the fountain-code foundation library (fountain-foundation.data.js)
+  // that csharp.js emits as stubs: a destructured name of one is that stub class
+  const FOUNDATION_STUB_CLASSES = new Set(['GaloisField', 'SparseMatrix', 'BipartiteGraph', 'DegreeDistribution', 'SeededRandom', 'PerformanceProfiler']);
   const RELIABLE_SCALAR_ASSIGNMENT_TYPES = new Set(['byte', 'sbyte', 'ushort', 'short', 'uint', 'string', 'bool', 'char']);
 
   const CSHARP_OPCODES_SIGNATURE_OVERRIDES = {
@@ -453,6 +456,11 @@
       // to an undefined identifier and a name collision with any real well-known class the
       // emitter provides for the destructured names (see FOUNDATION_LIBRARY_CLASSES stubs).
       this.unresolvedDestructureTemps = new Set();
+      // The UMD factory's parameters past AlgorithmFramework/OpCodes (a .data library
+      // such as brotli.js's BrotliDictionary), each a dynamic static field of the main class
+      this.factoryParamNames = new Set();
+      // Module-level `_destructure_N` temps holding such a parameter
+      this.factoryDestructureTemps = new Set();
       // methodName -> Map(paramIndex -> CSharpType) hints from preScanCallSiteArgumentTypeHints
       this.callSiteArgumentHints = null;
       // Set when the source references AlgorithmFramework.Find(...) - see transformCallExpression
@@ -1968,6 +1976,7 @@
      */
     mapILType(ilType) {
       if (typeof ilType !== 'string' || !ilType) return null;
+      if (this.currentTemplates?.has(ilType)) return new CSharpType(ilType);
       if (ilType.endsWith('[]')) {
         const element = this.mapILType(ilType.slice(0, -2));
         // An array of anything holds any array too: C# arrays of value types are not
@@ -2246,7 +2255,17 @@
         // multiple classes declare a same-named static method with different
         // parameter shapes (e.g. two ciphers each with their own FO(a, b, c)).
         className = calleeObject.name;
-      } else if (calleeObject.type !== 'Unresolved') {
+      } else if (calleeObject.type === 'Unresolved') {
+        // A bare call names a local function in scope (registered on the class being
+        // emitted) or else a module function (on the main class) - never a method,
+        // which JavaScript calls through `this`. Before any same-named method of
+        // another class: sqisign.js's local verify(sig, pk, message) and perk.js's
+        // module verify(message, signature, publicKey, P) lost arguments to an
+        // instance's two-parameter Verify.
+        const local = (this.localFunctionScopes || []).some(scope => scope.has(methodName));
+        const owner = local ? this.currentClass?.name : this.mainClassName;
+        if (owner && this.methodSignatures.has(owner + '.' + methodName)) className = owner;
+      } else {
         // A method of the receiver's own class
         const receiverType = this.inferFullExpressionType(calleeObject);
         if (receiverType && !receiverType.isArray && this.methodSignatures.has(receiverType.name + '.' + methodName))
@@ -5351,7 +5370,7 @@
         case 'Floor':
         case 'Ceil':
         case 'Round':
-          return this.roundedType(node.argument);
+          return this.roundedType(node.argument, node) || CSharpType.Double();
         case 'Trunc':
           return CSharpType.Int();
 
@@ -6349,6 +6368,13 @@
      */
     inferBinaryExpressionType(node) {
       const op = node.operator;
+      // (a * b) % q: JavaScript reduces the exact product (dilithium.js's
+      // zeta * a[j] % Q, up to 2^46), so the product is computed in 64 bits
+      this.markWideProduct(node);
+      if (op === '*' && node.wideProduct) {
+        const lt = this.inferFullExpressionType(node.left), rt = this.inferFullExpressionType(node.right);
+        if (lt && rt && !lt.isArray && !rt.isArray && ['int', 'uint'].includes(lt.name) && ['int', 'uint', 'long'].includes(rt.name)) return CSharpType.Long();
+      }
       // 1.0 / IM: a division by or of a number written with a fraction is a double
       if (op === '/' && (this.isFractionLiteral(node.left) || this.isFractionLiteral(node.right))) return CSharpType.Double();
       // a ** b: a BigInteger power of BigInts, else a double (see transformExponentiation)
@@ -7571,7 +7597,7 @@
       // code path's runtime behavior).
       if (Array.isArray(jsAst.factoryParams)) {
         const knownFrameworkParams = new Set(['AlgorithmFramework', 'OpCodes']);
-        const declaredExtraParams = new Set();
+        const declaredExtraParams = this.factoryParamNames;
         for (const paramName of jsAst.factoryParams) {
           if (!paramName || knownFrameworkParams.has(paramName) || declaredExtraParams.has(paramName)) continue;
           declaredExtraParams.add(paramName);
@@ -8603,9 +8629,13 @@
         // property/element read off it instead.
         if (decl.ilNodeType === 'DestructureTemp') {
           const srcName = decl.init?.type === 'Identifier' ? decl.init.name : null;
+          // (a factory parameter is a dynamic field, whose members a bundled library
+          // binds - unless every name taken from it is a foundation stub class)
+          const takesValues = node.declarations.some(d => d.ilNodeType === 'DestructuredProperty' &&
+            d.init?.object?.name === decl.id.name && !FOUNDATION_STUB_CLASSES.has(d.id?.name));
           const isKnownSource = srcName && (this.variableTypes?.has(srcName) ||
             this.declaredClassNames?.has(srcName) || this.declaredEs6ClassNames?.has(srcName) ||
-            this.staticTableClassNames?.has(srcName));
+            this.staticTableClassNames?.has(srcName) || (takesValues && this.factoryParamNames.has(srcName)));
           if (srcName && !isKnownSource) {
             this.unresolvedDestructureTemps.add(decl.id.name);
             continue;
@@ -8615,6 +8645,8 @@
             decl.init?.object?.name && this.unresolvedDestructureTemps.has(decl.init.object.name)) {
           continue;
         }
+        // A class the fountain-code foundation stubs define (csharp.js) is that class
+        if (decl.ilNodeType === 'DestructuredProperty' && decl.id.type === 'Identifier' && FOUNDATION_STUB_CLASSES.has(decl.id.name)) continue;
 
         // `const BaseAlgorithm = AeadAlgorithm || StreamCipherAlgorithm;` - see
         // preScanBaseClassAliases's doc comment. This const exists purely to pick
@@ -8732,6 +8764,14 @@
           // The IL type of the binding; the derivations below only where it has none
           const ilFieldType = this.mapILType(decl.declaredType || decl.resultType);
           let fieldType = ilFieldType || this.inferFullExpressionType(decl.init) || new CSharpType('object');
+          // A factory parameter (a bundled .data library) is dynamic, and so is what is
+          // destructured from it where the IL declares no type of its own
+          if (decl.ilNodeType === 'DestructureTemp' && this.factoryParamNames.has(decl.init?.name)) {
+            fieldType = CSharpType.Dynamic();
+            this.factoryDestructureTemps.add(name);
+          } else if (decl.ilNodeType === 'DestructuredProperty' && !ilFieldType && this.factoryDestructureTemps.has(decl.init?.object?.name)) {
+            fieldType = CSharpType.Dynamic();
+          }
           // See _preferNameBasedByteArrayType's doc comment - a module-level constant
           // byte-array literal (e.g. aeswrappad.js's `const DEFAULT_AIV_HIGH = [0xA6,
           // 0x59, 0x59, 0xA6];`) otherwise becomes uint[] purely from bare-integer-
@@ -10848,6 +10888,34 @@
      * @param {{ params: string[], returns: string }|null} inheritedSig - Optional inherited method signature from base class
      */
     transformFunctionToMethod(name, funcNode, inheritedSig = null) {
+      // A generic function (`@template T`) is a generic method: its type parameters
+      // name C# type parameters inside it (see mapILType)
+      const templates = funcNode.jsDoc?.templates || funcNode.typeInfo?.templates || [];
+      // The functions declared inside it are local functions in its scope: a bare
+      // call of one of those names means that function (see castArgumentsToParameterTypes)
+      const locals = new Set();
+      const collect = n => {
+        if (!n || typeof n !== 'object') return;
+        if (Array.isArray(n)) { n.forEach(collect); return; }
+        if (n.type === 'FunctionDeclaration') { if (n.id?.name) locals.add(this.toPascalCase(n.id.name)); return; }
+        if (n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression' || n.type === 'ArrowFunction' || n.type === 'ClassDeclaration') return;
+        for (const key of Object.keys(n)) if (key !== 'loc' && key !== 'range' && key !== 'parent') collect(n[key]);
+      };
+      collect(funcNode.body?.body || funcNode.body);
+      const previous = this.currentTemplates;
+      if (templates.length) this.currentTemplates = new Set([...(previous || []), ...templates]);
+      (this.localFunctionScopes || (this.localFunctionScopes = [])).push(locals);
+      try {
+        const method = this._transformFunctionToMethodCore(name, funcNode, inheritedSig);
+        if (method && templates.length) method.typeParameters = templates.slice();
+        return method;
+      } finally {
+        this.localFunctionScopes.pop();
+        this.currentTemplates = previous;
+      }
+    }
+
+    _transformFunctionToMethodCore(name, funcNode, inheritedSig = null) {
       const pascalName = this.toPascalCase(name);
 
       // Extract type info from JSDoc if available
@@ -11977,6 +12045,8 @@
     preScanGrowableArrayLocals(bodyNode) {
       const emptyLocals = new Set();
       const stored = new Set();
+      const literalLengths = new Map();
+      const storedPastLiteral = new Set();
       this._walkAstNodes(bodyNode, node => {
         if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init &&
             (((node.init.type === 'ArrayExpression' || node.init.type === 'ArrayLiteral') && (node.init.elements || []).length === 0) ||
@@ -11984,10 +12054,20 @@
              // A whole copy extended past its end (`const rk = key.slice(); rk[i + j] = ...`)
              (node.init.type === 'ArraySlice' && !node.init.start && !node.init.end) || node.init.type === 'CopyArray'))
           emptyLocals.add(node.id.name);
+        // A literal of n elements grows by a store at an index that is not a
+        // literal below n (sqisign.js's strategy stacks: `const todo = [n]; ...
+        // todo[current] = ...` after ++current)
+        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' &&
+            (node.init?.type === 'ArrayExpression' || node.init?.type === 'ArrayLiteral') && (node.init.elements || []).length > 0)
+          literalLengths.set(node.id.name, node.init.elements.length);
         if (node.type === 'AssignmentExpression' && node.operator === '=' && node.left?.type === 'MemberExpression' &&
-            node.left.computed && node.left.object?.type === 'Identifier')
+            node.left.computed && node.left.object?.type === 'Identifier') {
           stored.add(node.left.object.name);
+          const index = node.left.property;
+          if (!(index?.type === 'Literal' && typeof index.value === 'number')) storedPastLiteral.add(node.left.object.name);
+        }
       });
+      for (const [name] of literalLengths) if (storedPastLiteral.has(name)) emptyLocals.add(name);
       const growable = new Set([...emptyLocals].filter(name => stored.has(name)));
       growable.rows = this.preScanGrowableRowLocals(bodyNode);
       return growable;
@@ -12006,7 +12086,11 @@
       const withRows = new Set();
       const rowStored = new Set();
       this._walkAstNodes(bodyNode, node => {
-        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && isLiteral(node.init)) literalLocals.add(node.id.name);
+        if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && isLiteral(node.init)) {
+          literalLocals.add(node.id.name);
+          // A table declared with literal rows (sqisign.js's `const M = [[], [], [], []]`)
+          if ((node.init.elements || []).some(isLiteral)) withRows.add(node.id.name);
+        }
       });
       this._walkAstNodes(bodyNode, node => {
         if (node.type === 'ArrayAppend' && node.array?.type === 'Identifier') {
@@ -13484,20 +13568,9 @@
           );
 
         case 'Log2':  // IL AST node for Math.log2
-          // Math.Log2 is .NET 5+ only, use Math.Log(x) / Math.Log(2) for compatibility
-          return new CSharpBinaryExpression(
-            new CSharpMethodCall(
-              new CSharpIdentifier('Math'),
-              'Log',
-              [this.transformExpression(node.argument)]
-            ),
-            '/',
-            new CSharpMethodCall(
-              new CSharpIdentifier('Math'),
-              'Log',
-              [CSharpLiteral.Double(2)]
-            )
-          );
+          // Math.Log2, exact on powers of two as JavaScript's is (Log(8) / Log(2) is
+          // 2.9999999999999996, which floors to 2)
+          return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', [this.transformExpression(node.argument)]);
 
         case 'Log10':  // IL AST node for Math.log10
           return new CSharpMethodCall(
@@ -13752,12 +13825,7 @@
               // Math.fround(arg) -> (float)arg
               return new CSharpCast(new CSharpType('float'), args[0]);
             case 'log2':
-              // Math.log2(x) -> Math.Log(x) / Math.Log(2)
-              return new CSharpBinaryExpression(
-                new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', args),
-                '/',
-                new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', [CSharpLiteral.Double(2)])
-              );
+              return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', args);
             default:
               // Fallback to Math.Method
               return new CSharpMethodCall(new CSharpIdentifier('Math'), node.method, args);
@@ -14191,11 +14259,7 @@
           if (method === 'fround')
             return new CSharpCast(new CSharpType('float'), args[0]);
           if (method === 'log2')
-            return new CSharpBinaryExpression(
-              new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', args),
-              '/',
-              new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log', [CSharpLiteral.Double(2)])
-            );
+            return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Log2', args);
           if (method === 'ceil')
             return new CSharpMethodCall(new CSharpIdentifier('Math'), 'Ceiling', args);
           if (method === 'trunc')
@@ -14668,8 +14732,31 @@
       return new CSharpIdentifier(name);
     }
 
+    /**
+     * Marks the product a remainder reduces (`(a * b) % q`) as one computed in 64
+     * bits: JavaScript reduces the exact product, never a 32-bit wrap of it.
+     * @param {Object} node - IL binary expression
+     */
+    markWideProduct(node) {
+      if (node?.operator !== '%') return;
+      // through sums and differences: hawk.js's ((a * bh) % p * 65536 + a * bl) % p
+      const mark = n => {
+        if (n?.type !== 'BinaryExpression') return;
+        if (n.operator === '*') n.wideProduct = true;
+        if (n.operator === '+' || n.operator === '-' || n.operator === '*') { mark(n.left); mark(n.right); }
+      };
+      mark(node.left);
+    }
+
     transformBinaryExpression(node) {
       let op = node.operator;
+      this.markWideProduct(node);
+
+      // Arithmetic the IL types float64 keeps a Math.floor/ceil/round operand a
+      // double (quantum.js's `this.low + Math.floor(range * cum / total)`, past 2^31)
+      if (['+', '-', '*', '/', '%'].includes(op) && (node.resultType === 'float64' || node.contextType === 'float64'))
+        for (const side of [node.left, node.right])
+          if (side && ['Floor', 'Ceil', 'Round'].includes(side.type) && !side.contextType) side.contextType = 'float64';
 
       // Map JavaScript operators to C#
       if (op === '===') op = '==';
@@ -15658,6 +15745,11 @@
     }
 
     transformAssignmentExpression(node) {
+      // `wide += a * b`: the product has the width of what it is added into
+      if ((node.operator === '+=' || node.operator === '-=') && node.right?.type === 'BinaryExpression' && node.right.operator === '*') {
+        const target = this.inferFullExpressionType(node.left);
+        if (target && !target.isArray && ['long', 'ulong', 'double'].includes(target.name)) node.right.wideProduct = true;
+      }
       // `arr.length = N` (most commonly `arr.length = 0` to truncate/clear a scratch
       // buffer) - the IL builder turns the left-hand `x.length` MemberExpression into an
       // 'ArrayLength' node regardless of assignment context, since it can't know from
@@ -15675,7 +15767,13 @@
         if (arrayType && !arrayType.isArray && this.isClassTypeName(arrayType.name))
           return new CSharpAssignment(new CSharpMemberAccess(target, 'Length'), '=', length);
         const elementType = (arrayType && arrayType.isArray && arrayType.elementType) ? arrayType.elementType : CSharpType.Byte();
-        return new CSharpAssignment(target, '=', new CSharpArrayCreation(elementType, length));
+        // Clearing makes a fresh array; any other length keeps the elements below it
+        // (sequitur.js drops the last referrer with `referrers.length = length - 1`)
+        if (node.right?.type === 'Literal' && node.right.value === 0)
+          return new CSharpAssignment(target, '=', new CSharpArrayCreation(elementType, length));
+        const resized = new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'Resized', [target, this.ensureIntIndex(length, node.right)]);
+        resized.typeArguments = [elementType];
+        return new CSharpAssignment(target, '=', resized);
       }
 
       // A bare reference to a module-level const that was materialized as a C# static
@@ -16661,6 +16759,18 @@
           return new CSharpMethodCall(emptyRegistry, linqMethod, args);
         }
 
+        // arr.find(e => ...) / arr.findIndex(...) on an array the IL left a plain call
+        // (an arrow callback it reads as 'ArrowFunction'): the array forms, as Array.Find
+        // is static-only (CS7036)
+        if ((methodName === 'find' || methodName === 'findIndex') && node.arguments?.length === 1 &&
+            /^(ArrowFunction|ArrowFunctionExpression|FunctionExpression)$/.test(node.arguments[0]?.type || '')) {
+          const receiver = this.inferFullExpressionType(node.callee.object);
+          if (receiver?.isArray) {
+            const ilNode = { type: methodName === 'find' ? 'ArrayFind' : 'ArrayFindIndex', array: node.callee.object, callback: node.arguments[0], resultType: node.resultType };
+            return methodName === 'find' ? this.transformArrayFind(ilNode) : this.transformArrayFindIndex(ilNode);
+          }
+        }
+
         // Special case: new Array(size).fill(value) -> Enumerable.Repeat(value, size).ToArray()
         // Handle both JS AST (NewExpression) and IL AST (ArrayCreation/TypedArrayCreation)
         if (methodName === 'fill') {
@@ -17138,7 +17248,9 @@
           // List.RemoveAt(Count - 1) and return last element
           return this.createPopExpression(target);
         }
-        if (methodName === 'fill') {
+        // (a class of the file's own with a fill method - rar5.js's bit reader - is called)
+        const receiverClass = methodName === 'fill' && node.callee.object ? this.inferFullExpressionType(node.callee.object) : null;
+        if (methodName === 'fill' && !(receiverClass && !receiverClass.isArray && this.declaredEs6ClassNames?.has(receiverClass.name))) {
           // array.fill(value) -> OpCodes.Fill(array, value) for .NET Framework compatibility
           // Note: Array.Fill is .NET Core 2.0+ only
           return new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'Fill', [target, ...args]);
@@ -18949,6 +19061,11 @@
         // transformExpression call below instead, whose own 'ObjectLiteral' case
         // already routes this exact shape through transformStatefulObjectLiteral.
         if (!this.hasAccessorOrMethodProp(node.argument.properties)) {
+          // A function declared to return a TestCase (a test-vector builder) builds one
+          const returnType = this.currentMethod?.returnType;
+          if (returnType?.name === 'TestCase' && !returnType.isArray) {
+            return new CSharpReturn(this.transformObjectToTestCase(node.argument));
+          }
           // If explicitly marked as tuple return type, use that
           if (this.currentMethod?.returnType?.isTuple) {
             return new CSharpReturn(this.transformObjectToTupleExpression(node.argument));
@@ -19406,6 +19523,12 @@
     }
 
     transformForStatement(node) {
+      // for (let i = 0; i < src.length; i++) dst.push(src[i]); appends all of src:
+      // as dst.push(...src) it is one Concat, where an Append per element copies the
+      // whole array each time (a million-byte Feed never finished)
+      const appendAll = this.elementCopyLoop(node);
+      if (appendAll) return this.transformStatement(appendAll);
+
       const forStmt = new CSharpFor();
 
       if (node.init) {
@@ -24466,14 +24589,40 @@
           let grows = false;
           this._walkAstNodes(fn.body, n => {
             if (GROWING.has(n.type) && n.array?.type === 'Identifier' && n.array.name === paramName) grows = true;
+            // a.length = 0 resizes it too (suffix-tree.js's literalRun, emptied by its flush)
+            if (n.type === 'AssignmentExpression' && n.left?.type === 'ArrayLength' && n.left.array?.type === 'Identifier' && n.left.array.name === paramName) grows = true;
           });
           if (grows) candidates.set(`${this.toPascalCase(name)}#${index}`, paramName);
         });
       };
+      const functions = [];
       this._walkAstNodes(jsAst.body, node => {
-        if (node.type === 'FunctionDeclaration' && node.id?.name) consider(node.id.name, node);
-        else if (node.type === 'MethodDefinition' && node.kind === 'method' && node.key?.name) consider(node.key.name, node.value);
+        if (node.type === 'FunctionDeclaration' && node.id?.name) { consider(node.id.name, node); functions.push([node.id.name, node]); }
+        else if (node.type === 'MethodDefinition' && node.kind === 'method' && node.key?.name) { consider(node.key.name, node.value); functions.push([node.key.name, node.value]); }
       });
+      // A parameter handed on to a parameter that grows grows as well (lzfse.js's
+      // lzfseWriteValues(output, values) calling lzfseWriteInt(output, ...)), to a fixpoint
+      const calleeName = n => n.type === 'ThisMethodCall' ? n.method
+        : n.type === 'CallExpression' && n.callee?.type === 'Identifier' ? n.callee.name
+        : n.type === 'CallExpression' && n.callee?.type === 'MemberExpression' && !n.callee.computed ? n.callee.property?.name : null;
+      for (let changed = candidates.size > 0; changed;) {
+        changed = false;
+        for (const [name, fn] of functions) {
+          (fn?.params || []).forEach((param, index) => {
+            const paramName = param?.name || param?.left?.name;
+            const key = `${this.toPascalCase(name)}#${index}`;
+            if (!paramName || !fn.body || candidates.has(key)) return;
+            let grows = false;
+            this._walkAstNodes(fn.body, n => {
+              const callee = !grows && calleeName(n);
+              if (callee) (n.arguments || []).forEach((arg, i) => {
+                if (arg?.type === 'Identifier' && arg.name === paramName && candidates.has(`${this.toPascalCase(callee)}#${i}`)) grows = true;
+              });
+            });
+            if (grows) { candidates.set(key, paramName); changed = true; }
+          });
+        }
+      }
       if (candidates.size === 0) return refParams;
       // Every call must pass a local variable at that position, or - for a call made
       // as a statement - a member (`appendAll(this.inputBuffer, data)`), passed
@@ -24497,6 +24646,9 @@
           const key = `${pascal}#${index}`;
           if (!valid.has(key)) return;
           if (arg && statementCalls.has(node) && storableMember(arg)) return;
+          // (null for an output not wanted - panama.js's this._iterate(block, null) - is
+          // a fresh temporary, see applyRefArgumentsEverywhere)
+          if (arg?.type === 'Literal' && arg.value === null && statementCalls.has(node)) return;
           if (arg?.type !== 'Identifier' || moduleNames.has(arg.name)) valid.delete(key);
         });
       });
@@ -24523,7 +24675,14 @@
         call.arguments = call.arguments.map((arg, index) => {
           if (!this.refArrayParams.has(`${call.methodName}#${index}`) || !arg || arg.nodeType === 'Identifier') return arg;
           const name = `__ref${++temporaries}`;
-          before.push(new CSharpVariableDeclaration(name, new CSharpType('var'), arg));
+          // A null has no type of its own: the temporary takes the parameter's
+          let declared = new CSharpType('var');
+          if (arg.nodeType === 'Literal' && arg.value === null) {
+            const signature = [...this.methodSignatures].find(([key]) => key.endsWith('.' + call.methodName))?.[1];
+            const paramType = signature?.params?.[index];
+            if (paramType && typeof paramType === 'object') declared = paramType;
+          }
+          before.push(new CSharpVariableDeclaration(name, declared, arg));
           // A member is stored back; a converted copy (ntru.js's byte buffer given
           // for an int32[] parameter) is converted back to its source's element type
           const convertedFrom = this.arrayConversionSource(arg);
@@ -24591,6 +24750,42 @@
       if (select?.nodeType !== 'MethodCall' || select.methodName !== 'Select') return null;
       const source = select.target;
       return source?.nodeType === 'Identifier' || source?.nodeType === 'MemberAccess' ? source : null;
+    }
+
+    /**
+     * `for (let i = 0; i < src.length; i++) dst.push(src[i]);` (the body a lone
+     * statement, i read nowhere else) as the statement `dst.push(...src)`.
+     * @param {Object} node - IL ForStatement
+     * @returns {Object|null} the IL ExpressionStatement, or null for any other loop
+     */
+    elementCopyLoop(node) {
+      const decl = node.init?.type === 'VariableDeclaration' && node.init.declarations?.length === 1 ? node.init.declarations[0] : null;
+      const index = decl?.id?.type === 'Identifier' ? decl.id.name : null;
+      if (!index || !(decl.init?.type === 'Literal' && decl.init.value === 0)) return null;
+      const test = node.test;
+      if (test?.type !== 'BinaryExpression' || test.operator !== '<' || test.left?.type !== 'Identifier' || test.left.name !== index) return null;
+      const source = test.right?.type === 'ArrayLength' ? test.right.array
+        : test.right?.type === 'MemberExpression' && !test.right.computed && (test.right.property?.name || test.right.property) === 'length' ? test.right.object : null;
+      // a name, this.f or a chain of plain members (this.core.buffer)
+      const plain = n => !!n && (n.type === 'Identifier' || (n.type === 'ThisPropertyAccess' && !n.computed) ||
+        (n.type === 'MemberExpression' && !n.computed && plain(n.object)));
+      if (!plain(source)) return null;
+      const update = node.update;
+      if (!(update?.type === 'UpdateExpression' && update.operator === '++' && update.argument?.type === 'Identifier' && update.argument.name === index)) return null;
+      let body = node.body;
+      if (body?.type === 'BlockStatement') body = body.body?.length === 1 ? body.body[0] : null;
+      const append = body?.type === 'ExpressionStatement' ? body.expression : null;
+      if (append?.type !== 'ArrayAppend' || !plain(append.array)) return null;
+      const values = Array.isArray(append.values) && append.values.length ? append.values : [append.value];
+      const element = values.length === 1 ? values[0] : null;
+      const nameOf = p => typeof p === 'string' ? p : p?.name;
+      const same = (a, b) => a.type === b.type && (a.type === 'Identifier' ? a.name === b.name
+        : a.type === 'ThisPropertyAccess' ? nameOf(a.property) === nameOf(b.property)
+        : nameOf(a.property) === nameOf(b.property) && same(a.object, b.object));
+      if (element?.type !== 'MemberExpression' || !element.computed || !plain(element.object) || !same(element.object, source) ||
+          element.property?.type !== 'Identifier' || element.property.name !== index || same(append.array, source)) return null;
+      const spread = { type: 'SpreadElement', argument: source, resultType: source.resultType };
+      return { type: 'ExpressionStatement', expression: { ...append, value: spread, values: [spread] } };
     }
 
     /**
@@ -25413,6 +25608,14 @@
       const filledType = this.inferFullExpressionType(node.array);
       if (filledType?.isArray && filledType.elementType && !filledType.elementType.isArray)
         value = this.castIfNeeded(value, this.inferFullExpressionType(node.value), filledType.elementType);
+      // A range (hawk.js's SHAKE padding, buffer.fill(0, position)) fills only that range
+      if (node.start || node.end) {
+        const bounds = [this.ensureIntIndex(node.start ? this.transformExpression(node.start) : CSharpLiteral.Int(0), node.start)];
+        if (node.end) bounds.push(this.ensureIntIndex(this.transformExpression(node.end), node.end));
+        const call = new CSharpMethodCall(new CSharpIdentifier('OpCodes'), 'FillRange', [array, value, ...bounds]);
+        if (filledType?.isArray && filledType.elementType) call.typeArguments = [filledType.elementType];
+        return call;
+      }
       // OpCodes.Fill(array, value)
       return new CSharpMethodCall(
         new CSharpIdentifier('OpCodes'),
@@ -26558,7 +26761,8 @@
       );
       // Use int as default (matches transformCeil behavior)
       // If uint is needed, the assignment context will handle proper casting
-      return new CSharpCast(this.roundedType(node.argument), floorResult);
+      const rounded = this.roundedType(node.argument, node);
+      return rounded ? new CSharpCast(rounded, floorResult) : floorResult;
     }
 
     /**
@@ -26581,6 +26785,11 @@
       const leftType = this.inferFullExpressionType(node.left);
       const rightType = this.inferFullExpressionType(node.right);
       if (!wide.includes(leftType?.name) || leftType.isArray || !wide.includes(rightType?.name) || rightType.isArray) return result;
+      // A product added into 64 bits (lwe-signature.js's int64 accumulator of
+      // 2^20 * 2^15 products, see transformAssignmentExpression) is computed in
+      // 64 bits, not truncated to 32
+      if (node.wideProduct && leftType.name !== 'long')
+        return new CSharpMethodCall(null, 'JsMul', [new CSharpCast(CSharpType.Long(), result.left), result.right]);
       return new CSharpMethodCall(null, 'JsMul', [result.left, result.right]);
     }
 
@@ -26713,7 +26922,8 @@
         'Ceiling',
         [this.asDoubleOperand(node.argument, arg)]
       );
-      return new CSharpCast(this.roundedType(node.argument), ceilResult);
+      const rounded = this.roundedType(node.argument, node);
+      return rounded ? new CSharpCast(rounded, ceilResult) : ceilResult;
     }
 
     /**
@@ -26826,7 +27036,9 @@
      */
     transformRound(node) {
       const arg = this.transformExpression(node.argument);
-      return new CSharpCast(this.roundedType(node.argument), this.jsRound(this.asDoubleOperand(node.argument, arg)));
+      const rounded = this.roundedType(node.argument, node);
+      const roundResult = this.jsRound(this.asDoubleOperand(node.argument, arg));
+      return rounded ? new CSharpCast(rounded, roundResult) : roundResult;
     }
 
     /**
@@ -26835,7 +27047,13 @@
      * @param {Object} argNode - the JS/IL operand
      * @returns {CSharpType}
      */
-    roundedType(argNode) {
+    roundedType(argNode, node = null) {
+      // Where a declaration gives the result its type: a double stays a double (a
+      // range coder's float64 bounds past 2^31), an integer type is that type
+      const declared = typeof node?.contextType === 'string' ? node.contextType : null;
+      if (declared === 'float64' || declared === 'float32') return null;
+      const declaredMap = { int32: CSharpType.Int(), uint32: CSharpType.UInt(), int64: CSharpType.Long(), uint64: CSharpType.ULong() };
+      if (declaredMap[declared]) return declaredMap[declared];
       const operand = argNode?.type === 'BinaryExpression' && argNode.operator === '/' ? argNode.left : argNode;
       const type = operand ? this.inferFullExpressionType(operand) : null;
       return type && !type.isArray && (type.name === 'long' || type.name === 'ulong') ? new CSharpType(type.name) : CSharpType.Int();
@@ -26944,6 +27162,13 @@
       const argNode = node.arguments?.[0] || node.expression;
       const argType = this.inferFullExpressionType(argNode);
       if (argType?.name === 'BigInteger' && !argType.isArray) return this.narrowBigInteger(expr, csharpType);
+      // A double to 32 bits or fewer wraps modulo 2^32 as JavaScript's ToUint32 does
+      // (lzma.js's ToUint32(low), low reaching 2^33), where a C# cast does not
+      const narrow = ['byte', 'ushort', 'uint', 'sbyte', 'short', 'int'];
+      if ((argType?.name === 'double' || argType?.name === 'float') && !argType.isArray && narrow.includes(csharpType.name)) {
+        const wrapped = new CSharpMethodCall(null, csharpType.name === 'int' ? 'JsToInt32' : 'JsToUint32', [expr]);
+        return csharpType.name === 'int' || csharpType.name === 'uint' ? wrapped : new CSharpCast(csharpType, wrapped);
+      }
       return new CSharpCast(csharpType, expr);
     }
 
@@ -26971,6 +27196,9 @@
      * artifact, not real evidence).
      */
     transformBigIntCast(node) {
+      // BigInt(Math.round(x)): the rounded double converts whole, not through an int
+      // (hawk.js's roots of unity scaled by 2^32)
+      if (node.argument && ['Floor', 'Ceil', 'Round'].includes(node.argument.type) && !node.argument.contextType) node.argument.contextType = 'float64';
       const expr = this.transformExpression(node.argument);
       // BigInt("0x...") parses the text as JavaScript does
       const argumentType = this.inferFullExpressionType(node.argument);

@@ -37,6 +37,19 @@ const { RustEmitter } = require(path.join(CIPHER_DIR, 'codingplugins', 'RustEmit
  */
 const CASES = [
   {
+    name: 'maps: a module Map declared Map<string, Class> caches instances of the class',
+    // Given a typed cache of class instances, as rabin.js keeps its key pairs
+    js: 'class Pair {\n  /** @param {int32} a - a */\n  constructor(a) {\n    /** @type {int32} */\n    this.a = a;\n  }\n}\n' +
+      '/** @type {Map<string, Pair>} */\nconst CACHE = new Map();\n' +
+      '/**\n * @param {string} key - key\n * @returns {int32} r\n */\nfunction lookup(key) {\n  const cached = CACHE.get(key);\n  if (cached) return cached.a;\n' +
+      '  CACHE.set(key, new Pair(key.length));\n  return -1;\n}',
+    // When a key is looked up before and after it is cached
+    go: 'fmt.Println(PFXlookup("abc"), PFXlookup("abc"))',
+    rust: 'println!("{} {}", PFXlookup("abc".to_string()), PFXlookup("abc".to_string()));',
+    // Then the second lookup finds the cached instance
+    expect: { go: '-1 3', rust: '-1 3' }
+  },
+  {
     name: 'framework: an inherited Result reaches the class\'s own EncryptBlock',
     // Given a block cipher instance that defines only EncryptBlock/DecryptBlock
     js: 'class Inc extends AlgorithmFramework.IBlockCipherInstance {\n' +

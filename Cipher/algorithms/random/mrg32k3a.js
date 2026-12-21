@@ -221,7 +221,11 @@
       // State vectors hold [newest, middle, oldest] values following Rosetta Code convention
       // Component 1: x1[0], x1[1], x1[2] (values in [0, M1-1])
       // Component 2: x2[0], x2[1], x2[2] (values in [0, M2-1])
+      // (held as float64: a component reaches 2^32 - 210, and the recurrence
+      // multiplies it by constants in floating point, as the reference does)
+      /** @type {float64[]} */
       this._x1 = [DEFAULT_SEED, 0, 0];
+      /** @type {float64[]} */
       this._x2 = [DEFAULT_SEED, 0, 0];
 
       this._initialized = true;

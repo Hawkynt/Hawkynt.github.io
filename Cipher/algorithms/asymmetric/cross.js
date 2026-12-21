@@ -231,20 +231,14 @@
     }
 
     /**
-     * Absorb octets, all of them or length of them from offset.
+     * Absorb octets.
      * @param {uint8[]} data - octets to absorb
-     * @param {int32} [offset] - first octet, 0 when absent
-     * @param {int32} [length] - how many, up to the end when absent
      * @returns {Shake} this sponge
      */
-    absorb(data, offset, length) {
+    absorb(data) {
       const s = this.state, rate = this.rate;
-      /** @type {int32} */
-      const start = offset ? offset : 0;
-      /** @type {int32} */
-      const end = start + (length === undefined ? data.length - start : length);
       let pos = this.pos;
-      for (let i = start; i < end; ++i) {
+      for (let i = 0; i < data.length; ++i) {
         const w = OCTET_WORD[pos];
         s[w] = OpCodes.Xor32(s[w], OpCodes.Shl32(data[i], OCTET_SHIFT[pos]));
         if (++pos === rate) {

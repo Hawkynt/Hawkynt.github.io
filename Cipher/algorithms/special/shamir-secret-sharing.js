@@ -117,18 +117,19 @@
   }
 
   /**
-   * One share: its x coordinate and one y value per secret byte
+   * One share: its x coordinate and one y value per secret byte, each an
+   * element of GF(257) (0..256) and so a 16-bit word
    * @class
    */
   class ShamirShare {
     /**
-     * @param {int32} x - Evaluation point
-     * @param {int32[]} y - Polynomial values, one per secret byte (0..256)
+     * @param {uint16} x - Evaluation point
+     * @param {uint16[]} y - Polynomial values, one per secret byte (0..256)
      */
     constructor(x, y) {
-      /** @type {int32} */
+      /** @type {uint16} */
       this.x = x;
-      /** @type {int32[]} */
+      /** @type {uint16[]} */
       this.y = y;
     }
   }
@@ -310,7 +311,7 @@
         return this._reconstructSecret();
       } else {
         // Generate shares, then optionally test reconstruction
-        /** @type {int32[]} */
+        /** @type {uint16[]} */
         const sharesData = this._generateShares();
 
         if (this._testReconstruction) {
@@ -319,12 +320,15 @@
           const parsedShares = this._parseShares(sharesData);
           return this._reconstructFromShares(parsedShares);
         } else {
-          // The output is bytes: a share value is an element of GF(257), and
-          // the one value no byte holds (256) leaves as its low byte (0), as
-          // every statically typed target stores it.
+          // A share value is an element of GF(257): 256 needs a ninth bit, so
+          // every value leaves as a 16-bit word, its two bytes big-endian
           /** @type {uint8[]} */
-          const output = new Array(sharesData.length);
-          for (let i = 0; i < sharesData.length; i++) output[i] = OpCodes.ToByte(sharesData[i]);
+          const output = [];
+          for (let i = 0; i < sharesData.length; i++) {
+            /** @type {uint8[]} */
+            const word = OpCodes.Unpack16BE(sharesData[i]);
+            output.push(word[0], word[1]);
+          }
           return output;
         }
       }
@@ -332,13 +336,13 @@
 
     /**
      * Split the buffered secret into shares
-     * @returns {int32[]} Shares as a flat array: x1, y1 values, x2, y2 values, ...
+     * @returns {uint16[]} Shares as a flat array of words: x1, y1 values, x2, y2 values, ...
      */
     _generateShares() {
       /** @type {ShamirShare[]} */
       const shares = [];
       for (let i = 0; i < this._totalShares; i++) {
-        /** @type {int32[]} */
+        /** @type {uint16[]} */
         const values = [];
         shares.push(new ShamirShare(i + 1, values));
       }
@@ -347,7 +351,7 @@
       for (let byteIndex = 0; byteIndex < this.inputBuffer.length; byteIndex++) {
         /** @type {uint8} */
         const secret = this.inputBuffer[byteIndex];
-        /** @type {int32[]} */
+        /** @type {uint16[]} */
         const byteShares = this._generateSharesForByte(secret);
 
         for (let i = 0; i < this._totalShares; i++) {
@@ -358,8 +362,8 @@
       // Clear input buffer
       this.inputBuffer = [];
 
-      // Return shares as flat byte array: [x1, y1_byte1, y1_byte2, ..., x2, y2_byte1, y2_byte2, ...]
-      /** @type {int32[]} */
+      // Return shares as a flat word array: [x1, y1 for byte 1, y1 for byte 2, ..., x2, y2 for byte 1, ...]
+      /** @type {uint16[]} */
       const result = [];
       for (let s = 0; s < shares.length; s++) {
         /** @type {ShamirShare} */
@@ -372,8 +376,8 @@
     }
 
     /**
-     * Parse flat byte array back into shares structure
-     * @param {int32[]} sharesData - Flat share array
+     * Parse the flat word array back into shares
+     * @param {uint16[]} sharesData - Flat share array
      * @returns {ShamirShare[]} Shares
      */
     _parseShares(sharesData) {
@@ -385,9 +389,9 @@
       for (let i = 0; i < this._totalShares; i++) {
         /** @type {int32} */
         const offset = i * (bytesPerSecret + 1);
-        /** @type {int32} */
+        /** @type {uint16} */
         const x = sharesData[offset];
-        /** @type {int32[]} */
+        /** @type {uint16[]} */
         const y = sharesData.slice(offset + 1, offset + 1 + bytesPerSecret);
         shares.push(new ShamirShare(x, y));
       }
@@ -427,7 +431,7 @@
     /**
      * Evaluate a random polynomial with constant term secret at x = 1..n
      * @param {uint8} secret - Secret byte
-     * @returns {int32[]} The n share values
+     * @returns {uint16[]} The n share values
      */
     _generateSharesForByte(secret) {
       // Generate random coefficients for polynomial of degree k-1
@@ -438,7 +442,7 @@
       }
 
       // Evaluate polynomial at points x = 1, 2, ..., n
-      /** @type {int32[]} */
+      /** @type {uint16[]} */
       const values = [];
       for (let x = 1; x <= this._totalShares; x++) {
         values.push(this._evaluatePolynomial(coefficients, x));
@@ -461,7 +465,7 @@
     /**
      * @param {int32[]} coefficients - Polynomial coefficients, constant term first
      * @param {int32} x - Evaluation point
-     * @returns {int32} Polynomial value in GF(257)
+     * @returns {uint16} Polynomial value in GF(257)
      */
     _evaluatePolynomial(coefficients, x) {
       /** @type {int32} */

@@ -497,7 +497,7 @@
 
   /**
    * Least non-negative residue modulo Q.
-   * @param {int32} a - any integer
+   * @param {int64} a - any integer (a coefficient times 2^d reaches 2^36)
    * @returns {int32} a mod Q, in [0, Q)
    */
   function modQ(a) {
